@@ -1,5 +1,6 @@
 import { getUserId } from "@/lib/auth";
 import { backfillUserHistory } from "@/lib/backfill";
+import { serverError } from "@/lib/api-error";
 
 export const maxDuration = 60;
 
@@ -30,9 +31,9 @@ export async function POST(req: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    return Response.json(
-      { ok: false, error: error instanceof Error ? error.message : String(error) },
-      { status: 503 },
-    );
+    return serverError("snapshots:backfill", error, {
+      message: "History backfill failed",
+      extra: { ok: false },
+    });
   }
 }

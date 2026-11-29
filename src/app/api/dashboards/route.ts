@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { dashboards } from "@/lib/db/schema";
 import { normalizeDashboardColor, normalizeDashboardName, parseDashboardWidgets, type DashboardWidget } from "@/lib/dashboards";
@@ -18,10 +19,7 @@ export async function GET() {
     const rows = await getDb().select().from(dashboards).where(eq(dashboards.userId, userId));
     return Response.json(rows);
   } catch (error) {
-    return Response.json(
-      { error: "Unable to load dashboards", detail: error instanceof Error ? error.message : String(error) },
-      { status: 503 },
-    );
+    return serverError("dashboards:list", error, { message: "Unable to load dashboards" });
   }
 }
 

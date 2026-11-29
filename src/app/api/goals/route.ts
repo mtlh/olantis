@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { goals } from "@/lib/db/schema";
 
@@ -9,7 +10,7 @@ export async function GET() {
   try {
     return Response.json(await getDb().select().from(goals).where(eq(goals.userId, userId)));
   } catch (error) {
-    return Response.json({ error: "Unable to load goals", detail: error instanceof Error ? error.message : String(error) }, { status: 503 });
+    return serverError("goals:list", error, { message: "Unable to load goals" });
   }
 }
 
