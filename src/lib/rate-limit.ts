@@ -64,6 +64,11 @@ export function resetRateLimits() {
   buckets.clear();
 }
 
+/** Test helper — number of live buckets, to assert the memory bound. */
+export function rateLimitBucketCount() {
+  return buckets.size;
+}
+
 /**
  * Network identity of the caller. Vercel sets `x-real-ip`; the last
  * `x-forwarded-for` entry is the hop that reached the edge (taking the first

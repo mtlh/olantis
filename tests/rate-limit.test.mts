@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientAddress, rateLimit, rateLimited, resetRateLimits } from "../src/lib/rate-limit.ts";
+import { clientAddress, rateLimit, rateLimitBucketCount, rateLimited, resetRateLimits } from "../src/lib/rate-limit.ts";
 
 test("allows a burst up to the limit, then rejects until the window resets", () => {
   resetRateLimits();
@@ -23,6 +23,12 @@ test("keys are independent", () => {
   assert.equal(rateLimit("a", 1, 1_000, 0).allowed, true);
   assert.equal(rateLimit("a", 1, 1_000, 0).allowed, false);
   assert.equal(rateLimit("b", 1, 1_000, 0).allowed, true);
+});
+
+test("a flood of unique keys stays memory-bounded", () => {
+  resetRateLimits();
+  for (let i = 0; i < 10_050; i += 1) rateLimit(`flood-${i}`, 1, 60_000, 0);
+  assert.ok(rateLimitBucketCount() <= 10_000, `tracked ${rateLimitBucketCount()} buckets`);
 });
 
 test("identifies the caller from the proxy headers", () => {

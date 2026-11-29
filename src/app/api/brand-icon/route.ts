@@ -178,7 +178,10 @@ export async function GET(request: Request) {
 
   const params = new URL(request.url).searchParams;
   const provider = clean(params.get("provider"), 80);
-  const symbol = clean(params.get("symbol"), 12)?.toUpperCase() ?? null;
+  // Validate the raw value: truncating first would turn an over-long string
+  // into a different, valid-looking ticker.
+  const rawSymbol = clean(params.get("symbol"), 40);
+  const symbol = rawSymbol && isListedSymbol(rawSymbol) ? rawSymbol.toUpperCase() : null;
   const exchange = clean(params.get("exchange"), 16);
   // The route fans out to up to four remote logo hosts per unique key, so the
   // key space must stay limited to real ticker shapes: an arbitrary string used
@@ -187,7 +190,7 @@ export async function GET(request: Request) {
   const version = clean(params.get("v"), 8) ?? "0";
 
   if (!provider && !symbol) return new Response(null, { status: 404 });
-  if (!provider && symbol && !isListedSymbol(symbol)) {
+  if (!provider && rawSymbol && !symbol) {
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
