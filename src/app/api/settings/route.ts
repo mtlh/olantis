@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { userSettings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { parseSettingCurrency } from "@/lib/validation";
 
 export async function GET() {
   const userId = await getUserId();
@@ -16,13 +17,15 @@ export async function POST(req: Request) {
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = (await req.json()) as { currency?: string; dateFormat?: string; defaultRange?: string; showTradeMarkers?: boolean | number; showCustomDashboards?: boolean | number };
   const { currency, dateFormat, defaultRange, showTradeMarkers, showCustomDashboards } = body;
+  const currencyCode = currency === undefined ? undefined : parseSettingCurrency(currency);
+  if (currency !== undefined && !currencyCode) return Response.json({ error: "unsupported currency" }, { status: 400 });
   if (dateFormat !== undefined && !["en-GB", "en-US", "de-DE", "fr-FR"].includes(dateFormat)) return Response.json({ error: "unsupported date format" }, { status: 400 });
   if (defaultRange !== undefined && !["1M", "3M", "1Y", "MAX"].includes(defaultRange)) return Response.json({ error: "unsupported chart range" }, { status: 400 });
   const db = getDb();
   const now = Math.floor(Date.now() / 1000);
   const existing = await db.select().from(userSettings).where(eq(userSettings.userId, userId));
   const vals: Partial<typeof userSettings.$inferInsert> & { userId: string; updatedAt: number } = { userId, updatedAt: now };
-  if (currency !== undefined) vals.currency = currency;
+  if (currencyCode !== undefined) vals.currency = currencyCode;
   if (dateFormat !== undefined) vals.dateFormat = dateFormat;
   if (defaultRange !== undefined) vals.defaultRange = defaultRange;
   if (showTradeMarkers !== undefined) vals.showTradeMarkers = showTradeMarkers ? 1 : 0;
@@ -30,7 +33,7 @@ export async function POST(req: Request) {
   if (existing[0]) {
     await db.update(userSettings).set(vals).where(eq(userSettings.userId, userId));
   } else {
-    await db.insert(userSettings).values({ userId, currency: currency ?? "GBP", dateFormat: dateFormat ?? "en-GB", defaultRange: defaultRange ?? "1Y", showTradeMarkers: showTradeMarkers ? 1 : 0, showCustomDashboards: showCustomDashboards ? 1 : 0, updatedAt: now });
+    await db.insert(userSettings).values({ userId, currency: currencyCode ?? "GBP", dateFormat: dateFormat ?? "en-GB", defaultRange: defaultRange ?? "1Y", showTradeMarkers: showTradeMarkers ? 1 : 0, showCustomDashboards: showCustomDashboards ? 1 : 0, updatedAt: now });
   }
   return Response.json({ ok: true });
 }

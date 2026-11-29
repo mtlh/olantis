@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { holdings, portfolios, transactions, providers, accounts } from "@/lib/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { cleanText, isIsoDate, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
 
 export async function GET(req: Request) {
   const userId = await getUserId();
@@ -60,8 +61,8 @@ export async function POST(req: Request) {
   let portfolioId: string | null = body.portfolioId ?? null;
 
   let holding: typeof holdings.$inferSelect | null = null;
-  let targetSymbol = symbol?.toUpperCase().trim() ?? "";
-  let targetName = body.name?.trim() ?? "";
+  let targetSymbol = normalizeSymbol(symbol) ?? "";
+  let targetName = cleanText(body.name, MAX_NAME_LENGTH);
 
   if (holdingId) {
     const hs = await db.select().from(holdings).where(eq(holdings.id, holdingId));
@@ -86,7 +87,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "holdingId or portfolioId required" }, { status: 400 });
   }
 
-  const d = date?.trim() ? date : new Date().toISOString().split("T")[0];
+  const d = date?.trim() ? date.trim() : new Date().toISOString().split("T")[0];
+  if (!isIsoDate(d)) return Response.json({ error: "date must be YYYY-MM-DD" }, { status: 400 });
 
   if (type === "sell") {
     if (!holding) return Response.json({ error: "no holding to sell" }, { status: 400 });
@@ -97,7 +99,7 @@ export async function POST(req: Request) {
   let createdHolding: typeof holdings.$inferSelect | null = null;
   if (type === "buy" && !holding) {
     createdHoldingId = crypto.randomUUID();
-    const currency = typeof body.currency === "string" && body.currency ? body.currency : "GBP";
+    const currency = parseHoldingCurrency(body.currency) ?? "GBP";
     createdHolding = {
       id: createdHoldingId,
       portfolioId,
@@ -133,7 +135,7 @@ export async function POST(req: Request) {
     shares: s,
     price: pr,
     date: d,
-    note: note?.trim() ? note.trim() : null,
+    note: cleanText(note, MAX_NOTE_LENGTH) || null,
     createdAt: Math.floor(Date.now() / 1000),
   };
   try {

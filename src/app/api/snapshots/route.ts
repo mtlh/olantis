@@ -6,6 +6,10 @@ import { DEFAULT_FX_RATES, holdingValueGBP, todayISODate, rangeCutoff, valueChan
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
+import { isIsoDate } from "@/lib/validation";
+
+const MAX_SNAPSHOT_HOLDINGS = 5_000;
+const MAX_SNAPSHOT_PORTFOLIOS = 1_000;
 
 export async function GET(req: Request) {
   const userId = await getUserId();
@@ -141,11 +145,13 @@ export async function POST(req: Request) {
   let body: { value?: unknown; date?: unknown; portfolios?: unknown; portfolioId?: unknown; portfolioValue?: unknown; holdings?: unknown };
   try { body = await req.json(); } catch { return Response.json({ error: "invalid body" }, { status: 400 }); }
   const d = typeof body.date === "string" && body.date ? body.date : todayISODate();
+  if (!isIsoDate(d)) return Response.json({ error: "date must be YYYY-MM-DD" }, { status: 400 });
   const db = getDb();
 
   // Ownership checks and the holding rows they gate are independent reads, so
   // one Neon round trip covers all four instead of four sequential ones.
-  const holdingValues = Array.isArray(body.holdings) ? body.holdings as Array<{ id?: unknown; value?: unknown } | null> : [];
+  const holdingValues = (Array.isArray(body.holdings) ? body.holdings : [])
+    .slice(0, MAX_SNAPSHOT_HOLDINGS) as Array<{ id?: unknown; value?: unknown } | null>;
   const holdingIds = holdingValues.map((h) => h?.id).filter((x): x is string => typeof x === "string");
 
   const [ownedPf, ownedPr, ownedAcc, holdingRows] = await db.batch([
@@ -166,7 +172,7 @@ export async function POST(req: Request) {
 
   const batch: Array<{ portfolioId: string; value: number }> = [];
   if (Array.isArray(body.portfolios)) {
-    for (const p of body.portfolios as Array<{ id?: unknown; value?: unknown } | null>) {
+    for (const p of (body.portfolios as Array<{ id?: unknown; value?: unknown } | null>).slice(0, MAX_SNAPSHOT_PORTFOLIOS)) {
       if (!p?.id || typeof p.id !== "string" || !ownedPids.has(p.id)) continue;
       const v = finiteNumber(p.value);
       if (v == null) continue;
