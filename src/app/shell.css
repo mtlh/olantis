@@ -1,0 +1,13 @@
+/*
+ * Shell stylesheet: the base tokens and utilities the root layout itself
+ * renders with, for routes that live outside both the workspace and the
+ * landing page. Today that is only the not-found page — without this entry it
+ * would inherit the root layout's markup (skip link, body classes) with no CSS
+ * at all, and the skip link would sit visible at the top of the page.
+ */
+@import "tailwindcss" source(none);
+@import "./base.css";
+
+@source "./layout.tsx";
+@source "./not-found.tsx";
+@source "../components/Logo.tsx";
