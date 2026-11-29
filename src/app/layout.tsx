@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
-import "./globals.css";
+import "./skip-link.css";
 
 // Single display font. Geist_Mono was dropped: nothing in src uses it —
 // the only reference to --font-geist-mono was the variable declaration
@@ -22,13 +22,12 @@ export const metadata: Metadata = {
   // app/apple-icon.png) so Next serves content-hashed URLs. Hardcoding them here
   // pinned browsers to stale, un-hashed URLs and kept showing the old icon.
 };
-import { ToastProvider } from "@/components/ui/toast";
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${geistSans.variable} h-full dark`}>
       <body className="min-h-full antialiased">
-        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-black focus:shadow-lg">Skip to main content</a>
-        <ToastProvider>{children}</ToastProvider>
+        <a href="#main-content" className="skip-link">Skip to main content</a>
+        {children}
       </body>
     </html>
   );

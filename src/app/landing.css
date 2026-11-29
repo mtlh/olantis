@@ -1,0 +1,22 @@
+/*
+ * Landing-only stylesheet.
+ *
+ * Tailwind emits one stylesheet per CSS entry point. The workspace's entry
+ * (globals.css) scans every component, so it carries ~94KB of utilities that
+ * only the dashboard, sidebar, charts and dialogs use — none of which render
+ * on the public landing page. This entry turns automatic detection off and
+ * names the handful of files the landing page actually renders through, so
+ * `/` downloads a few KB of critical CSS instead of the whole application's.
+ *
+ * Add a file here when the landing page starts rendering it, or its classes
+ * will be missing on `/`.
+ */
+@import "tailwindcss" source(none);
+@import "./base.css";
+
+@source "./layout.tsx";
+@source "./page.tsx";
+@source "../components/Logo.tsx";
+@source "../components/DemoButton.tsx";
+@source "../components/ui/button.tsx";
+@source "../components/ui/card.tsx";
