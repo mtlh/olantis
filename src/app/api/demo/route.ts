@@ -12,6 +12,7 @@ import { loadDemoMarketPath, topUpDemoHistory } from "@/lib/demo-history-store";
 import { getLatestFxRates } from "@/lib/fx";
 import { DEFAULT_FX_RATES } from "@/lib/format";
 import { sectorForSymbol } from "@/lib/sectors";
+import { rateLimited } from "@/lib/rate-limit";
 
 /**
  * Demo mode — deliberately UNAUTHENTICATED.
@@ -300,6 +301,9 @@ async function seedDemo(userId: string) {
 }
 
 export async function GET(req: Request) {
+  const limited = rateLimited(req, { scope: "demo", limit: 10, windowMs: 10 * 60_000 });
+  if (limited) return limited;
+
   const url = new URL(req.url);
   const clear = url.searchParams.get("clear");
   const jar = await cookies();

@@ -10,6 +10,8 @@ import {
   type LogoSource,
 } from "@/lib/brands";
 import { normalizeLogo } from "@/lib/logo-image";
+import { isListedSymbol } from "@/lib/format";
+import { rateLimited } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -171,14 +173,23 @@ function cached(key: string, load: () => Promise<Buffer | null>): Promise<Buffer
 }
 
 export async function GET(request: Request) {
+  const limited = rateLimited(request, { scope: "brand-icon", limit: 300, windowMs: 60_000 });
+  if (limited) return limited;
+
   const params = new URL(request.url).searchParams;
   const provider = clean(params.get("provider"), 80);
-  const symbol = clean(params.get("symbol"), 40)?.toUpperCase() ?? null;
-  const exchange = clean(params.get("exchange"), 40);
-  const name = clean(params.get("name"), 120);
+  const symbol = clean(params.get("symbol"), 12)?.toUpperCase() ?? null;
+  const exchange = clean(params.get("exchange"), 16);
+  // The route fans out to up to four remote logo hosts per unique key, so the
+  // key space must stay limited to real ticker shapes: an arbitrary string used
+  // to mint an unbounded number of cache entries and upstream requests.
+  const name = clean(params.get("name"), 80)?.replace(/\s+/g, " ") ?? null;
   const version = clean(params.get("v"), 8) ?? "0";
 
   if (!provider && !symbol) return new Response(null, { status: 404 });
+  if (!provider && symbol && !isListedSymbol(symbol)) {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
 
   // Cash is the user's own balance, not a listed security: the UI draws a
   // currency glyph instead, so never look a "CASH" ticker logo up.

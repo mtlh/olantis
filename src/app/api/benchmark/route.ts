@@ -1,5 +1,6 @@
 import { getUserId } from "@/lib/auth";
 import { BENCHMARKS, earliestPortfolioDate, ensureBenchmarkSeries, isBenchmarkSymbol } from "@/lib/benchmark";
+import { rateLimited } from "@/lib/rate-limit";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -11,6 +12,8 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export async function GET(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const limited = rateLimited(req, { scope: "benchmark", limit: 60, windowMs: 60_000, key: userId });
+  if (limited) return limited;
 
   const { searchParams } = new URL(req.url);
   const symbol = searchParams.get("symbol") ?? "";
