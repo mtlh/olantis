@@ -12,6 +12,7 @@ import { loadDemoMarketPath, topUpDemoHistory } from "@/lib/demo-history-store";
 import { getLatestFxRates } from "@/lib/fx";
 import { DEFAULT_FX_RATES } from "@/lib/format";
 import { sectorForSymbol } from "@/lib/sectors";
+import { rateLimited } from "@/lib/rate-limit";
 
 /**
  * Demo mode — deliberately UNAUTHENTICATED.
@@ -307,11 +308,16 @@ export async function GET(req: Request) {
   // treated as no session at all, so it can neither be cleared nor reused.
   const existing = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
 
+  // Leaving the demo is cheap and must not be blocked because the visitor
+  // burned the seeding budget; only the seed below is rate-limited.
   if (clear) {
     if (existing) await clearDemo(demoUserId(existing));
     jar.delete(DEMO_COOKIE);
     redirect("/");
   }
+
+  const limited = rateLimited(req, { scope: "demo", limit: 10, windowMs: 10 * 60_000 });
+  if (limited) return limited;
 
   const sessionId = existing ?? newDemoSessionId();
   const userId = demoUserId(sessionId);

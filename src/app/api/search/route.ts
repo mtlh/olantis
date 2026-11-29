@@ -1,9 +1,12 @@
 import { searchSymbols, fetchQuotes } from "@/lib/yahoo";
 import { getUserId } from "@/lib/auth";
+import { rateLimited } from "@/lib/rate-limit";
 
 export async function GET(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const limited = rateLimited(req, { scope: "search", limit: 60, windowMs: 60_000, key: userId });
+  if (limited) return limited;
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") ?? searchParams.get("query") ?? "").slice(0, 50);
   if (!q.trim()) return Response.json([]);
