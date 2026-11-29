@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
+import { verifyDemoSessionToken } from "@/lib/demo-session";
 import { loadWorkspaceBootstrap } from "@/lib/bootstrap";
 import { WorkspaceDataProvider } from "@/lib/store";
 import { Dashboard } from "@/components/Dashboard";
@@ -12,11 +13,11 @@ import { ToastProvider } from "@/components/ui/toast";
 
 export async function AuthenticatedDashboardLayout() {
   const jar = await cookies();
-  const demoSession = jar.get(DEMO_COOKIE)?.value;
-  const isDemo = demoSession != null;
+  const demoSession = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
+  const isDemo = demoSession !== null;
   let user: { id: string; email?: string; firstName?: string | null } | null = null;
 
-  if (isDemo) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
+  if (demoSession) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
   else {
     try {
       const { withAuth } = await import("@workos-inc/authkit-nextjs");
