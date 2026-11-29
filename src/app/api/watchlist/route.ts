@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { watchlistItems } from "@/lib/db/schema";
 import { isListedSymbol } from "@/lib/format";
 import { cleanText, MAX_NAME_LENGTH, parseHoldingCurrency } from "@/lib/validation";
+import { serverError } from "@/lib/api-error";
 
 export async function GET() {
   const userId = await getUserId();
@@ -12,7 +13,7 @@ export async function GET() {
     const rows = await getDb().select().from(watchlistItems).where(eq(watchlistItems.userId, userId)).orderBy(desc(watchlistItems.createdAt));
     return Response.json(rows);
   } catch (error) {
-    return Response.json({ error: "Unable to load watchlist", detail: error instanceof Error ? error.message : String(error) }, { status: 503 });
+    return serverError("watchlist:list", error, { message: "Unable to load watchlist" });
   }
 }
 

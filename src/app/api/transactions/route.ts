@@ -3,6 +3,7 @@ import { holdings, portfolios, transactions, providers, accounts } from "@/lib/d
 import { and, desc, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { cleanText, isIsoDate, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
+import { serverError } from "@/lib/api-error";
 
 export async function GET(req: Request) {
   const userId = await getUserId();
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
     if (holdingId) conds.push(eq(transactions.holdingId, holdingId));
     if (symbol) conds.push(eq(transactions.symbol, symbol.toUpperCase()));
     rows = await db.select().from(transactions).where(and(...conds)).orderBy(desc(transactions.date), desc(transactions.createdAt)).limit(limit);
-  } catch (error) { return Response.json({ error: "Unable to load transactions", detail: error instanceof Error ? error.message : String(error) }, { status: 503 }); }
+  } catch (error) { return serverError("transactions:list", error, { message: "Unable to load transactions" }); }
   return Response.json(rows);
 }
 
@@ -142,7 +143,7 @@ export async function POST(req: Request) {
     await db.insert(transactions).values(transaction);
   } catch (e: unknown) {
     if (createdHoldingId) await db.delete(holdings).where(eq(holdings.id, createdHoldingId));
-    return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    return serverError("transactions:create", e, { message: "Unable to record transaction", status: 500 });
   }
 
   // The recalculated position travels back with the transaction so the client

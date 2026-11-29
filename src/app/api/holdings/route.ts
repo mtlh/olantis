@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { holdings, portfolios, accounts, providers, transactions } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { serverError } from "@/lib/api-error";
 import { loadOwnedHoldings, ownedHoldingsQuery } from "@/lib/ownership";
 import { isCashSymbol } from "@/lib/format";
 import { isIsoDate, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
   try {
     rows = await loadOwnedHoldings(db, userId, { portfolioId, providerId, accountId });
   } catch (error) {
-    return Response.json({ error: "Unable to load holdings", detail: error instanceof Error ? error.message : String(error) }, { status: 503 });
+    return serverError("holdings:list", error, { message: "Unable to load holdings" });
   }
   return Response.json(rows);
 }
@@ -174,7 +175,7 @@ export async function PATCH(req: Request) {
       db.select({ id: portfolios.id, type: portfolios.type }).from(portfolios).where(eq(portfolios.userId, userId)),
     ]);
   } catch (error) {
-    return Response.json({ error: "Unable to load holdings", detail: error instanceof Error ? error.message : String(error) }, { status: 503 });
+    return serverError("holdings:price-refresh", error, { message: "Unable to load holdings" });
   }
   const manualIds = new Set(portfolioTypes.filter((p) => p.type === "manual").map((p) => p.id));
   const now = Math.floor(Date.now() / 1000);
