@@ -222,8 +222,21 @@ type HoldingsBody = { id?: string; portfolioId?: string | null; providerId?: str
 
 async function api(path: string, opts?: RequestInit) {
   const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) } });
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) {
+    // Routes answer JSON errors; surface their message rather than the raw body.
+    const payload = await r.text();
+    throw new Error(apiErrorMessage(payload));
+  }
   return r.json();
+}
+
+function apiErrorMessage(payload: string): string {
+  try {
+    const parsed = JSON.parse(payload) as { error?: unknown };
+    return typeof parsed.error === "string" && parsed.error ? parsed.error : payload;
+  } catch {
+    return payload;
+  }
 }
 
 function parseList<T>(data: unknown): T[] {

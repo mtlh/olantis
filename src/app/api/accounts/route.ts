@@ -3,6 +3,7 @@ import { accounts } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { normalizeEntityIcon } from "@/lib/entity-icons";
+import { normalizeColor } from "@/lib/validation";
 
 export async function GET() {
   const userId = await getUserId();
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = (await req.json()) as { name?: string; id?: string; color?: string | null; icon?: string | null };
   const { name, id, color, icon } = body;
+  const colorValue = normalizeColor(color);
+  if (color !== undefined && colorValue === undefined) return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
   const iconId = normalizeEntityIcon(icon);
   if (icon && !iconId) return Response.json({ error: "unknown icon" }, { status: 400 });
   const db = getDb();
@@ -36,7 +39,7 @@ export async function POST(req: Request) {
       if (!n) return Response.json({ error: "name must be 2-64 characters" }, { status: 400 });
       set.name = n;
     }
-    if (color !== undefined) set.color = color ?? null;
+    if (color !== undefined) set.color = colorValue ?? null;
     if (icon !== undefined) set.icon = iconId;
     if (Object.keys(set).length) await db.update(accounts).set(set).where(eq(accounts.id, id));
     return Response.json({ id });
@@ -44,7 +47,7 @@ export async function POST(req: Request) {
   const n = validName(name);
   if (!n) return Response.json({ error: "name must be 2-64 characters" }, { status: 400 });
   const nid = crypto.randomUUID();
-  await db.insert(accounts).values({ id: nid, userId, name: n, color: color ?? null, icon: iconId, createdAt: Math.floor(Date.now() / 1000) });
+  await db.insert(accounts).values({ id: nid, userId, name: n, color: colorValue ?? null, icon: iconId, createdAt: Math.floor(Date.now() / 1000) });
   return Response.json({ id: nid });
 }
 

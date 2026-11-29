@@ -3,6 +3,7 @@ import { getUserId } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { watchlistItems } from "@/lib/db/schema";
 import { isListedSymbol } from "@/lib/format";
+import { cleanText, MAX_NAME_LENGTH, parseHoldingCurrency } from "@/lib/validation";
 import { serverError } from "@/lib/api-error";
 
 export async function GET() {
@@ -27,9 +28,9 @@ export async function POST(req: Request) {
   const prior = await db.select({ id: watchlistItems.id }).from(watchlistItems).where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.symbol, symbol)));
   if (prior.length) return Response.json({ error: `${symbol} is already on your watchlist` }, { status: 409 });
   const id = crypto.randomUUID();
-  const name = body.name?.trim().slice(0, 80) ?? "";
-  const exchange = body.exchange?.trim().slice(0, 16) ?? "";
-  const currency = body.currency?.trim().slice(0, 8) ?? "";
+  const name = cleanText(body.name, MAX_NAME_LENGTH);
+  const exchange = cleanText(body.exchange, 16);
+  const currency = parseHoldingCurrency(body.currency) ?? "";
   await db.insert(watchlistItems).values({ id, userId, symbol, name: name || symbol, exchange: exchange || null, currency: currency || null, createdAt: Math.floor(Date.now() / 1000) });
   return Response.json({ id });
 }
