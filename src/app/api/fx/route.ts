@@ -1,5 +1,6 @@
 import { getLatestFxRates } from "@/lib/fx";
 import { getUserId } from "@/lib/auth";
+import { serverError } from "@/lib/api-error";
 
 export async function GET() {
   const userId = await getUserId();
@@ -7,6 +8,6 @@ export async function GET() {
   try {
     return Response.json(await getLatestFxRates());
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "FX rates unavailable" }, { status: 503 });
+    return serverError("fx:latest", error, { message: "FX rates unavailable" });
   }
 }

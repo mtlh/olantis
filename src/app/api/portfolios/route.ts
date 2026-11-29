@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { portfolios, holdings, accounts, providers } from "@/lib/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { normalizeColor } from "@/lib/validation";
 
 export async function GET() {
   const userId = await getUserId();
@@ -42,6 +43,8 @@ export async function POST(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { name, type, id, accountId, providerId, color } = (await req.json()) as { name?: string; type?: string; id?: string; accountId?: string | null; providerId?: string | null; color?: string | null };
+  const colorValue = normalizeColor(color);
+  if (color !== undefined && colorValue === undefined) return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
   const db = getDb();
   if (id) {
     const existing = await db.select().from(portfolios).where(eq(portfolios.id, id));
@@ -56,7 +59,7 @@ export async function POST(req: Request) {
       if (type !== "live" && type !== "manual") return Response.json({ error: "type must be live or manual" }, { status: 400 });
       set.type = type;
     }
-    if (color !== undefined) set.color = color ?? null;
+    if (color !== undefined) set.color = colorValue ?? null;
     if (accountId !== undefined) {
       if (accountId) {
         const acc = await db.select().from(accounts).where(eq(accounts.id, accountId));
@@ -88,7 +91,7 @@ export async function POST(req: Request) {
     finalAccountId = prov[0].accountId;
   }
   const nid = crypto.randomUUID();
-  await db.insert(portfolios).values({ id: nid, userId, accountId: finalAccountId, providerId: finalProviderId, name: n, type, color: color ?? null, createdAt: Math.floor(Date.now() / 1000) });
+  await db.insert(portfolios).values({ id: nid, userId, accountId: finalAccountId, providerId: finalProviderId, name: n, type, color: colorValue ?? null, createdAt: Math.floor(Date.now() / 1000) });
   return Response.json({ id: nid });
 }
 

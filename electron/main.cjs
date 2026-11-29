@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const path = require("node:path");
 const { app, BrowserWindow, Menu, WebContentsView, ipcMain, net, session, shell } = require("electron");
-const { isAllowedNavigation, isSafeExternalUrl } = require("./url-policy.cjs");
+const { isAllowedNavigation, isSafeExternalUrl, isShellDocument } = require("./url-policy.cjs");
 const { resolveEntryUrl } = require("./entry-url.cjs");
 const {
   desktopUpdate,
@@ -693,18 +693,22 @@ if (!app.requestSingleInstanceLock()) {
       appView = undefined;
     });
 
-    mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    mainWindow.webContents.on("will-navigate", (event, url) => {
-      if (url.startsWith("file:")) return;
-      event.preventDefault();
-    });
-
     const shellUrl = require("node:url").pathToFileURL(shellHtml);
     shellUrl.searchParams.set("icon", require("node:url").pathToFileURL(iconPath).href);
     // shell.js turns this into document.documentElement.dataset.platform, which
     // shell.css uses to hide the custom window controls on macOS.
     shellUrl.searchParams.set("platform", process.platform);
-    void mainWindow.loadURL(shellUrl.href);
+    const shellHref = shellUrl.href;
+
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    mainWindow.webContents.on("will-navigate", (event, url) => {
+      // The preload that drives the window controls is only trusted on the
+      // shell document itself, so nothing else may replace it.
+      if (isShellDocument(url, shellHref)) return;
+      event.preventDefault();
+    });
+
+    void mainWindow.loadURL(shellHref);
 
     if (smokeTest) void runSmokeTest(shellReady, appReady);
   }

@@ -1,5 +1,7 @@
 import { getUserId } from "@/lib/auth";
 import { backfillUserHistory } from "@/lib/backfill";
+import { rateLimited } from "@/lib/rate-limit";
+import { serverError } from "@/lib/api-error";
 
 export const maxDuration = 60;
 
@@ -13,6 +15,8 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const limited = rateLimited(req, { scope: "snapshots:backfill", limit: 6, windowMs: 60_000, key: userId });
+  if (limited) return limited;
 
   let body: { limit?: unknown } = {};
   try {
@@ -30,9 +34,9 @@ export async function POST(req: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    return Response.json(
-      { ok: false, error: error instanceof Error ? error.message : String(error) },
-      { status: 503 },
-    );
+    return serverError("snapshots:backfill", error, {
+      message: "History backfill failed",
+      extra: { ok: false },
+    });
   }
 }

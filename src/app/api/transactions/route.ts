@@ -2,6 +2,8 @@ import { getDb } from "@/lib/db";
 import { holdings, portfolios, transactions, providers, accounts } from "@/lib/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { cleanText, isIsoDate, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
+import { serverError } from "@/lib/api-error";
 
 export async function GET(req: Request) {
   const userId = await getUserId();
@@ -24,7 +26,7 @@ export async function GET(req: Request) {
     if (holdingId) conds.push(eq(transactions.holdingId, holdingId));
     if (symbol) conds.push(eq(transactions.symbol, symbol.toUpperCase()));
     rows = await db.select().from(transactions).where(and(...conds)).orderBy(desc(transactions.date), desc(transactions.createdAt)).limit(limit);
-  } catch (error) { return Response.json({ error: "Unable to load transactions", detail: error instanceof Error ? error.message : String(error) }, { status: 503 }); }
+  } catch (error) { return serverError("transactions:list", error, { message: "Unable to load transactions" }); }
   return Response.json(rows);
 }
 
@@ -60,8 +62,8 @@ export async function POST(req: Request) {
   let portfolioId: string | null = body.portfolioId ?? null;
 
   let holding: typeof holdings.$inferSelect | null = null;
-  let targetSymbol = symbol?.toUpperCase().trim() ?? "";
-  let targetName = body.name?.trim() ?? "";
+  let targetSymbol = normalizeSymbol(symbol) ?? "";
+  let targetName = cleanText(body.name, MAX_NAME_LENGTH);
 
   if (holdingId) {
     const hs = await db.select().from(holdings).where(eq(holdings.id, holdingId));
@@ -80,13 +82,14 @@ export async function POST(req: Request) {
       db.select().from(holdings).where(eq(holdings.portfolioId, portfolioId)),
     ]);
     if (p[0]?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
-    if (!targetSymbol) return Response.json({ error: "symbol required" }, { status: 400 });
+    if (!targetSymbol) return Response.json({ error: "valid symbol required" }, { status: 400 });
     holding = all.find((h) => h.symbol === targetSymbol) ?? null;
   } else {
     return Response.json({ error: "holdingId or portfolioId required" }, { status: 400 });
   }
 
-  const d = date?.trim() ? date : new Date().toISOString().split("T")[0];
+  const d = date?.trim() ? date.trim() : new Date().toISOString().split("T")[0];
+  if (!isIsoDate(d)) return Response.json({ error: "date must be YYYY-MM-DD" }, { status: 400 });
 
   if (type === "sell") {
     if (!holding) return Response.json({ error: "no holding to sell" }, { status: 400 });
@@ -97,7 +100,7 @@ export async function POST(req: Request) {
   let createdHolding: typeof holdings.$inferSelect | null = null;
   if (type === "buy" && !holding) {
     createdHoldingId = crypto.randomUUID();
-    const currency = typeof body.currency === "string" && body.currency ? body.currency : "GBP";
+    const currency = parseHoldingCurrency(body.currency) ?? "GBP";
     createdHolding = {
       id: createdHoldingId,
       portfolioId,
@@ -133,14 +136,14 @@ export async function POST(req: Request) {
     shares: s,
     price: pr,
     date: d,
-    note: note?.trim() ? note.trim() : null,
+    note: cleanText(note, MAX_NOTE_LENGTH) || null,
     createdAt: Math.floor(Date.now() / 1000),
   };
   try {
     await db.insert(transactions).values(transaction);
   } catch (e: unknown) {
     if (createdHoldingId) await db.delete(holdings).where(eq(holdings.id, createdHoldingId));
-    return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    return serverError("transactions:create", e, { message: "Unable to record transaction", status: 500 });
   }
 
   // The recalculated position travels back with the transaction so the client

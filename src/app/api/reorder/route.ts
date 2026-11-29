@@ -13,6 +13,9 @@ export async function POST(req: Request) {
   if (!table || !Array.isArray(ids) || ids.length === 0) {
     return Response.json({ error: "table and ids[] required" }, { status: 400 });
   }
+  const uniqueIds = [...new Set(ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64))];
+  if (!uniqueIds.length) return Response.json({ error: "table and ids[] required" }, { status: 400 });
+  if (uniqueIds.length > 500) return Response.json({ error: "maximum 500 ids per request" }, { status: 413 });
 
   const schema = TABLES[table as keyof typeof TABLES];
   if (!Object.hasOwn(TABLES, table)) return Response.json({ error: "invalid table" }, { status: 400 });
@@ -21,7 +24,7 @@ export async function POST(req: Request) {
   // One statement for the whole list. The previous `Promise.all` of one UPDATE
   // per id still issued N HTTP round trips to Neon (in parallel, but each with
   // its own request overhead); `UPDATE ... FROM (VALUES ...)` does it in one.
-  const values = ids.map((id, i) => sql`(${id}::text, ${i}::integer)`);
+  const values = uniqueIds.map((id, i) => sql`(${id}::text, ${i}::integer)`);
   await db.execute(sql`
     UPDATE ${schema} AS t
     SET sort_order = v.sort_order

@@ -11,7 +11,12 @@ export const GET = handleAuth({
         hint: "You hit /callback without ?code&state — click Sign in on / instead. If you clicked Sign in and still landed here without params, your Sign-in URL in WorkOS dashboard is misconfigured (should be http://localhost:3000/login).",
       }, { status: 400 });
     }
-    console.error("[WorkOS callback error]", error, request.url, { hasCode, hasState, host: url.host, redirectUri: process.env.WORKOS_REDIRECT_URI });
+    console.error("[WorkOS callback] exchange failed", {
+      host: url.host,
+      hasCode,
+      hasState,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
     return Response.json({
       error: "WorkOS callback failed",
       message: "Authentication failed during the WorkOS callback. Check server logs for details.",

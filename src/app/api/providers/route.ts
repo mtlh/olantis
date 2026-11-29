@@ -3,6 +3,7 @@ import { providers, accounts } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { normalizeEntityIcon } from "@/lib/entity-icons";
+import { normalizeColor } from "@/lib/validation";
 
 function validName(name: unknown): string | null {
   if (typeof name !== "string") return null;
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { name, id, accountId, color, icon } = (await req.json()) as { name?: string; id?: string; accountId?: string | null; color?: string | null; icon?: string | null };
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
+  const colorValue = normalizeColor(color);
+  if (color !== undefined && colorValue === undefined) return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
   const iconId = normalizeEntityIcon(icon);
   if (icon && !iconId) return Response.json({ error: "unknown icon" }, { status: 400 });
   const db = getDb();
@@ -35,7 +38,7 @@ export async function POST(req: Request) {
     if (!n) return Response.json({ error: "name must be 2-64 characters" }, { status: 400 });
     set.name = n;
   }
-  if (color !== undefined) set.color = color ?? null;
+  if (color !== undefined) set.color = colorValue ?? null;
   if (icon !== undefined) set.icon = iconId;
   if (accountId !== undefined) {
     if (!accountId) return Response.json({ error: "accountId required to move provider" }, { status: 400 });

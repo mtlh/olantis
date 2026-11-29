@@ -1,5 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { isIsoDate } from "@/lib/validation";
+import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { goals } from "@/lib/db/schema";
 
@@ -9,7 +11,7 @@ export async function GET() {
   try {
     return Response.json(await getDb().select().from(goals).where(eq(goals.userId, userId)));
   } catch (error) {
-    return Response.json({ error: "Unable to load goals", detail: error instanceof Error ? error.message : String(error) }, { status: 503 });
+    return serverError("goals:list", error, { message: "Unable to load goals" });
   }
 }
 
@@ -23,7 +25,7 @@ export async function POST(req: Request) {
   const targetDate = body.targetDate ?? "";
   if (name.length < 2 || name.length > 64) return Response.json({ error: "name must be 2–64 characters" }, { status: 400 });
   if (!Number.isFinite(targetValue) || targetValue <= 0) return Response.json({ error: "targetValue must be a positive number" }, { status: 400 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || targetDate <= new Date().toISOString().slice(0, 10)) return Response.json({ error: "targetDate must be a future date" }, { status: 400 });
+  if (!isIsoDate(targetDate) || targetDate <= new Date().toISOString().slice(0, 10)) return Response.json({ error: "targetDate must be a future date" }, { status: 400 });
   const db = getDb();
   if (body.id) {
     const existing = await db.select({ id: goals.id }).from(goals).where(and(eq(goals.id, body.id), eq(goals.userId, userId)));
