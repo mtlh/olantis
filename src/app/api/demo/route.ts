@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, watchlistItems, dashboards } from "@/lib/db/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { DEMO_COOKIE, demoUserId, newDemoSessionId } from "@/lib/auth";
+import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
+import { newDemoSessionId, signDemoSessionToken, verifyDemoSessionToken } from "@/lib/demo-session";
 import { clearDemo } from "@/lib/demo-cleanup";
 import { createDashboardWidget } from "@/lib/dashboards";
 import { buildDemoHistory, demoHistoryIncomplete, weeklyDates, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
@@ -302,7 +303,9 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const clear = url.searchParams.get("clear");
   const jar = await cookies();
-  const existing = jar.get(DEMO_COOKIE)?.value;
+  // Only a server-signed cookie identifies a tenant. A legacy/forged value is
+  // treated as no session at all, so it can neither be cleared nor reused.
+  const existing = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
 
   if (clear) {
     if (existing) await clearDemo(demoUserId(existing));
@@ -310,10 +313,17 @@ export async function GET(req: Request) {
     redirect("/");
   }
 
-  const sessionId = existing && /^[a-z0-9_]{6,64}$/i.test(existing) ? existing : newDemoSessionId();
+  const sessionId = existing ?? newDemoSessionId();
   const userId = demoUserId(sessionId);
+  const token = signDemoSessionToken(sessionId);
+  if (!token) {
+    return Response.json(
+      { error: "Demo is unavailable", message: "Demo sessions cannot be signed on this deployment." },
+      { status: 503 },
+    );
+  }
 
-  jar.set(DEMO_COOKIE, sessionId, {
+  jar.set(DEMO_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",

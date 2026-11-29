@@ -1,4 +1,7 @@
 import { cookies } from "next/headers";
+import { newDemoSessionId, verifyDemoSessionToken } from "@/lib/demo-session";
+
+export { newDemoSessionId };
 
 /**
  * Demo mode is intentionally UNAUTHENTICATED by design — no sign-in, no
@@ -8,8 +11,9 @@ import { cookies } from "next/headers";
  * Isolation model: every demo visitor gets their own throwaway tenant
  * (`demo:<sessionId>`) seeded from the same predefined dataset. Visitors never
  * share rows, so concurrent demo traffic cannot read, overwrite, or delete
- * another visitor's state. There is no auth boundary to bypass and none is
- * required — the session id *is* the isolation boundary.
+ * another visitor's state. The session id *is* the isolation boundary, which is
+ * why the cookie is signed (see lib/demo-session.ts): only a server-minted id
+ * is accepted, so a client cannot pick, replay or forge a tenant id.
  */
 export const DEMO_COOKIE = "olantis_demo";
 export const DEMO_USER_PREFIX = "demo:";
@@ -26,22 +30,18 @@ export function demoUserId(sessionId: string): string {
   return `${DEMO_USER_PREFIX}${sessionId}`;
 }
 
-/** Generate a fresh opaque demo session id. */
-export function newDemoSessionId(): string {
-  return `s_${crypto.randomUUID().replace(/-/g, "")}`;
-}
-
+/** Session id behind a valid signed demo cookie, or null. */
 export async function getDemoSessionId(): Promise<string | null> {
   const jar = await cookies();
-  return jar.get(DEMO_COOKIE)?.value ?? null;
+  return verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
 }
 
 export async function getUserId(): Promise<string | null> {
   const jar = await cookies();
-  const demo = jar.get(DEMO_COOKIE)?.value;
+  const demoSession = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
   // Demo takes precedence: a demo session is an explicit, deliberate choice to
   // work in an isolated sandbox rather than in the signed-in user's data.
-  if (demo) return demoUserId(demo);
+  if (demoSession) return demoUserId(demoSession);
   try {
     const { withAuth } = await import("@workos-inc/authkit-nextjs");
     const auth = await withAuth({ ensureSignedIn: false } as Record<string, unknown>);
