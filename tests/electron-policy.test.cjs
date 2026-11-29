@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isAllowedNavigation, isExternalWebUrl, isSafeExternalUrl } = require("../electron/url-policy.cjs");
+const { isAllowedNavigation, isExternalWebUrl, isSafeExternalUrl, isShellDocument } = require("../electron/url-policy.cjs");
 const { isPermissionAllowed, installPermissionHandlers } = require("../electron/permissions.cjs");
 
 const productionUrl = "https://olantis.vercel.app";
@@ -70,6 +70,17 @@ test("external links may be web pages or mail drafts with an address", () => {
   assert.equal(isSafeExternalUrl("tel:+15551234567"), false);
   assert.equal(isSafeExternalUrl("file:///etc/passwd"), false);
   assert.equal(isSafeExternalUrl("javascript:alert(1)"), false);
+});
+
+test("the shell window may only navigate to its own document", () => {
+  const shellHref = "file:///C:/app/shell.html?icon=file%3A%2F%2F%2Ficon.png&platform=win32";
+  assert.equal(isShellDocument(shellHref, shellHref), true);
+  // Another local file is not the shell, even though it is file://.
+  assert.equal(isShellDocument("file:///C:/Windows/System32/drivers/etc/hosts", shellHref), false);
+  assert.equal(isShellDocument("file:///C:/app/shell.html", shellHref), false);
+  assert.equal(isShellDocument("https://example.com", shellHref), false);
+  assert.equal(isShellDocument("javascript:alert(1)", shellHref), false);
+  assert.equal(isShellDocument("not a url", shellHref), false);
 });
 
 test("notifications are granted only to the app's own origin", () => {

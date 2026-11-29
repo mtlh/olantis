@@ -80,4 +80,15 @@ function isSafeExternalUrl(candidate) {
   }
 }
 
-module.exports = { isAllowedNavigation, isExternalWebUrl, isSafeExternalUrl };
+// The shell window is trusted local chrome (its preload exposes the window
+// controls), so a navigation away from its own document must be denied —
+// including other file: URLs, which the previous prefix check let through.
+function isShellDocument(candidate, shellHref) {
+  try {
+    return new URL(candidate).href === new URL(shellHref).href;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { isAllowedNavigation, isExternalWebUrl, isSafeExternalUrl, isShellDocument };
