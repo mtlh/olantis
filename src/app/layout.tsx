@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
-import "./skip-link.css";
+import "./shell.css";
 
 // Single display font. Geist_Mono was dropped: nothing in src uses it —
 // the only reference to --font-geist-mono was the variable declaration

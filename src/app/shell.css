@@ -1,8 +1,20 @@
 /*
- * The root layout's skip link. It is plain CSS, not a Tailwind entry, so it
+ * The root shell's own stylesheet: plain CSS, not a Tailwind entry, so it
  * costs a few hundred bytes on every route instead of pulling a compiled
- * stylesheet into routes that have none of their own (the not-found page).
+ * stylesheet into routes that render none of their own (the not-found page).
+ *
+ * html/body resets are here because routes outside the landing page and the
+ * workspace get no preflight: without them the not-found page sits inside the
+ * browser's default 8px body margin, framed by a white canvas.
  */
+html {
+  background: #050507;
+}
+
+body {
+  margin: 0;
+}
+
 .skip-link {
   position: absolute;
   width: 1px;
