@@ -8,6 +8,7 @@ import { Dashboard } from "@/components/Dashboard";
 import WorkspaceLoading from "@/app/(workspace)/loading";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
+import { ToastProvider } from "@/components/ui/toast";
 
 export async function AuthenticatedDashboardLayout() {
   const jar = await cookies();
@@ -56,11 +57,13 @@ export async function AuthenticatedDashboardLayout() {
   // Demo + auth behaviour is unchanged: demo still bypasses WorkOS via the
   // olantis_demo cookie, unauthenticated users still redirect to /login.
   return (
-    <WorkspaceDataProvider value={null}>
-      <Suspense fallback={<WorkspaceLoading />}>
-        <WorkspaceBootstrapView userId={user.id} isDemo={isDemo} />
-      </Suspense>
-    </WorkspaceDataProvider>
+    <ToastProvider>
+      <WorkspaceDataProvider value={null}>
+        <Suspense fallback={<WorkspaceLoading />}>
+          <WorkspaceBootstrapView userId={user.id} isDemo={isDemo} />
+        </Suspense>
+      </WorkspaceDataProvider>
+    </ToastProvider>
   );
 }
 

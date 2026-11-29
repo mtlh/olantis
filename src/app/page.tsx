@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DemoButton } from "@/components/DemoButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/Logo";
+import "./landing.css";
 
 /** The demo card's curve, rising into the card's top-right corner. */
 const CHART =
@@ -127,14 +128,17 @@ export default async function Home() {
                 />
               </svg>
             </div>
+            {/* The glow is a soft gradient already; the extra blur filter was a
+                full-viewport GPU raster layer that cost more paint time than the
+                hero itself. */}
             <div
               aria-hidden
-              className="pointer-events-none absolute -inset-8 -z-10 bg-[radial-gradient(60%_60%_at_55%_45%,rgba(52,211,153,0.10),transparent_72%)] blur-2xl"
+              className="pointer-events-none absolute -inset-8 -z-10 bg-[radial-gradient(60%_60%_at_55%_45%,rgba(52,211,153,0.10),transparent_72%)]"
             />
             <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0f0f11] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_30px_80px_-40px_rgba(0,0,0,0.9)]">
               <div
                 aria-hidden
-                className="pointer-events-none absolute -right-20 -bottom-28 h-64 w-64 rounded-full bg-emerald-500/[0.08] blur-3xl"
+                className="pointer-events-none absolute -right-20 -bottom-28 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(52,211,153,0.12),transparent)]"
               />
 
               <div className="relative h-[176px]">
@@ -159,13 +163,11 @@ export default async function Home() {
                     }}
                   />
                   <path
-                    className="chart-line"
                     d={CHART}
                     fill="none"
                     stroke="#34d399"
                     strokeWidth="1.6"
                     strokeLinecap="round"
-                    pathLength={1}
                     vectorEffect="non-scaling-stroke"
                   />
                 </svg>
