@@ -65,6 +65,27 @@ export function normalizeSymbol(value: unknown): string | null {
   return isListedSymbol(symbol) ? symbol : null;
 }
 
+const MAX_PRICE_UPDATES = 5_000;
+
+/**
+ * Bulk quote refresh payload → validated `symbol → { price, currency }`.
+ * Invalid entries are dropped rather than written: these values go straight
+ * into the numeric/currency columns and drive FX conversion and formatting.
+ */
+export function parsePriceUpdates(value: unknown, limit = MAX_PRICE_UPDATES): Map<string, { price: number; currency: string }> {
+  const updates = new Map<string, { price: number; currency: string }>();
+  if (!value || typeof value !== "object") return updates;
+  for (const [symbol, entry] of Object.entries(value as Record<string, unknown>).slice(0, limit)) {
+    if (!entry || typeof entry !== "object") continue;
+    const key = normalizeSymbol(symbol);
+    const price = Number((entry as { price?: unknown }).price);
+    const currency = parseHoldingCurrency((entry as { currency?: unknown }).currency);
+    if (!key || !Number.isFinite(price) || price <= 0 || !currency) continue;
+    updates.set(key, { price, currency });
+  }
+  return updates;
+}
+
 /** Cap a free-text field and strip control characters that break rendering. */
 export function cleanText(value: unknown, maxLength: number): string {
   if (typeof value !== "string") return "";

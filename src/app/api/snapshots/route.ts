@@ -150,8 +150,14 @@ export async function POST(req: Request) {
 
   // Ownership checks and the holding rows they gate are independent reads, so
   // one Neon round trip covers all four instead of four sequential ones.
-  const holdingValues = (Array.isArray(body.holdings) ? body.holdings : [])
-    .slice(0, MAX_SNAPSHOT_HOLDINGS) as Array<{ id?: unknown; value?: unknown } | null>;
+  const holdingValues = (Array.isArray(body.holdings) ? body.holdings : []) as Array<{ id?: unknown; value?: unknown } | null>;
+  if (holdingValues.length > MAX_SNAPSHOT_HOLDINGS) {
+    return Response.json({ error: `maximum ${MAX_SNAPSHOT_HOLDINGS} holdings per request` }, { status: 413 });
+  }
+  const portfoliosBody = (Array.isArray(body.portfolios) ? body.portfolios : []) as Array<{ id?: unknown; value?: unknown } | null>;
+  if (portfoliosBody.length > MAX_SNAPSHOT_PORTFOLIOS) {
+    return Response.json({ error: `maximum ${MAX_SNAPSHOT_PORTFOLIOS} portfolios per request` }, { status: 413 });
+  }
   const holdingIds = holdingValues.map((h) => h?.id).filter((x): x is string => typeof x === "string");
 
   const [ownedPf, ownedPr, ownedAcc, holdingRows] = await db.batch([
@@ -172,7 +178,7 @@ export async function POST(req: Request) {
 
   const batch: Array<{ portfolioId: string; value: number }> = [];
   if (Array.isArray(body.portfolios)) {
-    for (const p of (body.portfolios as Array<{ id?: unknown; value?: unknown } | null>).slice(0, MAX_SNAPSHOT_PORTFOLIOS)) {
+    for (const p of portfoliosBody) {
       if (!p?.id || typeof p.id !== "string" || !ownedPids.has(p.id)) continue;
       const v = finiteNumber(p.value);
       if (v == null) continue;

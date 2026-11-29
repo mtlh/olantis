@@ -82,7 +82,7 @@ export async function POST(req: Request) {
       db.select().from(holdings).where(eq(holdings.portfolioId, portfolioId)),
     ]);
     if (p[0]?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
-    if (!targetSymbol) return Response.json({ error: "symbol required" }, { status: 400 });
+    if (!targetSymbol) return Response.json({ error: "valid symbol required" }, { status: 400 });
     holding = all.find((h) => h.symbol === targetSymbol) ?? null;
   } else {
     return Response.json({ error: "holdingId or portfolioId required" }, { status: 400 });

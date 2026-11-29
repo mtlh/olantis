@@ -5,7 +5,7 @@ import { getUserId } from "@/lib/auth";
 import { serverError } from "@/lib/api-error";
 import { loadOwnedHoldings, ownedHoldingsQuery } from "@/lib/ownership";
 import { isCashSymbol } from "@/lib/format";
-import { isIsoDate, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
+import { isIsoDate, normalizeSymbol, parseHoldingCurrency, parsePriceUpdates } from "@/lib/validation";
 import { refreshAggregatesForUser } from "@/lib/backfill";
 
 export async function GET(req: Request) {
@@ -163,7 +163,15 @@ export async function DELETE(req: Request) {
 export async function PATCH(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const { symbols, force } = (await req.json()) as { symbols: Partial<Record<string, { price: number; currency: string }>>; force?: boolean };
+  const body = (await req.json()) as { symbols?: unknown; force?: unknown };
+  // A bulk refresh writes straight into numeric/currency columns, so each
+  // entry is validated here: an unparseable price or a junk currency would
+  // otherwise be stored and then break FX conversion and formatting.
+  const updates = parsePriceUpdates(body.symbols);
+  if (!updates.size) {
+    return Response.json({ error: "symbols with a finite price and supported currency required" }, { status: 400 });
+  }
+  const force = body.force === true;
   const db = getDb();
   // Both reads depend only on the user id, so one batch covers them instead of
   // two sequential Neon round trips.
@@ -187,7 +195,7 @@ export async function PATCH(req: Request) {
   const toUpdate: Array<{ id: string; price: number; currency: string; ts: number }> = [];
   const updatedRows: Array<typeof holdings.$inferSelect> = [];
   for (const h of all) {
-    const upd = symbols[h.symbol];
+    const upd = updates.get(h.symbol.trim().toUpperCase());
     if (!upd) continue;
     if (h.portfolioId && manualIds.has(h.portfolioId)) { manualSkipped++; continue; }
     if (/^CASH$/i.test(h.symbol.trim())) { skipped++; continue; }

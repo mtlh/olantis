@@ -1,5 +1,6 @@
 import { searchSymbols, fetchQuotes } from "@/lib/yahoo";
 import { getUserId } from "@/lib/auth";
+import { isListedSymbol } from "@/lib/format";
 import { rateLimited } from "@/lib/rate-limit";
 
 export async function GET(req: Request) {
@@ -10,7 +11,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") ?? searchParams.get("query") ?? "").slice(0, 50);
   if (!q.trim()) return Response.json([]);
-  const results = await searchSymbols(q);
+  const results = (await searchSymbols(q)).filter((result) => isListedSymbol(result.symbol));
   if (results.length === 0) return Response.json([]);
   const top5 = results.slice(0, 5);
   let quotes: Awaited<ReturnType<typeof fetchQuotes>> = {};

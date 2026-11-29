@@ -8,6 +8,7 @@ import {
   normalizeColor,
   normalizeSymbol,
   parseHoldingCurrency,
+  parsePriceUpdates,
   parseSettingCurrency,
 } from "../src/lib/validation.ts";
 
@@ -68,4 +69,31 @@ test("free text is trimmed, control characters stripped and capped", () => {
   assert.equal(cleanText("  Lunch\u0000 money  ", MAX_NAME_LENGTH), "Lunch  money");
   assert.equal(cleanText(undefined, 10), "");
   assert.equal(cleanText("x".repeat(600), MAX_NOTE_LENGTH).length, MAX_NOTE_LENGTH);
+});
+
+test("a bulk price refresh drops entries that cannot be stored safely", () => {
+  const updates = parsePriceUpdates({
+    aapl: { price: 182.4, currency: "usd" },
+    "VWRL.L": { price: 106.4, currency: "GBP" },
+    CASH: { price: 1, currency: "USD" },
+    BADPRICE: { price: Number.NaN, currency: "USD" },
+    NEGATIVE: { price: -1, currency: "USD" },
+    ZERO: { price: 0, currency: "USD" },
+    INFINITY: { price: Number.POSITIVE_INFINITY, currency: "USD" },
+    BADCURRENCY: { price: 10, currency: "<script>" },
+    "BAD SYMBOL": { price: 10, currency: "USD" },
+    NONOBJECT: "nope",
+    NULLENTRY: null,
+  });
+  assert.deepEqual([...updates.keys()].sort(), ["AAPL", "CASH", "VWRL.L"]);
+  assert.deepEqual(updates.get("AAPL"), { price: 182.4, currency: "USD" });
+  assert.deepEqual(updates.get("CASH"), { price: 1, currency: "USD" });
+  assert.equal(parsePriceUpdates(null).size, 0);
+  assert.equal(parsePriceUpdates("nope").size, 0);
+});
+
+test("the bulk price refresh is capped", () => {
+  const payload: Record<string, { price: number; currency: string }> = {};
+  for (let i = 0; i < 20; i += 1) payload[`S${i}`] = { price: 1, currency: "USD" };
+  assert.equal(parsePriceUpdates(payload, 10).size, 10);
 });
