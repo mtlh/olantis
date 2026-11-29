@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
+import { verifyDemoSessionToken } from "@/lib/demo-session";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { DemoButton } from "@/components/DemoButton";
@@ -38,10 +39,9 @@ const ACCOUNTS = [
 
 export default async function Home() {
   const jar = await cookies();
-  const demoSession = jar.get(DEMO_COOKIE)?.value;
-  const isDemo = demoSession != null;
+  const demoSession = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
   let user: { id: string; email?: string; firstName?: string | null } | null = null;
-  if (isDemo) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
+  if (demoSession) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
   else {
     try {
       const { withAuth } = await import("@workos-inc/authkit-nextjs");
