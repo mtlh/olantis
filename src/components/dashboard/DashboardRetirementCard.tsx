@@ -17,7 +17,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
   const projection = plan ? projectRetirement({ ...plan, currentPot: currentValue }) : null;
   const valid = projection?.valid === true ? projection : null;
   const target = plan?.targetIncomeMonthly ?? null;
-  const progress = valid && target && target > 0 ? (valid.sustainableMonthlyToday / target) * 100 : null;
+  const progress = valid && target && target > 0 ? (valid.withdrawalMonthlyToday / target) * 100 : null;
 
   return (
     <section className="pb-4">
@@ -37,7 +37,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
             className="group relative mt-3 w-fit max-w-full cursor-help"
             tabIndex={0}
             role="img"
-            aria-label={`Total projected income ${fmtGBP(Math.round(valid.totalMonthlyToday))} per month in today’s money: private pot ${fmtGBP(Math.round(valid.sustainableMonthlyToday))} per month${valid.statePensionMonthlyToday > 0 ? `, State Pension ${fmtGBP(Math.round(valid.statePensionMonthlyToday))} per month` : ", State Pension off"}`}
+            aria-label={`Total projected income ${fmtGBP(Math.round(valid.totalMonthlyToday))} per month in today’s money: private pot ${fmtGBP(Math.round(valid.withdrawalMonthlyToday))} per month${valid.statePensionMonthlyToday > 0 ? `, State Pension ${fmtGBP(Math.round(valid.statePensionMonthlyToday))} per month` : ", State Pension off"}`}
           >
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-white">
               {fmtGBP(Math.round(valid.totalMonthlyToday))}
@@ -46,7 +46,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
             <div className="invisible absolute left-0 top-full z-30 mt-2 w-56 rounded-xl border border-white/10 bg-zinc-900 px-3.5 py-3 opacity-0 shadow-xl transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
               <div className="flex items-center justify-between gap-3 text-[11px]">
                 <span className="text-zinc-400">Private pot</span>
-                <span className="tabular-nums text-zinc-200">{fmtGBP(Math.round(valid.sustainableMonthlyToday))}/mo</span>
+                <span className="tabular-nums text-zinc-200">{fmtGBP(Math.round(valid.withdrawalMonthlyToday))}/mo</span>
               </div>
               <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px]">
                 <span className="text-zinc-400">{valid.statePensionMonthlyToday > 0 ? "State Pension" : "State Pension off"}</span>
@@ -74,7 +74,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
           )}
           {progress == null && (
             <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px] text-zinc-400">
-              <span>Lasts to age {plan.planToAge} at expected growth</span>
+              <span>{valid.lastsToAge == null ? `Lasts to age ${plan.planToAge}` : `Runs out at age ${valid.lastsToAge}`} at {(plan.withdrawalRate * 100).toFixed(1)}%/yr withdrawal</span>
               <button type="button" onClick={onViewRetirement} className="inline-flex min-h-6 shrink-0 items-center text-zinc-400 transition-colors hover:text-white">Calculator</button>
             </div>
           )}

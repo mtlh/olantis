@@ -93,6 +93,8 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
   const target = draft.targetIncomeMonthly;
   const required = valid?.requiredMonthlyForTarget ?? null;
   const extraNeeded = required != null && target != null ? required - draft.monthlyContribution : null;
+  const hasWithdrawal = (valid?.withdrawalMonthlyToday ?? 0) > 0;
+  const lastsToAge = valid?.lastsToAge ?? null;
 
   const series = moneyMode === "today" ? valid?.seriesToday : valid?.seriesNominal;
   const animateSeries = useChartAnimation(series?.length ?? 0);
@@ -144,7 +146,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                 className="group relative mt-2.5 w-full max-w-md cursor-help"
                 tabIndex={0}
                 role="img"
-                aria-label={`Total projected income ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money: private pot ${fmtGBP(roundMoney(valid.sustainableMonthlyToday))} per month${valid.statePensionMonthlyToday > 0 ? `, State Pension ${fmtGBP(roundMoney(valid.statePensionMonthlyToday))} per month from age ${ruleset.statePensionAge}` : ", State Pension off"}, rising with inflation each year to age ${draft.planToAge}`}
+                aria-label={`Total projected income ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money: private pot ${fmtGBP(roundMoney(valid.withdrawalMonthlyToday))} per month${valid.statePensionMonthlyToday > 0 ? `, State Pension ${fmtGBP(roundMoney(valid.statePensionMonthlyToday))} per month from age ${ruleset.statePensionAge}` : ", State Pension off"}, at ${(draft.withdrawalRate * 100).toFixed(1)}% of the pot at ${draft.retireAge} a year, rising with inflation`}
               >
                 <p className="text-[38px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[44px]">
                   {fmtGBP(roundMoney(valid.totalMonthlyToday))}
@@ -155,7 +157,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                     <div className="mt-4 flex h-1.5 w-full min-w-40 overflow-hidden rounded-full bg-white/[0.07]">
                       <span
                         className="h-full bg-emerald-400"
-                        style={{ width: `${(valid.sustainableMonthlyToday / valid.totalMonthlyToday) * 100}%` }}
+                        style={{ width: `${(valid.withdrawalMonthlyToday / valid.totalMonthlyToday) * 100}%` }}
                       />
                       {valid.statePensionMonthlyToday > 0 && (
                         <span
@@ -170,7 +172,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                           Private pot
                         </span>
-                        <span className="tabular-nums text-zinc-200">{fmtGBP(roundMoney(valid.sustainableMonthlyToday))}/mo</span>
+                        <span className="tabular-nums text-zinc-200">{fmtGBP(roundMoney(valid.withdrawalMonthlyToday))}/mo</span>
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px]">
                         <span className="inline-flex items-center gap-1.5 text-zinc-400">
@@ -186,7 +188,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                         <span className="font-medium tabular-nums text-white">{fmtGBP(roundMoney(valid.totalMonthlyToday))}/mo</span>
                       </div>
                       <p className="mt-2 text-[10px] leading-snug text-zinc-500">
-                        In today’s money, rising with inflation each year to age {draft.planToAge}.
+                        In today’s money — {(draft.withdrawalRate * 100).toFixed(1)}% of the pot at {draft.retireAge} a year, rising with inflation.
                       </p>
                     </div>
                   </>
@@ -224,11 +226,15 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
 
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">Lasts to</p>
-            <p className={`mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums ${valid && valid.sustainableMonthlyToday > 0 ? "text-emerald-400" : "text-zinc-400"}`}>
-              {valid && valid.sustainableMonthlyToday > 0 ? `${draft.planToAge} ✓` : "—"}
+            <p className={`mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums ${hasWithdrawal && lastsToAge == null ? "text-emerald-400" : lastsToAge != null ? "text-amber-300" : "text-zinc-400"}`}>
+              {hasWithdrawal ? (lastsToAge == null ? `${draft.planToAge} ✓` : String(lastsToAge)) : "—"}
             </p>
             <p className="mt-2 text-[11px] leading-snug text-zinc-500">
-              {valid ? `At expected ${(draft.growthRate * 100).toFixed(1)}% growth, drawing the income above` : "—"}
+              {hasWithdrawal && valid
+                ? lastsToAge == null
+                  ? `At ${(draft.withdrawalRate * 100).toFixed(1)}%/yr, ${fmtGBP(roundMoney(valid.potAtPlanAgeToday))} left at ${draft.planToAge}`
+                  : `Runs out at ${(draft.withdrawalRate * 100).toFixed(1)}%/yr, before ${draft.planToAge}`
+                : "—"}
             </p>
           </div>
         </div>
@@ -303,7 +309,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                  <p className="mt-3 text-[11px] text-zinc-400">Each scenario draws its own sustainable income, so every line reaches plan-to age — the height of the peak is the difference.</p>
+                  <p className="mt-3 text-[11px] text-zinc-400">Each scenario withdraws {(draft.withdrawalRate * 100).toFixed(1)}% of its pot at retirement each year, rising with inflation. A line reaching £0 has run out before {draft.planToAge} — the height of the peak is the difference.</p>
                 </>
               ) : (
                 <p className="py-10 text-center text-sm text-zinc-400">{planError ?? "Set valid ages to see the projection."}</p>
@@ -341,9 +347,18 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                   <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                     <span className="text-zinc-300">
                       Retiring at <span className="text-white">{draft.retireAge + 3}</span> instead of {draft.retireAge} — income rises to{" "}
-                      <span className="text-emerald-400">{fmtGBP(roundMoney(laterProjection.sustainableMonthlyToday))}/mo</span>
+                      <span className="text-emerald-400">{fmtGBP(roundMoney(laterProjection.withdrawalMonthlyToday))}/mo</span>
                     </span>
-                    <span className="tabular-nums text-zinc-400">+{fmtGBP(roundMoney(laterProjection.sustainableMonthlyToday - valid.sustainableMonthlyToday))}/mo</span>
+                    <span className="tabular-nums text-zinc-400">+{fmtGBP(roundMoney(laterProjection.withdrawalMonthlyToday - valid.withdrawalMonthlyToday))}/mo</span>
+                  </li>
+                )}
+                {valid.lastsToAge != null && (
+                  <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                    <span className="text-zinc-300">
+                      At <span className="text-white">{(draft.withdrawalRate * 100).toFixed(1)}%/yr</span> the pot runs out at{" "}
+                      <span className="text-amber-300">{valid.lastsToAge}</span> — lower the withdrawal rate, retire later, or save more.
+                    </span>
+                    <span className="tabular-nums text-zinc-400">{draft.planToAge - valid.lastsToAge} yrs short</span>
                   </li>
                 )}
                 {draft.includeStatePension && valid.statePensionMonthlyToday > 0 && (
@@ -378,7 +393,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                           {scenario.label} <span className="text-zinc-500">({(scenario.growthRate * 100).toFixed(1)}%)</span>
                         </td>
                         <td className="px-4 py-2.5 text-right tabular-nums text-zinc-300">{fmtGBP(roundMoney(scenario.potAtRetirement))}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-300">{fmtGBP(roundMoney(scenario.sustainableMonthlyToday))}</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-300">{fmtGBP(roundMoney(scenario.withdrawalMonthlyToday))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -387,7 +402,8 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
             )}
             <p className="text-[11px] leading-relaxed text-zinc-400">
               Illustration only — not financial advice. Assumes smooth returns with no crashes, fees, tax on withdrawals or salary growth;
-              withdrawals rise with inflation and the pot empties at your plan-to age. State Pension is shown at the full rate under{" "}
+              withdrawals are your withdrawal rate of the pot at retirement, rising with inflation each year — at higher rates the pot can
+              run out before your plan-to age, at lower rates some may be left. State Pension is shown at the full rate under{" "}
               {ruleset.label} (35 qualifying years) from age {ruleset.statePensionAge}; your own amount may differ.
             </p>
           </section>
@@ -466,6 +482,23 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                 value={Number((draft.inflationRate * 100).toFixed(1))}
                 onChange={(event) => update({ inflationRate: Number(event.target.value) / 100 })}
               />
+            </div>
+            <div>
+              <Label htmlFor="retirement-withdrawal">Withdrawal rate (%/yr)</Label>
+              <Input
+                id="retirement-withdrawal"
+                type="number"
+                min="0"
+                max="20"
+                step="0.1"
+                className="mt-1.5"
+                value={Number((draft.withdrawalRate * 100).toFixed(1))}
+                onChange={(event) => update({ withdrawalRate: Number(event.target.value) / 100 })}
+              />
+              <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
+                Share of the pot at {draft.retireAge} withdrawn each year, rising with inflation. 4% is a common rule of
+                thumb — higher pays more now but may run out sooner.
+              </p>
             </div>
             <div>
               <Label htmlFor="retirement-target">Target income (£/mo, today’s money)</Label>

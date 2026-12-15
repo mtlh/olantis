@@ -20,12 +20,12 @@ Example used throughout the mockups (verified by monthly simulation):
 | Current age → retire at → plan to | 35 → 67 → 90 |
 | Current pot (live workspace total) | £84,250 |
 | Monthly contribution | £600 |
-| Assumed growth / inflation | 5.0% / 2.5% |
+| Assumed growth / inflation / withdrawal | 5.0% / 2.5% / 4.0% of pot at 67 per year |
 | **Pot at 67** | **£983k nominal · £446k in today's money** |
-| **Sustainable income** | **£2,160/mo in today's money** (first month ≈ £4,760 nominal at 67, rising with inflation, pot empties at 90) |
-| Scenarios | Cautious 3.5% → £682k / £1,275/mo · Optimistic 6.5% → £1,442k / £3,684/mo |
-| Gap insight | £2,500/mo target needs £764/mo → **+£164/mo** (monthly simulation; annuity shortcut said £781) |
-| State Pension (toggle, on by default) | +£1,046/mo today → £3,206/mo total (UK 2026/27 full new rate, §4) |
+| **Withdrawal income** | **£1,487/mo in today's money** (first month ≈ £3,276 nominal at 67, rising with inflation; at 4%/yr the pot outlasts 90 with ~£248k left in today's money) |
+| Scenarios | Cautious 3.5% → £682k / £1,031/mo · Optimistic 6.5% → £1,442k / £2,180/mo |
+| Gap insight | £2,500/mo target needs £1,310/mo → **+£710/mo** |
+| State Pension (toggle, on by default) | +£1,046/mo today → £2,533/mo total (UK 2026/27 full new rate, §4) |
 
 ## 2. Design (chosen: A + B)
 
@@ -38,7 +38,7 @@ Follows the existing Olantis grammar exactly — no new visual language:
   money toggleable to nominal. Vertical marker at retirement age. Reuses `ValueTimeChart` patterns/colours
   from `usePalette()`; colour only for data series, per `src/app/base.css` design rule.
 - **Assumptions rail**: current age, retire-at age, plan-to age, monthly contribution, growth %, inflation %,
-  State Pension toggle + monthly amount, target income/mo (optional, drives the gap insight + widget %).
+  withdrawal %/yr (default 4%), State Pension toggle + monthly amount, target income/mo (optional, drives the gap insight + widget %). 
   Sliders + number inputs in sync (derived state, no `useEffect` syncing — lint contract).
 - **Widget `retirement`** (design B): half-width, read-only summary (income/mo, % of target, pot at 67,
   lasts-to), links to `/retirement`. Added to `DASHBOARD_WIDGET_TYPES`/`DASHBOARD_WIDGETS` in
@@ -62,10 +62,11 @@ Deterministic monthly simulation, no Monte Carlo in v1:
 
 ```
 accumulate:  balance[m+1] = balance[m] × (1 + growth/12) + monthlyContribution   (to retire age)
-drawdown:    solve starting monthly withdrawal W (today's money, uprated by inflation yearly)
-             such that balance reaches ~0 exactly at plan-to age
-derived:     potAtRetirement (nominal + today's money), sustainableIncome/mo,
-             lastsToAge at target withdrawal, requiredContribution for target income,
+drawdown:    withdraw `withdrawalRate` of the pot at retirement per year (today's money,
+             uprated by inflation yearly); the pot may run out before plan-to age
+             (lastsToAge) or have some left (potAtPlanAgeToday)
+derived:     potAtRetirement (nominal + today's money), withdrawalIncome/mo,
+             lastsToAge / leftover at plan-to age, requiredContribution for target income,
              scenario series for the chart (per year, per scenario)
 ```
 

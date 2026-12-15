@@ -224,6 +224,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       monthlyContribution: retirementRow.monthlyContribution,
       growthRate: retirementRow.growthRate,
       inflationRate: retirementRow.inflationRate,
+      withdrawalRate: retirementRow.withdrawalRate,
       targetIncomeMonthly: retirementRow.targetIncomeMonthly,
       includeStatePension: retirementRow.includeStatePension === 1,
       statePensionMonthly: retirementRow.statePensionMonthly,

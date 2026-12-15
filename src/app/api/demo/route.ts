@@ -127,6 +127,7 @@ function demoRetirementPlan(userId: string, now: number): typeof retirementPlans
     monthlyContribution: 600,
     growthRate: 0.05,
     inflationRate: 0.025,
+    withdrawalRate: 0.04,
     targetIncomeMonthly: 2500,
     includeStatePension: 1,
     statePensionMonthly: null,
