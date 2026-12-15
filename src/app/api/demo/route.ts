@@ -1,8 +1,9 @@
 ﻿import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, watchlistItems, dashboards } from "@/lib/db/schema";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { newDemoSessionId, signDemoSessionToken, verifyDemoSessionToken } from "@/lib/demo-session";
 import { clearDemo } from "@/lib/demo-cleanup";
@@ -66,16 +67,13 @@ const SEED_HOLDINGS: Record<string, SeedHolding[]> = {
  * in from the deterministic map so a returning visitor's Sectors tab is as
  * complete as a fresh tenant's.
  */
-async function backfillDemoSectors(userId: string) {
-  const db = getDb();
-  const rows = await db
-    .select({ id: holdings.id, symbol: holdings.symbol })
-    .from(holdings)
-    .where(and(eq(holdings.userId, userId), or(isNull(holdings.sector), eq(holdings.sector, ""))));
+async function backfillDemoSectors(rows: ReadonlyArray<{ id: string; symbol: string; sector?: string | null }>) {
   const updates = rows
+    .filter((row) => !row.sector)
     .map((row) => ({ id: row.id, sector: sectorForSymbol(row.symbol) }))
     .filter((row): row is { id: string; sector: string } => Boolean(row.sector));
   if (!updates.length) return;
+  const db = getDb();
   await db.execute(sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(updates.map((row) => sql`(${row.id}, ${row.sector})`), sql`, `)}) AS v(id, sector) WHERE holdings.id = v.id`);
 }
 
@@ -117,13 +115,16 @@ function demoDashboardRows(userId: string, now: number): Array<typeof dashboards
   ];
 }
 
-async function seedDemo(userId: string) {
+type ExistingHolding = DemoHistoryHolding & { sector?: string | null };
+
+async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolean }) {
   const db = getDb();
   const now = Math.floor(Date.now() / 1000);
 
   // Fast path for returning demo visitors: one round trip decides whether the
-  // tenant already exists and whether its history is complete, instead of
-  // re-checking goals, watchlist and portfolios on every click of "Try the demo".
+  // tenant already exists, whether its history is complete, which sectors are
+  // missing and whether goals/watchlist exist — instead of re-checking each
+  // table in its own wave on every click of "Try the demo".
   const batch = await db.batch([
     db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.userId, userId)),
     db
@@ -139,26 +140,39 @@ async function seedDemo(userId: string) {
         currentPrice: holdings.currentPrice,
         portfolioId: holdings.portfolioId,
         currency: holdings.currency,
+        sector: holdings.sector,
       })
       .from(holdings)
       .where(eq(holdings.userId, userId)),
     db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
+    db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
+    db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
   ]);
-  const [existing, historyCounts, existingHoldings, existingDashboards] = batch as unknown as [
+  const [existing, historyCounts, existingHoldings, existingDashboards, existingGoals, existingWatchlist] = batch as unknown as [
     Array<{ id: string }>,
     Array<{ holdingId: string; points: number }>,
-    DemoHistoryHolding[],
+    ExistingHolding[],
     Array<{ id: string }>,
+    Array<{ id: string }>,
+    Array<{ symbol: string }>,
   ];
   if (existing.length > 0) {
     // Repair anything a tenant seeded by an older build is missing: per-holding
-    // history (#67) and the sector used by the Sectors tab (#68).
+    // history (#67) and the sector used by the Sectors tab (#68). Every repair
+    // is decided from the batch above, so a complete tenant costs nothing
+    // beyond that one round trip. On the plain navigation path the repairs run
+    // after the redirect response (`after`) — the workspace bootstrap repeats
+    // the same idempotent checks in the background — so a legacy tenant never
+    // waits on them to open. The warm-up path awaits them, because its whole
+    // point is to finish seeding before the click.
     const points = new Map(historyCounts.map((row) => [row.holdingId, Number(row.points)]));
     const eligible = existingHoldings.filter((h) => h.shares > 0);
-    // A repair failure must never block the demo from opening.
-    const repairs: Array<Promise<unknown>> = [backfillDemoSectors(userId).catch(() => {})];
+    const repairs: Array<() => Promise<unknown>> = [];
+    if (existingHoldings.some((h) => !h.sector)) {
+      repairs.push(() => backfillDemoSectors(existingHoldings).catch(() => {}));
+    }
     if (demoHistoryIncomplete(eligible, points)) {
-      repairs.push(
+      repairs.push(() =>
         getLatestFxRates()
           .then((fx) => topUpDemoHistory(userId, eligible, points, { ...DEFAULT_FX_RATES, ...fx.rates }))
           .catch(() => false),
@@ -167,15 +181,19 @@ async function seedDemo(userId: string) {
     // A tenant seeded before custom dashboards existed still gets the two
     // starting layouts, so the sidebar section is populated on return visits.
     if (existingDashboards.length === 0) {
-      repairs.push(Promise.resolve(db.insert(dashboards).values(demoDashboardRows(userId, now))).catch(() => {}));
+      repairs.push(() => db.insert(dashboards).values(demoDashboardRows(userId, now)).catch(() => {}));
     }
-    await Promise.all(repairs);
+    if (repairs.length) {
+      if (deferRepairs) {
+        after(() => Promise.all(repairs.map((run) => run())));
+      } else {
+        await Promise.all(repairs.map((run) => run()));
+      }
+    }
     return;
   }
 
-  const [existingGoals, existingWatchlist, fx, marketPath] = await Promise.all([
-    db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
-    db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
+  const [fx, marketPath] = await Promise.all([
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
     // Shapes the history like the market the chart benchmarks against, so the
     // demo cannot claim +14% over three years while its benchmark gains 50%.
@@ -228,81 +246,74 @@ async function seedDemo(userId: string) {
     marketPath,
   );
 
-  // Side rows don't depend on the account tree, so start them immediately and
-  // let the four dependent waves below run in the foreground.
-  const sideWrites: Array<Promise<unknown>> = [];
-  sideWrites.push(db.insert(dashboards).values(demoDashboardRows(userId, now)));
-  if (existingGoals.length === 0) {
-    // Two milestones so the demo shows how several goals share one portfolio.
-    const nearDate = new Date();
-    nearDate.setUTCFullYear(nearDate.getUTCFullYear() + 2);
-    const longDate = new Date();
-    longDate.setUTCFullYear(longDate.getUTCFullYear() + 5);
-    sideWrites.push(db.insert(goals).values([
-      {
-        id: crypto.randomUUID(),
-        userId,
-        name: "Build a £50,000 portfolio",
-        targetValue: 50000,
-        targetDate: nearDate.toISOString().slice(0, 10),
-        createdAt: now,
-      },
-      {
-        id: crypto.randomUUID(),
-        userId,
-        name: "Reach £100,000",
-        targetValue: 100000,
-        targetDate: longDate.toISOString().slice(0, 10),
-        createdAt: now + 1,
-      },
-    ]));
-  }
-  if (demoWatchlist.length > 0) {
-    sideWrites.push(db.insert(watchlistItems).values(demoWatchlist.map((item) => ({
+  // Two milestones so the demo shows how several goals share one portfolio.
+  const nearDate = new Date();
+  nearDate.setUTCFullYear(nearDate.getUTCFullYear() + 2);
+  const longDate = new Date();
+  longDate.setUTCFullYear(longDate.getUTCFullYear() + 5);
+  const demoGoals: Array<typeof goals.$inferInsert> = existingGoals.length ? [] : [
+    {
       id: crypto.randomUUID(),
       userId,
-      ...item,
+      name: "Build a £50,000 portfolio",
+      targetValue: 50000,
+      targetDate: nearDate.toISOString().slice(0, 10),
       createdAt: now,
-    }))).onConflictDoNothing());
-  }
-  sideWrites.push(db.insert(userSettings)
-    .values({ userId, currency: "GBP", dateFormat: "en-GB", defaultRange: "1Y", showTradeMarkers: 1, showCustomDashboards: 0, updatedAt: now })
-    .onConflictDoNothing());
+    },
+    {
+      id: crypto.randomUUID(),
+      userId,
+      name: "Reach £100,000",
+      targetValue: 100000,
+      targetDate: longDate.toISOString().slice(0, 10),
+      createdAt: now + 1,
+    },
+  ];
 
-  // Foreign keys force three sequential waves; everything else runs with the
-  // last one (~6 round trips instead of ~10 on a first demo visit).
-  await db.insert(accounts).values([accHousehold, accPersonal]);
-  await db.insert(providers).values([provVanguard, provT212, provHL]);
-  await db.insert(portfolios).values([p1, p2, p3]);
-
-  // Holding history references the holdings rows, so it has to wait for them.
-  // Chained inside the last wave instead of adding a wave: it stays concurrent
-  // with the snapshot and settings writes.
-  const holdingsWithHistory = (async () => {
-    await db.insert(holdings).values(hs);
-    if (!history.holdingRows.length) return;
-    await db.insert(holdingSnapshots)
-      .values(history.holdingRows)
-      .onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: holdingSnapshots.value } });
-  })();
-
-  await Promise.all([
-    holdingsWithHistory,
-    db.insert(snapshots)
-      .values(history.snapshotRows)
-      .onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: snapshots.value } }),
-    history.portfolioRows.length
-      ? db.insert(portfolioSnapshots)
-        .values(history.portfolioRows)
-        .onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: portfolioSnapshots.value } })
-      : Promise.resolve(),
-    ...sideWrites,
+  // Every insert in ONE Neon batch, in foreign-key order. The statements run
+  // sequentially on the server, so the client pays a single round trip instead
+  // of the ~7 sequential waves the account tree used to force — on Neon's HTTP
+  // driver each wave was a full network round trip before the redirect fired.
+  await db.batch([
+    db.insert(accounts).values([accHousehold, accPersonal]),
+    db.insert(providers).values([provVanguard, provT212, provHL]),
+    db.insert(portfolios).values([p1, p2, p3]),
+    db.insert(holdings).values(hs),
+    ...(history.holdingRows.length
+      ? [db.insert(holdingSnapshots)
+          .values(history.holdingRows)
+          .onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: holdingSnapshots.value } })]
+      : []),
+    ...(history.snapshotRows.length
+      ? [db.insert(snapshots)
+          .values(history.snapshotRows)
+          .onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: snapshots.value } })]
+      : []),
+    ...(history.portfolioRows.length
+      ? [db.insert(portfolioSnapshots)
+          .values(history.portfolioRows)
+          .onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: portfolioSnapshots.value } })]
+      : []),
+    db.insert(dashboards).values(demoDashboardRows(userId, now)),
+    ...(demoGoals.length ? [db.insert(goals).values(demoGoals)] : []),
+    ...(demoWatchlist.length
+      ? [db.insert(watchlistItems)
+          .values(demoWatchlist.map((item) => ({ id: crypto.randomUUID(), userId, ...item, createdAt: now })))
+          .onConflictDoNothing()]
+      : []),
+    db.insert(userSettings)
+      .values({ userId, currency: "GBP", dateFormat: "en-GB", defaultRange: "1Y", showTradeMarkers: 1, showCustomDashboards: 0, updatedAt: now })
+      .onConflictDoNothing(),
   ]);
 }
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const clear = url.searchParams.get("clear");
+  // Hover/focus warm-up from DemoButton: seed (and set the session cookie) so
+  // the click itself is just a navigation. Repairs are awaited here — finishing
+  // the seed before the click is the entire point — but no redirect is issued.
+  const warm = url.searchParams.get("warm") !== null;
   const jar = await cookies();
   // Only a server-signed cookie identifies a tenant. A legacy/forged value is
   // treated as no session at all, so it can neither be cleared nor reused.
@@ -337,7 +348,11 @@ export async function GET(req: Request) {
     secure: process.env.NODE_ENV === "production",
   });
 
-  await seedDemo(userId);
+  await seedDemo(userId, { deferRepairs: !warm });
+
+  if (warm) {
+    return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   redirect("/dashboard");
 }

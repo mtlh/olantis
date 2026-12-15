@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { ownedHoldingsQuery } from "@/lib/ownership";
 import {
@@ -109,22 +110,26 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const accountRows = typed[0];
   const providerRows = typed[1];
   const portfolioRows = typed[2];
-  let totalSnapshots = typed[3];
-  let perHoldingSnapshots = typed[4];
+  const totalSnapshots = typed[3];
+  const perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
   const holdingRows = typed[6];
 
   const liveHoldings = holdingRows as unknown as Holding[];
 
-  // A demo tenant minted by an older build has no per-holding series (only the
-  // latest day or two). Repair it here as well as in `/api/demo`, because a
-  // visitor can open /dashboard directly with a cookie from a previous session
-  // and never hit the seeding endpoint. Demo-only and idempotent: a complete
-  // tenant costs one pass over rows we have already loaded.
+  // A demo tenant minted by an older build may be missing its per-holding
+  // series (only the latest day or two) or hold a synthetic series the daily
+  // price refresh has overtaken (see rebaseDemoHistory). Repair it here as
+  // well as in `/api/demo`, because a visitor can open /dashboard directly
+  // with a cookie from a previous session and never hit the seeding endpoint.
   //
-  // The same pass rebases a synthetic series whose seed-day values have been
-  // overtaken by the daily price refresh (see rebaseDemoHistory).
+  // The repair runs in `after()` — after this response has streamed — instead
+  // of blocking the first paint on a benchmark read, history writes and a
+  // re-read of both series. The paint renders from the rows already loaded;
+  // a repaired series arrives with the next snapshots refresh/navigation.
+  // Demo-only and idempotent: a complete tenant costs one pass over rows we
+  // have already loaded to schedule (the writes themselves no-op).
   if (isDemoUserId(userId)) {
     const demoRates = { ...DEFAULT_FX_RATES, ...fx.rates };
     const demoHoldings = liveHoldings.map((h) => ({
@@ -135,30 +140,20 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       portfolioId: h.portfolioId ?? null,
       currency: h.currency,
     }));
-    const rebased = await rebaseDemoHistory(userId, demoHoldings, totalSnapshots, demoRates).catch(() => false);
-    // After a rebase the series is complete and current, so the top-up below
-    // would be a no-op anyway; skip it to avoid a second write wave.
-    const repaired = rebased ? false : await topUpDemoHistory(
-      userId,
-      demoHoldings,
-      countPointsByHolding(perHoldingSnapshots),
-      demoRates,
-    ).catch(() => false);
-    if (rebased || repaired) {
-      // Re-read only in the rare repair case, so the very first paint already
-      // reflects the rebuilt series instead of the stale one.
-      const [freshTotal, freshHolding] = await Promise.all([
-        db
-          .select({ date: snapshotsTable.date, value: snapshotsTable.value })
-          .from(snapshotsTable)
-          .where(eq(snapshotsTable.userId, userId)),
-        db
-          .select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value })
-          .from(holdingSnapshots)
-          .where(eq(holdingSnapshots.userId, userId)),
-      ]);
-      totalSnapshots = freshTotal;
-      perHoldingSnapshots = freshHolding;
+    const pointsByHolding = countPointsByHolding(perHoldingSnapshots);
+    const repairDemoHistory = async () => {
+      const rebased = await rebaseDemoHistory(userId, demoHoldings, totalSnapshots, demoRates).catch(() => false);
+      // After a rebase the series is complete and current, so the top-up below
+      // would be a no-op anyway; skip it to avoid a second write wave.
+      if (!rebased) {
+        await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
+      }
+    };
+    try {
+      after(() => repairDemoHistory());
+    } catch {
+      // Outside a request (no `after` context): still repair, just unawaited.
+      void repairDemoHistory();
     }
   }
 
