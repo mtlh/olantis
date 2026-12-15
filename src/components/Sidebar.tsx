@@ -2,7 +2,7 @@
 import { type Portfolio, type Account, type Provider, type Holding, type SavedDashboard, useSettings, applyWorkspaceOrder } from "@/lib/store";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Move, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
 import { memo, useState, useMemo, useEffect, useLayoutEffect, useCallback, useDeferredValue, useRef, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -42,9 +42,8 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolvePortfolioColor } from "@/lib/colors";
 import { usePalette } from "@/lib/palette";
-import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, isLiveHolding, holdingCurrency } from "@/lib/format";
+import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, holdingCurrency } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
-import { LiveBadge } from "@/components/shared/LiveBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 interface SearchResult { symbol: string; name: string; exchange: string; price?: number | null; currency?: string | null }
@@ -101,9 +100,6 @@ function TreeToggle({ open, onToggle, label, className = "" }: {
     </button>
   );
 }
-
-// A live quote belongs to the holding, not the portfolio: cash and
-// manually-valued assets share the list without one.
 
 // A collapsed rail keeps navigation one click away without stealing width from
 // the charts. The choice is remembered per device, like the sidebar width.
@@ -241,7 +237,6 @@ type RailTipHolding = {
   /** The fund/company name, shown under the ticker like the sidebar row. */
   meta?: string;
   icon?: ReactNode;
-  live?: boolean;
   onSelect?: () => void;
 };
 // The owning account is one click away from the same card, so the rail does not
@@ -401,10 +396,7 @@ function RailTip({ title, subtitle, icon, accentColor, rows, holdings, account, 
                   >
                     {holding.icon && <span className="grid h-5 w-5 shrink-0 place-items-center">{holding.icon}</span>}
                     <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-[11px] font-medium text-zinc-200 group-hover/holding:text-white">{holding.label}</span>
-                        {holding.live && <LiveBadge />}
-                      </span>
+                      <span className="block truncate text-[11px] font-medium text-zinc-200 group-hover/holding:text-white">{holding.label}</span>
                       {holding.meta && <span className="block truncate text-[9px] text-zinc-500">{holding.meta}</span>}
                     </span>
                     <span className="shrink-0 text-[10px] tabular-nums text-zinc-300">{holding.value}</span>
@@ -1146,7 +1138,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${portfolio.name} actions`} className="relative z-10 text-zinc-400 hover:text-white"><MoreVertical className="h-3 w-3" /></Button>} />
               <DropdownMenuContent className="border-white/10 bg-zinc-900 text-white">
-                <DropdownMenuItem onClick={() => setEditingPortfolio(portfolio)}><Move className="h-3 w-3" />Move</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setEditingPortfolio(portfolio)}><Pencil className="h-3 w-3" />Edit</DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={() => onDeletePortfolio?.(portfolio)}><Trash2 className="h-3 w-3" />Delete</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1158,7 +1150,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               const holdingValue = values.get(holding.id) ?? 0;
               const allocation = total > 0 ? holdingValue / total * 100 : 0;
               const isHoldingActive = holding.id === activeHoldingId;
-              const live = isLiveHolding(holding, portfolio.type);
               // The expanded tree already shows the numbers inline, so the rail
               // tooltip is only for the collapsed rail — no hover card here.
               const row = (
@@ -1167,10 +1158,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={22} />
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-[11px] font-medium ${isHoldingActive ? "text-white" : "text-zinc-200"}`}>{holding.name}</span>
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[9px] text-zinc-400">{holding.symbol}</span>
-                      {live && <LiveBadge />}
-                    </span>
+                    <span className="block truncate text-[9px] text-zinc-400">{holding.symbol}</span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={`block text-[10px] font-medium tabular-nums ${isHoldingActive ? "text-zinc-100" : "text-zinc-300"}`}>{allocation.toFixed(1)}%</span>
@@ -1329,7 +1317,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 value: fmtGBP(valuation.values.get(holding.id) ?? 0),
                 meta: holding.name,
                 icon: <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={18} />,
-                live: isLiveHolding(holding, portfolio.type),
                 onSelect: () => selectHolding(holding),
               }))}
               account={account ? {
@@ -1439,7 +1426,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${dashboard.name} actions`} className="text-zinc-400 hover:text-white"><MoreVertical className="h-3.5 w-3.5" /></Button>} />
                     <DropdownMenuContent className="bg-zinc-900 border-white/10 text-white min-w-40">
-                      <DropdownMenuItem onClick={() => onEditDashboard?.(dashboard)}><Move className="w-3.5 h-3.5" />Edit layout</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onEditDashboard?.(dashboard)}><Pencil className="w-3.5 h-3.5" />Edit layout</DropdownMenuItem>
                       <DropdownMenuSeparator className="bg-white/10" />
                       <DropdownMenuItem variant="destructive" onClick={() => onDeleteDashboard?.(dashboard)}><Trash2 className="w-3.5 h-3.5" />Delete dashboard</DropdownMenuItem>
                     </DropdownMenuContent>
@@ -1655,10 +1642,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                                 <button type="button" onClick={() => onSelectHolding?.(h)} aria-current={directActive ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                                   <BrandIcon symbol={h.symbol} name={h.name} exchange={h.exchange} currency={h.currency} size={22} />
                                   <span className="min-w-0 flex-1">
-                                    <span className="flex min-w-0 items-center gap-1.5">
-                                      <span className={`truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
-                                      {isLiveHolding(h) && <LiveBadge />}
-                                    </span>
+                                    <span className={`block truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
                                     {directProviderName ? (
                                       <span className={`mt-0.5 ${providerLabelClass(directProviderSelected ? "selected" : undefined, true)}`} title={directProviderSelected ? `${directProviderName} is showing — this holding is included in its total` : undefined}>
                                         <span className="truncate">{directProviderName}</span>

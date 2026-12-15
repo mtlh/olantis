@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Move, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { ProviderIcon } from "@/components/BrandIcon";
 import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
@@ -18,7 +18,7 @@ type PortfolioDashboardProps = {
   gain: number;
   gainPct: number;
   staleCount: number;
-  onMove: () => void;
+  onEdit: () => void;
   onAddHolding: () => void;
   onDelete: () => void;
   children: ReactNode;
@@ -34,7 +34,7 @@ export function PortfolioDashboard({
   gain,
   gainPct,
   staleCount,
-  onMove,
+  onEdit,
   onAddHolding,
   onDelete,
   children,
@@ -61,12 +61,12 @@ export function PortfolioDashboard({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Move portfolio"
-              title="Move portfolio"
+              aria-label="Edit portfolio"
+              title="Edit portfolio"
               className="rounded-full text-zinc-400 hover:bg-white/[0.05] hover:text-white"
-              onClick={onMove}
+              onClick={onEdit}
             >
-              <Move className="h-4 w-4" />
+              <Pencil className="h-4 w-4" />
             </Button>
             <Button size="sm" className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200" onClick={onAddHolding}>
               <Plus className="h-3.5 w-3.5" />

@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { FolderPlus, Minus, Plus, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
-import { fmtGBP, fmtPrice, fmtPct, fmtRelative, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, chartDateLabel, filterByRange, plural } from "@/lib/format";
+import { fmtGBP, fmtPrice, fmtPct, fmtRelative, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, plural } from "@/lib/format";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ValueTimeChart, type ValueTimeChartDot, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { HoldingKindBadge } from "@/components/shared/HoldingKindBadge";
 import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -54,7 +55,7 @@ function ChartPlaceholder({
   );
 }
 
-export function StockDetail({ holding, portfolioId, portfolioValue, portfolioName, color, onBuy, onSell, onAddToPortfolio }: { holding: Holding; portfolioId?: string | null; portfolioValue: number; portfolioName?: string; color: string; onBuy?: () => void; onSell?: () => void; onAddToPortfolio?: () => void }) {
+export function StockDetail({ holding, portfolioId, portfolioType, portfolioValue, portfolioName, color, onBuy, onSell, onAddToPortfolio }: { holding: Holding; portfolioId?: string | null; portfolioType?: "live" | "manual" | null; portfolioValue: number; portfolioName?: string; color: string; onBuy?: () => void; onSell?: () => void; onAddToPortfolio?: () => void }) {
   const { settings } = useSettings();
   // Derived rather than synced: the preference is the fallback and a manual pick
   // is an override, so no effect has to write range when settings load.
@@ -154,6 +155,7 @@ export function StockDetail({ holding, portfolioId, portfolioValue, portfolioNam
     return { amount: last.price - prev.price, percent: (last.price / prev.price - 1) * 100, date: last.date };
   })();
   const isManual = !isListed;
+  const live = isLiveHolding(holding, portfolioType);
   const gainTone = gain >= 0 ? "text-emerald-400" : "text-red-400";
   const moveTone = latestMarketMove ? (latestMarketMove.amount >= 0 ? "text-emerald-400" : "text-red-400") : "text-zinc-400";
   const chartTitle = hasValueSeries ? "Value over time" : "Market price";
@@ -166,6 +168,7 @@ export function StockDetail({ holding, portfolioId, portfolioValue, portfolioNam
         description={
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <span>{holding.symbol}</span>
+            <HoldingKindBadge manual={!live} className="px-2 py-0.5 text-[10px]" />
             {holding.exchange && (
               <span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-zinc-400">{holding.exchange}</span>
             )}

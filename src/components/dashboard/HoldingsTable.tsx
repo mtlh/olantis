@@ -8,10 +8,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { LiveBadge } from "@/components/shared/LiveBadge";
 import { SearchField } from "@/components/shared/SearchField";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { fmtGBP, fmtPct, fmtPrice, fmtRelative, fmtTimestamp, holdingCostGBP, holdingCurrency, holdingValueGBP, isLiveHolding, type FxRates } from "@/lib/format";
+import { fmtGBP, fmtPct, fmtPrice, fmtRelative, fmtTimestamp, holdingCostGBP, holdingCurrency, holdingValueGBP, type FxRates } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
 import type { Holding, Portfolio } from "@/lib/store";
 
@@ -171,12 +170,7 @@ export function HoldingsTable({
                       <span className="sr-only">Open </span>
                       <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={32} />
                       <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-white">{holding.symbol}</span>
-                          {isLiveHolding(holding, portfolio.type) && (
-                            <LiveBadge />
-                          )}
-                        </div>
+                        <span className="block truncate text-sm font-medium text-white">{holding.symbol}</span>
                         <div className="max-w-[128px] truncate text-[11px] text-zinc-400 sm:max-w-[160px]">{holding.name}</div>
                         <div className="text-[11px] tabular-nums text-zinc-400 md:hidden">{holding.shares} × {fmtPrice(holding.avgPrice, holdingCurrency(holding))}</div>
                       </div>

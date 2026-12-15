@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Loader2, Move } from "lucide-react";
+import { Check, Loader2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -73,12 +73,12 @@ export function EditPortfolioDialog({ portfolio, accounts, providers, onOpenChan
         <DialogHeader className="border-b border-white/[0.07] px-5 py-4 pr-12">
           <div className="flex items-start gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-300">
-              <Move className="size-4" aria-hidden="true" />
+              <Pencil className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0 pt-0.5">
-              <DialogTitle>Move portfolio</DialogTitle>
+              <DialogTitle>Edit portfolio</DialogTitle>
               <DialogDescription className="mt-1 text-xs leading-relaxed text-zinc-400">
-                Move “{portfolio.name}” to another account or provider, or update its details.
+                Update “{portfolio.name}”’s details, or move it to another account or provider.
               </DialogDescription>
             </div>
           </div>
