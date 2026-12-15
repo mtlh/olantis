@@ -31,7 +31,7 @@ dialog markup. Screen-specific composites stay in
 | `DialogActions` | Cancel + primary footer with the saving spinner and disabled state. |
 | `NameEditDialog` | Rename dialogs for accounts and providers. |
 | `TradeRow` | One buy/sell line in portfolio history, holding detail and the overview feed. |
-| `LiveBadge` | The "Live" pill on auto-priced holdings. |
+| `HoldingKindBadge` | The "Live"/"Manual" pill on a holding's own page (not in lists). |
 | `dashboard/shared/BreakdownList` | Account/provider breakdown headers and rows. |
 
 ## Conventions

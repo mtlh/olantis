@@ -42,9 +42,8 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolvePortfolioColor } from "@/lib/colors";
 import { usePalette } from "@/lib/palette";
-import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, isLiveHolding, holdingCurrency } from "@/lib/format";
+import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, holdingCurrency } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
-import { LiveBadge } from "@/components/shared/LiveBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 interface SearchResult { symbol: string; name: string; exchange: string; price?: number | null; currency?: string | null }
@@ -89,9 +88,6 @@ function TreeToggle({ open, onToggle, label, className = "" }: {
     </button>
   );
 }
-
-// A live quote belongs to the holding, not the portfolio: cash and
-// manually-valued assets share the list without one.
 
 // A collapsed rail keeps navigation one click away without stealing width from
 // the charts. The choice is remembered per device, like the sidebar width.
@@ -229,7 +225,6 @@ type RailTipHolding = {
   /** The fund/company name, shown under the ticker like the sidebar row. */
   meta?: string;
   icon?: ReactNode;
-  live?: boolean;
   onSelect?: () => void;
 };
 // The owning account is one click away from the same card, so the rail does not
@@ -389,10 +384,7 @@ function RailTip({ title, subtitle, icon, accentColor, rows, holdings, account, 
                   >
                     {holding.icon && <span className="grid h-5 w-5 shrink-0 place-items-center">{holding.icon}</span>}
                     <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-[11px] font-medium text-zinc-200 group-hover/holding:text-white">{holding.label}</span>
-                        {holding.live && <LiveBadge />}
-                      </span>
+                      <span className="block truncate text-[11px] font-medium text-zinc-200 group-hover/holding:text-white">{holding.label}</span>
                       {holding.meta && <span className="block truncate text-[9px] text-zinc-500">{holding.meta}</span>}
                     </span>
                     <span className="shrink-0 text-[10px] tabular-nums text-zinc-300">{holding.value}</span>
@@ -1131,7 +1123,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               const holdingValue = values.get(holding.id) ?? 0;
               const allocation = total > 0 ? holdingValue / total * 100 : 0;
               const isHoldingActive = holding.id === activeHoldingId;
-              const live = isLiveHolding(holding, portfolio.type);
               // The expanded tree already shows the numbers inline, so the rail
               // tooltip is only for the collapsed rail — no hover card here.
               const row = (
@@ -1140,10 +1131,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={22} />
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-[11px] font-medium ${isHoldingActive ? "text-white" : "text-zinc-200"}`}>{holding.name}</span>
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[9px] text-zinc-400">{holding.symbol}</span>
-                      {live && <LiveBadge />}
-                    </span>
+                    <span className="block truncate text-[9px] text-zinc-400">{holding.symbol}</span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={`block text-[10px] font-medium tabular-nums ${isHoldingActive ? "text-zinc-100" : "text-zinc-300"}`}>{allocation.toFixed(1)}%</span>
@@ -1302,7 +1290,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 value: fmtGBP(valuation.values.get(holding.id) ?? 0),
                 meta: holding.name,
                 icon: <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={18} />,
-                live: isLiveHolding(holding, portfolio.type),
                 onSelect: () => selectHolding(holding),
               }))}
               account={account ? {
@@ -1625,10 +1612,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                                 <button type="button" onClick={() => onSelectHolding?.(h)} aria-current={directActive ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                                   <BrandIcon symbol={h.symbol} name={h.name} exchange={h.exchange} currency={h.currency} size={22} />
                                   <span className="min-w-0 flex-1">
-                                    <span className="flex min-w-0 items-center gap-1.5">
-                                      <span className={`truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
-                                      {isLiveHolding(h) && <LiveBadge />}
-                                    </span>
+                                    <span className={`block truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
                                     <span className="block truncate text-[9px] text-zinc-400">{h.providerId ? providerById.get(h.providerId)?.name ?? "Direct holding" : "Direct holding"}</span>
                                   </span>
                                   <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">{fmtGBP(directValue)}</span>
