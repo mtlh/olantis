@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { FolderPlus, Minus, Plus, Wallet } from "lucide-react";
+import { FolderPlus, Minus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
 import { fmtGBP, fmtPrice, fmtRelative, fmtSignedGBP, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, plural } from "@/lib/format";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
@@ -55,7 +56,7 @@ function ChartPlaceholder({
   );
 }
 
-export function StockDetail({ holding, portfolioId, portfolioType, portfolioValue, portfolioName, color, onBuy, onSell, onAddToPortfolio }: { holding: Holding; portfolioId?: string | null; portfolioType?: "live" | "manual" | null; portfolioValue: number; portfolioName?: string; color: string; onBuy?: () => void; onSell?: () => void; onAddToPortfolio?: () => void }) {
+export function StockDetail({ holding, portfolioId, portfolioType, portfolioValue, portfolioName, color, onBuy, onSell, onAddToPortfolio, onEdit, onDelete }: { holding: Holding; portfolioId?: string | null; portfolioType?: "live" | "manual" | null; portfolioValue: number; portfolioName?: string; color: string; onBuy?: () => void; onSell?: () => void; onAddToPortfolio?: () => void; onEdit?: () => void; onDelete?: () => void }) {
   const { settings } = useSettings();
   // Derived rather than synced: the preference is the fallback and a manual pick
   // is an override, so no effect has to write range when settings load.
@@ -185,6 +186,20 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
             )}
             {!portfolioId && onAddToPortfolio && (
               <Button variant="ghost" size="sm" className="rounded-full px-3 text-zinc-400 hover:bg-white/[0.05] hover:text-white" onClick={onAddToPortfolio} title="Move this holding into a portfolio"><FolderPlus className="h-3.5 w-3.5" /> Add to portfolio</Button>
+            )}
+            {(onBuy ?? onSell ?? onEdit ?? onDelete) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" className="rounded-full text-zinc-400 hover:bg-white/[0.05] hover:text-white data-[popup-open]:bg-white/10 data-[popup-open]:text-white" aria-label={`Actions for ${holding.symbol}`} title="Actions" />}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" side="bottom" className="min-w-40 border-white/10 bg-zinc-900 text-white">
+                  {onBuy && <DropdownMenuItem onClick={onBuy}><Plus className="h-3.5 w-3.5" />Buy / DCA</DropdownMenuItem>}
+                  {onSell && <DropdownMenuItem onClick={onSell}><Minus className="h-3.5 w-3.5" />Sell</DropdownMenuItem>}
+                  {onEdit && <DropdownMenuItem onClick={onEdit}><Pencil className="h-3.5 w-3.5" />Edit holding</DropdownMenuItem>}
+                  {onDelete && (onBuy ?? onSell ?? onEdit) && <DropdownMenuSeparator className="bg-white/10" />}
+                  {onDelete && <DropdownMenuItem variant="destructive" onClick={onDelete}><Trash2 className="h-3.5 w-3.5" />Delete</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }

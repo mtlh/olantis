@@ -204,10 +204,12 @@ export function HoldingDialog({
       setFormErrors(validationErrors);
       return;
     }
-    if (!portfolio) return;
+    // A direct holding (no portfolio) can still be edited in place; only
+    // creating a new holding needs a portfolio to add it to.
+    if (!portfolio && !holding) return;
 
     const symbol = form.symbol.trim().toUpperCase();
-    const isDuplicate = !holding && portfolio.holdings.some((item) => item.symbol.toUpperCase() === symbol);
+    const isDuplicate = !holding && (portfolio?.holdings.some((item) => item.symbol.toUpperCase() === symbol) ?? false);
     if (isDuplicate) {
       setFormErrors({ symbol: "Already in this portfolio" });
       return;
@@ -411,7 +413,7 @@ export function HoldingDialog({
           onSubmit={() => void submit()}
           submitLabel="Save"
           submitIcon={<Check className="w-4 h-4" />}
-          disabled={!portfolio}
+          disabled={!portfolio && !holding}
           saving={saving}
         />
       </DialogContent>

@@ -973,8 +973,19 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     setHoldingDialog(holding);
   };
   const saveHolding = async (holdingId: string | null, data: HoldingFormData) => {
-    if (!activeId) throw new Error("Select a portfolio before saving a holding");
-    await upsertHolding(activeId, { ...data, id: holdingId ?? undefined });
+    // Editing from the holding detail header has no portfolio in the URL, so
+    // fall back to the holding's own portfolio; direct holdings keep their
+    // (null) portfolio/provider/account linkage instead of being moved.
+    const existing = holdingId
+      ? allHoldingsList.find((holding) => holding.id === holdingId) ?? portfolios.flatMap((portfolio) => portfolio.holdings).find((holding) => holding.id === holdingId)
+      : undefined;
+    const targetId = activeId ?? existing?.portfolioId ?? null;
+    if (targetId === null && !existing) throw new Error("Select a portfolio before saving a holding");
+    await upsertHolding(targetId ?? "", {
+      ...data,
+      id: holdingId ?? undefined,
+      ...(existing ? { portfolioId: existing.portfolioId ?? null, providerId: existing.providerId ?? null, accountId: existing.accountId ?? null } : {}),
+    });
   };
 
   const { value: activeValue, cost: activeCost, gain: activeGain, gainPct: activeGainPct } = useMemo(() => {
@@ -1198,6 +1209,8 @@ range={range}
               onBuy={() => openTrade(viewHolding, "buy")}
               onSell={() => openTrade(viewHolding, "sell")}
               onAddToPortfolio={() => openAssign(viewHolding)}
+              onEdit={() => openEdit(viewHolding)}
+              onDelete={() => requestDeleteHolding(viewHolding)}
             >
           {assignHolding && (
             <AssignHoldingDialog
@@ -1437,7 +1450,7 @@ range={range}
             <HoldingDialog
               open
               onOpenChange={(open) => { if (!open) setHoldingDialog(null); }}
-              portfolio={active}
+              portfolio={holdingDialog === "new" ? active : portfolios.find((item) => item.id === holdingDialog.portfolioId) ?? active}
               holding={holdingDialog === "new" ? null : holdingDialog}
               defaultCurrency={settings.currency || "GBP"}
               onSave={saveHolding}
