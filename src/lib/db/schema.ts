@@ -164,6 +164,7 @@ export const retirementPlans = pgTable("retirement_plans", {
   monthlyContribution: money("monthly_contribution").notNull(),
   growthRate: money("growth_rate").notNull(),
   inflationRate: money("inflation_rate").notNull(),
+  withdrawalRate: money("withdrawal_rate").notNull().default(0.04),
   targetIncomeMonthly: money("target_income_monthly"),
   includeStatePension: integer("include_state_pension").notNull().default(1),
   statePensionMonthly: money("state_pension_monthly"),

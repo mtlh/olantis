@@ -57,6 +57,13 @@
       "when": 1797375150733,
       "tag": "0008_retirement_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797377320900,
+      "tag": "0009_add_withdrawal_rate",
+      "breakpoints": true
     }
   ]
 }

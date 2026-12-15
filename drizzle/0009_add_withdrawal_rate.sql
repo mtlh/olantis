@@ -1,0 +1,1 @@
+ALTER TABLE "retirement_plans" ADD COLUMN "withdrawal_rate" numeric DEFAULT 0.04 NOT NULL;

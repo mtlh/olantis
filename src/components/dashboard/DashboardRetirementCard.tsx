@@ -17,7 +17,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
   const projection = plan ? projectRetirement({ ...plan, currentPot: currentValue }) : null;
   const valid = projection?.valid === true ? projection : null;
   const target = plan?.targetIncomeMonthly ?? null;
-  const progress = valid && target && target > 0 ? (valid.sustainableMonthlyToday / target) * 100 : null;
+  const progress = valid && target && target > 0 ? (valid.withdrawalMonthlyToday / target) * 100 : null;
 
   return (
     <section className="pb-4">
@@ -34,7 +34,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
       {plan && valid ? (
         <>
           <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums text-white">
-            {fmtGBP(Math.round(valid.sustainableMonthlyToday))}
+            {fmtGBP(Math.round(valid.withdrawalMonthlyToday))}
             <span className="ml-1 text-xs font-normal text-zinc-500">/mo · today’s money</span>
           </p>
           <p className="mt-1 text-xs text-zinc-400">
@@ -52,7 +52,7 @@ export function DashboardRetirementCard({ currentValue, onViewRetirement }: Dash
           )}
           {progress == null && (
             <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px] text-zinc-400">
-              <span>Lasts to age {plan.planToAge} at expected growth</span>
+              <span>{valid.lastsToAge == null ? `Lasts to age ${plan.planToAge}` : `Runs out at age ${valid.lastsToAge}`} at {(plan.withdrawalRate * 100).toFixed(1)}%/yr withdrawal</span>
               <button type="button" onClick={onViewRetirement} className="inline-flex min-h-6 shrink-0 items-center text-zinc-400 transition-colors hover:text-white">Calculator</button>
             </div>
           )}

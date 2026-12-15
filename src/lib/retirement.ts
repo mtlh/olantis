@@ -20,6 +20,8 @@ export type RetirementPlan = {
   monthlyContribution: number;
   growthRate: number;
   inflationRate: number;
+  /** Share of the pot at retirement withdrawn per year (inflation-uprated yearly). */
+  withdrawalRate: number;
   /** Private-pot income target in today's money; null = no target set. */
   targetIncomeMonthly: number | null;
   includeStatePension: boolean;
@@ -30,6 +32,9 @@ export type RetirementPlan = {
 
 export type RetirementInputs = RetirementPlan & { currentPot: number };
 
+/** Default drawdown share of the pot at retirement withdrawn per year — the classic 4% rule of thumb. */
+export const DEFAULT_WITHDRAWAL_RATE = 0.04;
+
 export const DEFAULT_RETIREMENT_PLAN: RetirementPlan = {
   currentAge: 35,
   retireAge: 67,
@@ -37,6 +42,7 @@ export const DEFAULT_RETIREMENT_PLAN: RetirementPlan = {
   monthlyContribution: 0,
   growthRate: 0.05,
   inflationRate: 0.025,
+  withdrawalRate: DEFAULT_WITHDRAWAL_RATE,
   targetIncomeMonthly: null,
   includeStatePension: true,
   statePensionMonthly: null,
@@ -57,8 +63,12 @@ export type RetirementScenario = {
   growthRate: number;
   potAtRetirement: number;
   potAtRetirementToday: number;
-  /** Inflation-linked private income the pot sustains to planToAge, today's money. */
-  sustainableMonthlyToday: number;
+  /** First monthly withdrawal at the plan's withdrawal rate, today's money. */
+  withdrawalMonthlyToday: number;
+  /** Age the pot reaches £0 under this scenario; null = still funded at planToAge. */
+  lastsToAge: number | null;
+  /** Pot left at planToAge in today's money (£0 when it runs out early). */
+  potAtPlanAgeToday: number;
 };
 
 export type RetirementPoint = {
@@ -75,13 +85,17 @@ export type RetirementProjection = {
   yearsToRetirement: number;
   potAtRetirement: number;
   potAtRetirementToday: number;
-  /** Expected-scenario sustainable income (today's money, per month). */
-  sustainableMonthlyToday: number;
-  /** The same income as the first nominal monthly payment at retirement. */
-  sustainableMonthlyNominal: number;
+  /** Expected-scenario first monthly withdrawal (today's money). */
+  withdrawalMonthlyToday: number;
+  /** The same withdrawal as the first nominal monthly payment at retirement. */
+  withdrawalMonthlyNominal: number;
+  /** Age the expected pot reaches £0; null = still funded at planToAge. */
+  lastsToAge: number | null;
+  /** Expected pot left at planToAge in today's money (£0 when it runs out early). */
+  potAtPlanAgeToday: number;
   /** State Pension in today's money (0 when toggled off). */
   statePensionMonthlyToday: number;
-  /** Private sustainable income + State Pension, once State Pension has started. */
+  /** Private withdrawal + State Pension, once State Pension has started. */
   totalMonthlyToday: number;
   /** Monthly contribution needed for the target income; null when no target. */
   requiredMonthlyForTarget: number | null;
@@ -98,6 +112,7 @@ const CONTRIBUTION_MAX = 100000;
 const GROWTH_MIN = -0.05;
 const GROWTH_MAX = 0.15;
 const INFLATION_MAX = 0.1;
+const WITHDRAWAL_MAX = 0.2;
 
 /** Validate plan fields (everything except the live pot). Returns an error or null. */
 export function retirementPlanError(plan: RetirementPlan): string | null {
@@ -120,6 +135,9 @@ export function retirementPlanError(plan: RetirementPlan): string | null {
   }
   if (!Number.isFinite(plan.inflationRate) || plan.inflationRate < 0 || plan.inflationRate > INFLATION_MAX) {
     return "Assumed inflation must be between 0% and 10%.";
+  }
+  if (!Number.isFinite(plan.withdrawalRate) || plan.withdrawalRate < 0 || plan.withdrawalRate > WITHDRAWAL_MAX) {
+    return "Withdrawal rate must be between 0% and 20% per year.";
   }
   if (plan.targetIncomeMonthly != null && (!Number.isFinite(plan.targetIncomeMonthly) || plan.targetIncomeMonthly < 0 || plan.targetIncomeMonthly > CONTRIBUTION_MAX)) {
     return "Target income must be £0–£100,000 per month.";
@@ -145,6 +163,7 @@ export function parseRetirementPlan(value: unknown): { plan: RetirementPlan } | 
   const targetRaw = record.targetIncomeMonthly;
   const target = targetRaw == null || targetRaw === "" ? null : num("targetIncomeMonthly");
   const pensionRaw = record.statePensionMonthly;
+  const withdrawalRaw = record.withdrawalRate;
   const plan: RetirementPlan = {
     currentAge: Math.round(num("currentAge")),
     retireAge: Math.round(num("retireAge")),
@@ -152,6 +171,9 @@ export function parseRetirementPlan(value: unknown): { plan: RetirementPlan } | 
     monthlyContribution: num("monthlyContribution"),
     growthRate: num("growthRate"),
     inflationRate: num("inflationRate"),
+    // Plans saved before the withdrawal-rate assumption existed have no field;
+    // they fall back to the 4% default rather than failing validation.
+    withdrawalRate: withdrawalRaw == null || withdrawalRaw === "" ? DEFAULT_WITHDRAWAL_RATE : num("withdrawalRate"),
     targetIncomeMonthly: target != null && target > 0 ? target : null,
     includeStatePension: record.includeStatePension === true || record.includeStatePension === 1,
     statePensionMonthly: pensionRaw == null || pensionRaw === "" ? null : num("statePensionMonthly"),
@@ -180,40 +202,22 @@ function accumulate(currentPot: number, monthlyContribution: number, growthRate:
 }
 
 /**
- * Starting monthly withdrawal (today's money, uprated yearly by inflation)
- * that exactly empties `potNominal` at retirement over `drawdownYears`.
- * Binary search on the monotone "survives the whole period" predicate.
+ * First monthly withdrawal (today's money) at the plan's withdrawal rate:
+ * `withdrawalRate` of the pot at retirement per year, uprated by inflation
+ * each year of drawdown (see scenarioSeries). £0 when there is no pot or
+ * the rate is 0.
  */
-function sustainableMonthly(potNominal: number, growthRate: number, inflationRate: number, yearsToRetirement: number, drawdownYears: number): number {
-  if (!(potNominal > 0) || drawdownYears <= 0) return 0;
-  const monthly = growthRate / 12;
-  const totalMonths = Math.round(drawdownYears * 12);
-  const survives = (todayMonthly: number): boolean => {
-    let balance = potNominal;
-    for (let m = 0; m < totalMonths; m++) {
-      const withdrawal = todayMonthly * (1 + inflationRate) ** (yearsToRetirement + Math.floor(m / 12));
-      balance = balance * (1 + monthly) - withdrawal;
-      if (balance < 0) return false;
-    }
-    return true;
-  };
-  let lo = 0;
-  let hi = potNominal;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    if (survives(mid)) lo = mid;
-    else hi = mid;
-  }
-  return lo;
+function withdrawalMonthlyToday(potNominal: number, withdrawalRate: number, inflationRate: number, yearsToRetirement: number): number {
+  if (!(potNominal > 0) || !(withdrawalRate > 0)) return 0;
+  return (withdrawalRate * potNominal) / (1 + inflationRate) ** Math.max(0, yearsToRetirement) / 12;
 }
 
-/** Monthly contribution whose sustainable income reaches `targetToday`, or null if unreachable inputs. */
+/** Monthly contribution whose first withdrawal reaches `targetToday`, or null if unreachable inputs. */
 function requiredMonthlyForTarget(inputs: RetirementInputs, targetToday: number): number | null {
   const years = inputs.retireAge - inputs.currentAge;
-  const drawdownYears = inputs.planToAge - inputs.retireAge;
   const reaches = (monthlyContribution: number): boolean => {
     const pot = accumulate(inputs.currentPot, monthlyContribution, inputs.growthRate, years);
-    return sustainableMonthly(pot, inputs.growthRate, inputs.inflationRate, years, drawdownYears) >= targetToday;
+    return withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years) >= targetToday;
   };
   if (reaches(0)) return 0;
   let lo = 0;
@@ -230,14 +234,15 @@ function requiredMonthlyForTarget(inputs: RetirementInputs, targetToday: number)
 function scenarioSeries(
   inputs: RetirementInputs,
   growthRate: number,
-  sustainableToday: number,
-): { today: number[]; nominal: number[] } {
+  withdrawalToday: number,
+): { today: number[]; nominal: number[]; lastsToAge: number | null } {
   const years = inputs.retireAge - inputs.currentAge;
   const drawdownYears = inputs.planToAge - inputs.retireAge;
   const monthly = growthRate / 12;
   const today: number[] = [];
   const nominal: number[] = [];
   let balance = Math.max(0, inputs.currentPot);
+  let lastsToAge: number | null = null;
   const snapshot = (yearOffset: number) => {
     today.push(Math.max(0, balance) / (1 + inputs.inflationRate) ** yearOffset);
     nominal.push(Math.max(0, balance));
@@ -248,13 +253,19 @@ function scenarioSeries(
       if (y < years) {
         balance = balance * (1 + monthly) + inputs.monthlyContribution;
       } else {
-        const withdrawal = sustainableToday * (1 + inputs.inflationRate) ** (years + (y - years));
-        balance = balance * (1 + monthly) - withdrawal;
+        const withdrawal = withdrawalToday * (1 + inputs.inflationRate) ** (years + (y - years));
+        balance = Math.max(0, balance * (1 + monthly) - withdrawal);
       }
     }
     snapshot(y + 1);
+    // First year-end at £0 during drawdown (yearly granularity, like the
+    // series itself). A £0 withdrawal or pot never "runs out" — lastsToAge
+    // stays null and the £0 income is surfaced via the withdrawal amount.
+    if (y >= years && lastsToAge == null && withdrawalToday > 0 && balance <= 0) {
+      lastsToAge = inputs.currentAge + y + 1;
+    }
   }
-  return { today, nominal };
+  return { today, nominal, lastsToAge };
 }
 
 export function projectRetirement(inputs: RetirementInputs): RetirementProjection {
@@ -264,28 +275,37 @@ export function projectRetirement(inputs: RetirementInputs): RetirementProjectio
   const drawdownYears = inputs.planToAge - inputs.retireAge;
   const inflationFactor = (1 + inputs.inflationRate) ** Math.max(0, years);
 
-  const scenarios: RetirementScenario[] = RETIREMENT_SCENARIOS.map((scenario) => {
+  const baseScenarios = RETIREMENT_SCENARIOS.map((scenario) => {
     const growthRate = inputs.growthRate + scenario.growthOffset;
     const pot = accumulate(inputs.currentPot, inputs.monthlyContribution, growthRate, years);
+    const potToday = pot / inflationFactor;
     return {
       key: scenario.key,
       label: scenario.label,
       growthRate,
       potAtRetirement: pot,
-      potAtRetirementToday: pot / inflationFactor,
-      sustainableMonthlyToday: sustainableMonthly(pot, growthRate, inputs.inflationRate, years, drawdownYears),
+      potAtRetirementToday: potToday,
+      withdrawalMonthlyToday: withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years),
+    };
+  });
+
+  const byScenario = new Map<RetirementScenarioKey, { today: number[]; nominal: number[]; lastsToAge: number | null }>();
+  for (const scenario of baseScenarios) {
+    byScenario.set(scenario.key, scenarioSeries(inputs, scenario.growthRate, scenario.withdrawalMonthlyToday));
+  }
+  const scenarios: RetirementScenario[] = baseScenarios.map((scenario) => {
+    const series = byScenario.get(scenario.key);
+    return {
+      ...scenario,
+      lastsToAge: series?.lastsToAge ?? null,
+      potAtPlanAgeToday: series?.today.at(-1) ?? 0,
     };
   });
 
   const expected = scenarios.find((scenario) => scenario.key === "expected") ?? scenarios[0];
   const expectedPot = expected.potAtRetirement;
-  const sustainableToday = expected.sustainableMonthlyToday;
+  const withdrawalToday = expected.withdrawalMonthlyToday;
   const statePensionToday = effectiveStatePensionMonthly(inputs, ruleset);
-
-  const byScenario = new Map<RetirementScenarioKey, { today: number[]; nominal: number[] }>();
-  for (const scenario of scenarios) {
-    byScenario.set(scenario.key, scenarioSeries(inputs, scenario.growthRate, scenario.sustainableMonthlyToday));
-  }
   const point = (index: number, key: "today" | "nominal"): RetirementPoint => ({
     age: inputs.currentAge + index,
     expected: byScenario.get("expected")?.[key].at(index) ?? 0,
@@ -301,10 +321,12 @@ export function projectRetirement(inputs: RetirementInputs): RetirementProjectio
     yearsToRetirement: Math.max(0, years),
     potAtRetirement: expectedPot,
     potAtRetirementToday: expectedPot / inflationFactor,
-    sustainableMonthlyToday: sustainableToday,
-    sustainableMonthlyNominal: sustainableToday * inflationFactor,
+    withdrawalMonthlyToday: withdrawalToday,
+    withdrawalMonthlyNominal: withdrawalToday * inflationFactor,
+    lastsToAge: expected.lastsToAge,
+    potAtPlanAgeToday: expected.potAtPlanAgeToday,
     statePensionMonthlyToday: statePensionToday,
-    totalMonthlyToday: sustainableToday + statePensionToday,
+    totalMonthlyToday: withdrawalToday + statePensionToday,
     requiredMonthlyForTarget: error == null && inputs.targetIncomeMonthly != null && inputs.targetIncomeMonthly > 0
       ? requiredMonthlyForTarget(inputs, inputs.targetIncomeMonthly)
       : null,
