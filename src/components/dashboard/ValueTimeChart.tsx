@@ -85,7 +85,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
   className = "",
 }: ValueTimeChartProps) {
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(() => new Set(["total"]));
-  const [mode, setMode] = useState<"value" | "percent">("value");
+  const [mode, setMode] = useState<"value" | "percent">("percent");
   const [expanded, setExpanded] = useState(false);
 
   const baselineMap = useMemo(() => {
