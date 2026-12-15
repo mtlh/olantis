@@ -156,7 +156,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
   const visibleDots = useMemo(() => canShowDots ? displayDots.filter((dot) => visibleDates.has(dot.x)) : [], [canShowDots, displayDots, visibleDates]);
 
   const totalStroke = showSeriesToggle ? "#ffffff" : color;
-  const totalFillOpacity = showSeriesToggle ? 0.08 : 0.14;
+  const totalFillOpacity = showSeriesToggle ? 0.06 : 0.1;
 
   const toggleSeries = (key: string) => {
     setVisibleKeys((current) => {
@@ -179,12 +179,13 @@ export const ValueTimeChart = memo(function ValueTimeChart({
       <div className={`${heightClass} select-none`} role="img" aria-label={`${title} chart`}>
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartZoom.visible} style={{ cursor: chartZoom.selectionLabels ? "col-resize" : "crosshair" }} {...chartZoom.chartProps}>
-            {/* Grid lines follow the Y ticks (which `evenAxisTicks` keeps on
-                equal steps) so every row of the grid is the same height. */}
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" syncWithTicks />
+            {/* Horizontal lines only, following the Y ticks (which
+                `evenAxisTicks` keeps on equal steps): verticals turn a chart
+                into graph paper and compete with the line itself. */}
+            <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" syncWithTicks />
             <ZoomSelectionArea labels={chartZoom.selectionLabels} />
-            <XAxis dataKey="date" tick={{ fontSize: 12, fill: "#a1a1aa" }} axisLine={false} tickLine={false} />
-            <YAxis domain={yDomain ?? ["auto", "auto"]} ticks={axis?.ticks} tickFormatter={axisFormatter} tick={{ fontSize: 12, fill: "#a1a1aa" }} axisLine={false} tickLine={false} width={60} />
+            <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} />
+            <YAxis domain={yDomain ?? ["auto", "auto"]} ticks={axis?.ticks} tickFormatter={axisFormatter} tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} width={56} />
             <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => tooltipFormatter(value)} />
             {totalVisible && (
               <Area
@@ -194,13 +195,13 @@ export const ValueTimeChart = memo(function ValueTimeChart({
                 stroke={totalStroke}
                 fill={totalStroke}
                 fillOpacity={totalFillOpacity}
-                strokeWidth={2.5}
+                strokeWidth={2}
                 dot={false}
                 isAnimationActive={animateSeries}
               />
             )}
             {visibleSeries.map((item) => (
-              <Area key={item.key} type="monotone" dataKey={item.dataKey} name={item.name} stroke={item.color} fill="transparent" strokeWidth={2} dot={false} strokeDasharray="4 4" isAnimationActive={animateSeries} />
+              <Area key={item.key} type="monotone" dataKey={item.dataKey} name={item.name} stroke={item.color} fill="transparent" strokeWidth={1.5} dot={false} strokeDasharray="4 4" isAnimationActive={animateSeries} />
             ))}
             {visibleDots.map((dot) => (
               <ReferenceDot key={`${dot.date}-${dot.symbol}-${dot.x}`} x={dot.x} y={dot.y} r={showSeriesToggle ? 4 : 5} fill={dot.type === "buy" ? "#10b981" : "#ef4444"} stroke="#fff" strokeWidth={showSeriesToggle ? 1 : 1.5} />
@@ -219,7 +220,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
           {[{ key: "total", name: "Total", color: "#ffffff" }, ...series].map((item) => {
             const visible = visibleKeys.has(item.key);
             return (
-              <button key={item.key} type="button" onClick={() => toggleSeries(item.key)} title={`${visible ? "Hide" : "Show"} ${item.name}`} className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${visible ? "text-zinc-300 hover:text-white" : "text-zinc-400 hover:text-zinc-400"}`}>
+              <button key={item.key} type="button" onClick={() => toggleSeries(item.key)} title={`${visible ? "Hide" : "Show"} ${item.name}`} className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${visible ? "text-zinc-400 hover:text-white" : "text-zinc-600 hover:text-zinc-400"}`}>
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: item.color, opacity: visible ? 1 : 0.3 }} /> {item.name}
               </button>
             );
@@ -232,13 +233,13 @@ export const ValueTimeChart = memo(function ValueTimeChart({
 
   return (
     <>
-      <Card className={`${className} ${surface === "panel" ? "panel" : "glass-card"}`}>
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
+      <Card className={`${className} [--card-spacing:--spacing(5)] ${surface === "panel" ? "panel" : "glass-card"}`}>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
-            <CardTitle className="text-sm font-medium text-white">{title}</CardTitle>
-            {description && <CardDescription className="mt-1 text-xs text-zinc-400">{description}</CardDescription>}
+            <CardTitle className="text-[15px] font-medium text-white">{title}</CardTitle>
+            {description && <CardDescription className="mt-1 text-xs text-zinc-500">{description}</CardDescription>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
             <SegmentedControl
               value={mode}
               ariaLabel="Chart scale"

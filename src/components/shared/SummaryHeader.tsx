@@ -73,11 +73,11 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
   return (
     <section aria-label={ariaLabel} className={cn("flex flex-wrap items-end justify-between gap-x-12 gap-y-6", className)}>
       <div className="min-w-0">
-        <p className="text-xs text-zinc-400">{label}</p>
-        <p className="mt-1 text-[42px] font-semibold leading-none tracking-tight text-white tabular-nums">{value}</p>
-        {sub != null && <p className="mt-2.5 text-xs text-zinc-400">{sub}</p>}
+        <p className="text-[13px] text-zinc-500">{label}</p>
+        <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">{value}</p>
+        {sub != null && <p className="mt-2.5 text-[13px] text-zinc-500">{sub}</p>}
         {bar != null && barTotal > 0 && (
-          <div className="mt-3 flex h-1 w-full max-w-[340px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+          <div className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
             <div className="h-full bg-zinc-500/70" style={{ width: `${baseShare}%` }} />
             <div
               className={cn("h-full", barGain >= 0 ? "bg-emerald-400/80" : "bg-red-400/80")}
@@ -91,9 +91,9 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
         <dl className="flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12">
           {metrics.map((metric) => (
             <div key={metric.label} className={cn("min-w-0", metric.className)}>
-              <dt className="text-xs text-zinc-400">{metric.label}</dt>
+              <dt className="text-[13px] text-zinc-500">{metric.label}</dt>
               <dd className="mt-1.5 flex items-center gap-2">
-                <span className={cn("text-xl font-medium leading-none tracking-tight text-white tabular-nums", metric.tone)}>{metric.value}</span>
+                <span className={cn("text-lg font-medium leading-none tracking-tight text-white tabular-nums", metric.tone)}>{metric.value}</span>
                 {metric.pillPercent != null && <DeltaPill percent={metric.pillPercent} />}
               </dd>
               {metric.sub != null && <dd className="mt-1.5 text-[11px] text-zinc-500">{metric.sub}</dd>}
@@ -110,10 +110,10 @@ export function SummaryHeaderSkeleton({ sideCount = 2, className }: { sideCount?
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-x-12 gap-y-6", className)} aria-busy="true">
       <div>
-        <Skeleton className="h-3 w-20 bg-white/[0.05]" />
-        <Skeleton className="mt-2 h-[42px] w-44 bg-white/[0.09]" />
-        <Skeleton className="mt-3 h-3 w-56 bg-white/[0.04]" />
-        <Skeleton className="mt-3 h-1 w-full max-w-[340px] bg-white/[0.05]" />
+        <Skeleton className="h-3.5 w-20 bg-white/[0.05]" />
+        <Skeleton className="mt-2 h-[40px] w-44 bg-white/[0.09]" />
+        <Skeleton className="mt-3 h-3.5 w-56 bg-white/[0.04]" />
+        <Skeleton className="mt-3.5 h-1 w-full max-w-[300px] bg-white/[0.05]" />
       </div>
       <div className="flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 xl:gap-x-12">
         {Array.from({ length: sideCount }, (_, index) => (

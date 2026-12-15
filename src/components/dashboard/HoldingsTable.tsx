@@ -30,7 +30,7 @@ type HoldingsTableProps = {
   onDelete: (holding: Holding) => void;
 };
 
-const HEAD = "h-8 px-2 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400";
+const HEAD = "h-9 px-2 text-[11px] font-normal text-zinc-500";
 
 export function HoldingsTable({
   portfolio,
@@ -181,10 +181,10 @@ export function HoldingsTable({
                   <TableCell className="hidden text-right text-sm tabular-nums text-zinc-400 xl:table-cell">{fmtGBP(cost)}</TableCell>
                   <TableCell className="text-right text-sm font-medium tabular-nums text-white">{fmtGBP(value)}</TableCell>
                   <TableCell className="text-right">
-                    <div className={`text-sm font-medium tabular-nums ${gain >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                    <div className={`text-sm font-medium tabular-nums ${gain > 0 ? "text-emerald-300" : gain < 0 ? "text-red-300" : "text-zinc-300"}`}>
                       {gain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(gain))}
                     </div>
-                    <div className="text-[11px] tabular-nums text-zinc-400">{fmtPct(returnPct)}</div>
+                    <div className="text-[11px] tabular-nums text-zinc-500">{fmtPct(returnPct)}</div>
                   </TableCell>
                   <TableCell className="hidden text-right text-xs tabular-nums text-zinc-400 sm:table-cell">{weight.toFixed(1)}%</TableCell>
                   <TableCell className="hidden text-right text-xs tabular-nums 2xl:table-cell" title={holding.lastRefreshedAt ? fmtTimestamp(holding.lastRefreshedAt, dateFormat) : "No refresh recorded"}>

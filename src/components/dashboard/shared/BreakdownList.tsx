@@ -4,12 +4,12 @@ import { SignedValue } from "@/components/shared/SignedValue";
 import { cn } from "@/lib/utils";
 
 const ROW_GRID =
-  "grid w-full grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-3 px-1 py-3.5 text-left transition-colors hover:bg-white/[0.025] sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]";
+  "grid w-full grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-3 px-1 py-4 text-left transition-colors hover:bg-white/[0.025] sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]";
 
 /** Column labels shared by the account and provider breakdown lists. */
 export function BreakdownHeader() {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3 border-y border-white/[0.06] px-1 py-2 text-[10px] uppercase tracking-[0.12em] text-zinc-400 sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-500 sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]">
       <span>Name</span>
       <span className="text-right">Value</span>
       <span className="hidden whitespace-nowrap text-right sm:block">Unrealized P/L</span>

@@ -199,12 +199,12 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
                     <stop offset="100%" stopColor={sortedGoals.length ? goalColor(0) : FALLBACK_COLOR} stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                <XAxis dataKey="date" tickFormatter={chartDateLabel} minTickGap={28} tick={{ fontSize: 11, fill: "#a1a1aa" }} axisLine={false} tickLine={false} />
+                <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" />
+                <XAxis dataKey="date" tickFormatter={chartDateLabel} minTickGap={28} tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} />
                 <YAxis
                   domain={sortedGoals.length ? [0, chartMax] : ["auto", "auto"]}
                   tickFormatter={(value: number) => sortedGoals.length ? `${value}%` : fmtGBP(value)}
-                  tick={{ fontSize: 11, fill: "#a1a1aa" }}
+                  tick={{ fontSize: 11, fill: "#8b8b94" }}
                   axisLine={false}
                   tickLine={false}
                   width={sortedGoals.length ? 48 : 64}
@@ -216,7 +216,7 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
                     : [fmtGBP(Number(value)), "Portfolio value"]}
                   contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff" }}
                 />
-                {sortedGoals.length > 0 && <ReferenceLine y={100} stroke="#a1a1aa" strokeDasharray="5 5" label={{ value: "Target", fill: "#a1a1aa", fontSize: 11, position: "insideTopRight" }} />}
+                {sortedGoals.length > 0 && <ReferenceLine y={100} stroke="rgba(161,161,170,0.5)" strokeDasharray="5 5" label={{ value: "Target", fill: "#8b8b94", fontSize: 11, position: "insideTopRight" }} />}
                 {sortedGoals.length > 0 ? sortedGoals.map((goal, index) => {
                   const color = goalColor(index);
                   return (
@@ -228,13 +228,13 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
                       stroke={color}
                       fill={sortedGoals.length === 1 ? `url(#${fillId})` : color}
                       fillOpacity={sortedGoals.length === 1 ? 1 : 0.06}
-                      strokeWidth={2.5}
+                      strokeWidth={2}
                       dot={chartRows.length === 1 ? { r: 4, fill: color } : false}
                       activeDot={{ r: 5, fill: color, stroke: "#09090b", strokeWidth: 2 }}
                     />
                   );
                 }) : (
-                  <Area type="monotone" dataKey="value" name="Portfolio value" stroke={FALLBACK_COLOR} fill={`url(#${fillId})`} strokeWidth={2.5} dot={chartRows.length === 1 ? { r: 4, fill: FALLBACK_COLOR } : false} activeDot={{ r: 5, fill: FALLBACK_COLOR, stroke: "#09090b", strokeWidth: 2 }} />
+                  <Area type="monotone" dataKey="value" name="Portfolio value" stroke={FALLBACK_COLOR} fill={`url(#${fillId})`} strokeWidth={2} dot={chartRows.length === 1 ? { r: 4, fill: FALLBACK_COLOR } : false} activeDot={{ r: 5, fill: FALLBACK_COLOR, stroke: "#09090b", strokeWidth: 2 }} />
                 )}
               </AreaChart>
             </ResponsiveContainer>
@@ -332,9 +332,9 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
         )}
       </MetricStrip>
 
-      <Card className="panel">
+      <Card className="panel [--card-spacing:--spacing(5)]">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <CardTitle className="min-w-0 truncate text-sm font-medium text-white">{chartTitle}</CardTitle>
+          <CardTitle className="min-w-0 truncate text-[15px] font-medium text-white">{chartTitle}</CardTitle>
           <div className="flex items-center gap-2">
             <ChartRangeSelector range={range} onRangeChange={setRange} maxLabel="All" segmented />
             <button type="button" onClick={() => setExpanded(true)} aria-label="Expand chart" className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white">

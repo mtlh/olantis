@@ -2,10 +2,11 @@ import type { ComponentProps, ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-/** Shared type rhythm for the label above a metric value. */
-export const METRIC_LABEL = "text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400";
+/** Shared type rhythm for the label above a metric value. Sentence case at
+ * 11px keeps the band reading as prose, not as a row of shouted tags. */
+export const METRIC_LABEL = "text-[11px] font-normal text-zinc-500";
 /** Shared type rhythm for the supporting line under a metric label. */
-export const METRIC_SUB = "mt-1.5 text-[11px] leading-snug text-zinc-400";
+export const METRIC_SUB = "mt-1 text-[11px] leading-snug text-zinc-500";
 
 export type MetricStripVariant =
   | "performance"
@@ -14,7 +15,7 @@ export type MetricStripVariant =
   | "goals"
   | "goals-empty";
 
-const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:gap-0 lg:py-7";
+const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-7 sm:gap-x-10 lg:gap-0";
 
 const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
   performance: "gap-y-7 sm:grid-cols-3 lg:grid-cols-[1.35fr_1fr_1fr_1fr]",
@@ -44,11 +45,12 @@ const POSITION_CLASSES: Record<MetricPosition, string> = {
   "tight-last": "lg:border-l lg:border-white/[0.06] lg:pl-6",
 };
 
-/** The three value sizes used across dashboards. */
+/** The three value sizes used across dashboards. Medium weight matches the
+ * SummaryHeader side metrics so the two bands read as one system. */
 const VALUE_CLASSES = {
-  hero: "mt-auto pt-4 text-[38px] font-semibold leading-none tracking-tight tabular-nums sm:text-[42px]",
-  default: "mt-auto pt-4 text-xl font-semibold leading-none tracking-tight tabular-nums sm:text-2xl",
-  compact: "mt-auto pt-4 text-2xl font-semibold leading-none tracking-tight tabular-nums",
+  hero: "mt-auto pt-4 text-[34px] font-medium leading-none tracking-tight tabular-nums sm:text-[38px]",
+  default: "mt-auto pt-4 text-xl font-medium leading-none tracking-tight tabular-nums sm:text-[22px]",
+  compact: "mt-auto pt-4 text-2xl font-medium leading-none tracking-tight tabular-nums",
 } as const;
 
 type MetricStripProps = ComponentProps<"div"> & { variant?: MetricStripVariant };
