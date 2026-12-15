@@ -294,6 +294,55 @@ const getSnapshot = (): DeploymentUpdateState | null => snapshot;
 const getServerSnapshot = (): DeploymentUpdateState | null => null;
 
 /**
+ * Whether a sidebar refresh control is on the page claiming the update
+ * announcement. The sidebar footer is where the request belongs — above its
+ * refresh icon, like the Recent changes panel — so the root-layout banner
+ * stands down while a claim is held and only announces on routes with no
+ * sidebar (landing, not-found, the closed mobile menu). Claiming piggybacks
+ * on the anchor hook's own subscription, so no effect owns the count.
+ */
+let anchorCount = 0;
+const anchorListeners = new Set<() => void>();
+
+function notifyAnchorListeners(): void {
+  for (const listener of [...anchorListeners]) listener();
+}
+
+function subscribeAnchorClaim(onStoreChange: () => void): () => void {
+  // Notify the listeners that were already waiting before joining, so the
+  // banner hears about the claim without this subscriber echoing to itself.
+  const wasAnchored = anchorCount > 0;
+  anchorCount += 1;
+  if (!wasAnchored) notifyAnchorListeners();
+  anchorListeners.add(onStoreChange);
+  return () => {
+    anchorListeners.delete(onStoreChange);
+    anchorCount = Math.max(0, anchorCount - 1);
+    if (anchorCount === 0) notifyAnchorListeners();
+  };
+}
+
+/** Observing a claim never counts as holding one (the banner observes). */
+function subscribeAnchorObserver(onStoreChange: () => void): () => void {
+  anchorListeners.add(onStoreChange);
+  return () => {
+    anchorListeners.delete(onStoreChange);
+  };
+}
+
+const getAnchorSnapshot = (): boolean => anchorCount > 0;
+const getAnchorServerSnapshot = (): boolean => false;
+
+/** True while a sidebar refresh control claims the update announcement. */
+export function useHasDeploymentUpdateAnchor(): boolean {
+  return useSyncExternalStore(subscribeAnchorObserver, getAnchorSnapshot, getAnchorServerSnapshot);
+}
+
+function useClaimDeploymentUpdateAnchor(): void {
+  useSyncExternalStore(subscribeAnchorClaim, getAnchorSnapshot, getAnchorServerSnapshot);
+}
+
+/**
  * Watches `/api/version` for a deployment newer than the one that served
  * this page. Polling is deliberately timid — one request a minute while the
  * tab is visible, slower once an update is known, silent while hidden — and
@@ -319,4 +368,14 @@ export function useDeploymentUpdate() {
     window.location.reload();
   }, []);
   return { update, dismiss, reload };
+}
+
+/**
+ * The same watcher for a caller that will show the update itself (the
+ * sidebar refresh control): subscribing claims the announcement, so the
+ * root-layout banner stays silent on that page instead of doubling it.
+ */
+export function useDeploymentUpdateAnchor() {
+  useClaimDeploymentUpdateAnchor();
+  return useDeploymentUpdate();
 }

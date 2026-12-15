@@ -2,13 +2,20 @@
 
 import { ArrowDownToLine, ArrowUpRight, RefreshCw } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { setCurrentDeployment, useDeploymentUpdate } from "@/components/useDeploymentUpdate";
+import {
+  setCurrentDeployment,
+  useDeploymentUpdate,
+  useHasDeploymentUpdateAnchor,
+  type DeploymentUpdateState,
+} from "@/components/useDeploymentUpdate";
 
 /**
- * "A new version is ready" — shown by the root layout on every route once
- * the watcher spots a deployment newer than the one that served this page.
+ * The update itself, without a home: title, body, changelog and actions.
+ * Two homes render it — the bottom-left banner below (routes with no
+ * sidebar) and the popover above the sidebar's refresh control, where the
+ * pending update is announced on web as well as in the desktop shell.
  *
- * Two shapes share the one banner:
+ * Two shapes share the one panel:
  * - web-only change: the changelog, and Reload as the way to take it.
  * - the desktop shell changed too (the Electron bridge offers an installer):
  *   the full upgrade flow — download the installer — with the web-content
@@ -23,21 +30,16 @@ import { setCurrentDeployment, useDeploymentUpdate } from "@/components/useDeplo
  * the root layout renders on routes whose Tailwind entry does not scan this
  * file (landing, not-found), where utility classes would silently vanish.
  */
-export function DeploymentUpdateBanner({ deploymentId, commitSha }: { deploymentId: string | null; commitSha: string | null }) {
-  // Constant for the life of the page; the watcher reads it from the module.
-  setCurrentDeployment({ deploymentId, commitSha });
-  const { update, dismiss, reload } = useDeploymentUpdate();
-
-  if (update === null) return null;
+export function DeploymentUpdateDetails({ update, onReload, onDismiss }: {
+  update: DeploymentUpdateState;
+  onReload: () => void;
+  onDismiss: () => void;
+}) {
   const { notes, desktopUpdate } = update;
   const hasDesktopInstaller = desktopUpdate?.downloadUrl != null;
 
   return (
-    <section
-      aria-label={desktopUpdate ? "Desktop app update available" : "New version available"}
-      aria-live="polite"
-      className="glass-card update-banner"
-    >
+    <>
       <div className="update-banner__head">
         <p className="update-banner__title">
           {desktopUpdate
@@ -88,14 +90,40 @@ export function DeploymentUpdateBanner({ deploymentId, commitSha }: { deployment
             <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
         ) : null}
-        <Button variant={desktopUpdate ? "secondary" : "default"} size="sm" onClick={reload}>
+        <Button variant={desktopUpdate ? "secondary" : "default"} size="sm" onClick={onReload}>
           <RefreshCw className="h-3.5 w-3.5" />
           {desktopUpdate ? "Reload web content" : "Reload"}
         </Button>
-        <Button variant="ghost" size="sm" onClick={dismiss} className="text-zinc-400 hover:text-zinc-100">
+        <Button variant="ghost" size="sm" onClick={onDismiss} className="text-zinc-400 hover:text-zinc-100">
           Later
         </Button>
       </div>
+    </>
+  );
+}
+
+/**
+ * "A new version is ready" for routes with no sidebar refresh control to
+ * anchor to (landing, not-found, the closed mobile menu): a bottom-left
+ * banner. Dashboard pages claim the announcement for the sidebar control
+ * (see useDeploymentUpdateAnchor), so this stands down there rather than
+ * showing the same update twice.
+ */
+export function DeploymentUpdateBanner({ deploymentId, commitSha }: { deploymentId: string | null; commitSha: string | null }) {
+  // Constant for the life of the page; the watcher reads it from the module.
+  setCurrentDeployment({ deploymentId, commitSha });
+  const anchored = useHasDeploymentUpdateAnchor();
+  const { update, dismiss, reload } = useDeploymentUpdate();
+
+  if (anchored || update === null) return null;
+
+  return (
+    <section
+      aria-label={update.desktopUpdate ? "Desktop app update available" : "New version available"}
+      aria-live="polite"
+      className="glass-card update-banner"
+    >
+      <DeploymentUpdateDetails update={update} onReload={reload} onDismiss={dismiss} />
     </section>
   );
 }
