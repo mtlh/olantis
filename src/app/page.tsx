@@ -170,7 +170,7 @@ export default async function Home() {
                 <p className="text-sm text-zinc-400 tabular-nums md:col-span-2">
                   {String(i + 1).padStart(2, "0")}
                 </p>
-                <h3 className="text-lg font-medium tracking-tight text-[#f4f4f0] md:col-span-4">{p.title}</h3>
+                <h2 className="text-lg font-medium tracking-tight text-[#f4f4f0] md:col-span-4">{p.title}</h2>
                 <p className="max-w-[54ch] text-sm leading-relaxed text-zinc-300 md:col-span-6">{p.copy}</p>
               </div>
             ))}

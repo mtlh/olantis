@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
-import { DeploymentUpdateBanner } from "@/components/DeploymentUpdateBanner";
+import { DeferredDeploymentBanner } from "@/components/DeferredDeploymentBanner";
 import { deploymentInfo } from "@/lib/deployment";
 import "./shell.css";
 
@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full antialiased">
         <a href="#main-content" className="skip-link">Skip to main content</a>
         {children}
-        <DeploymentUpdateBanner deploymentId={deployment.deploymentId} commitSha={deployment.commitSha} />
+        <DeferredDeploymentBanner deploymentId={deployment.deploymentId} commitSha={deployment.commitSha} />
       </body>
     </html>
   );

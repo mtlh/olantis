@@ -12,6 +12,7 @@ import { usePortfolioOverviewInsights } from "@/components/dashboard/usePortfoli
 import { useStaleHoldings } from "@/components/dashboard/useStaleHoldings";
 import { useDashboardChartData } from "@/components/dashboard/useDashboardChartData";
 import { useAfterFirstPaint } from "@/components/dashboard/useAfterFirstPaint";
+import { useIdleReady } from "@/components/useIdleReady";
 import { DashboardGoalCard } from "@/components/dashboard/DashboardGoalCard";
 import { PortfolioInsightsSection } from "@/components/dashboard/PortfolioInsightsSection";
 import { PriceFreshnessCard } from "@/components/dashboard/PriceFreshnessCard";
@@ -797,6 +798,10 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   // strip, chart and holdings table never wait on it.
   const mounted = useAfterFirstPaint();
   const showBelowFold = useDeferredValue(mounted);
+  // The Recharts chunk (~112KB gz) waits for a genuine idle slot rather than
+  // just the post-hydration commit, so hero paint + hydration never compete
+  // with its download/parse. The skeleton frames hold the layout meanwhile.
+  const idleReady = useIdleReady();
 
   const { breakdown: overviewBreakdown, insights: accountInsights, periodMovers } = usePortfolioOverviewInsights({
     accounts,
@@ -1284,27 +1289,36 @@ range={range}
               onNewPortfolio={() => openWizard(null)}
               onCreateFirstPortfolio={() => openWizard(null)}
             >
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <ValueTimeChart
-                  data={chartData}
-                  title="Value over time"
-                  range={range}
-                  onRangeChange={pickRange}
-                  series={overviewSeries}
-                  dots={chartDots}
-                  showTradeMarkers={settings.showTradeMarkers}
-                  showSeriesToggle
-                  surface="panel"
-                  className="lg:col-span-2"
-                />
-                <AllocationCard
-                  allocation={allocation}
-                  mode={allocMode}
-                  onModeChange={setAllocMode}
-                  surface="panel"
-                  emptyContent={emptyAllocationContent}
-                />
-              </div>
+              {idleReady ? (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <ValueTimeChart
+                    data={chartData}
+                    title="Value over time"
+                    range={range}
+                    onRangeChange={pickRange}
+                    series={overviewSeries}
+                    dots={chartDots}
+                    showTradeMarkers={settings.showTradeMarkers}
+                    showSeriesToggle
+                    surface="panel"
+                    className="lg:col-span-2"
+                  />
+                  <AllocationCard
+                    allocation={allocation}
+                    mode={allocMode}
+                    onModeChange={setAllocMode}
+                    surface="panel"
+                    emptyContent={emptyAllocationContent}
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <div className="lg:col-span-2">
+                    <ChartFallback />
+                  </div>
+                  <AllocationFallback />
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-8 xl:grid-cols-3 xl:gap-0">
                 {showBelowFold ? (
