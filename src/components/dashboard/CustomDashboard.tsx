@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { LayoutGrid, Pencil, Trash2 } from "lucide-react";
 import { BrandIcon } from "@/components/BrandIcon";
 import { DashboardGoalCard } from "@/components/dashboard/DashboardGoalCard";
+import { DashboardRetirementCard } from "@/components/dashboard/DashboardRetirementCard";
 import { PriceFreshnessCard } from "@/components/dashboard/PriceFreshnessCard";
 import { PortfolioInsightsSection } from "@/components/dashboard/PortfolioInsightsSection";
 import { ValueTimeChart, type ValueTimeChartDot, type ValueTimeChartRow, type ValueTimeChartSeries } from "@/components/dashboard/ValueTimeChart";
@@ -52,6 +53,7 @@ type CustomDashboardProps = {
   onOpenPortfolio: (id: string) => void;
   onSelectHolding: (holding: Holding) => void;
   onViewGoals: () => void;
+  onViewRetirement: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
@@ -244,6 +246,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
     showTradeMarkers,
     onSelectHolding,
     onViewGoals,
+    onViewRetirement,
     onEdit,
     onDelete,
   } = props;
@@ -284,6 +287,12 @@ export function CustomDashboard(props: CustomDashboardProps) {
         return (
           <WidgetSurface>
             <DashboardGoalCard currentValue={totalValue} onViewGoals={onViewGoals} />
+          </WidgetSurface>
+        );
+      case "retirement":
+        return (
+          <WidgetSurface>
+            <DashboardRetirementCard currentValue={totalValue} onViewRetirement={onViewRetirement} />
           </WidgetSurface>
         );
       case "freshness":

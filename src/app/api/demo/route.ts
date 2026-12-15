@@ -2,7 +2,8 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getDb } from "@/lib/db";
-import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, watchlistItems, dashboards } from "@/lib/db/schema";
+import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, retirementPlans, watchlistItems, dashboards } from "@/lib/db/schema";
+import { CURRENT_RULESET_VERSION } from "@/lib/retirement-rules";
 import { eq, sql } from "drizzle-orm";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { newDemoSessionId, signDemoSessionToken, verifyDemoSessionToken } from "@/lib/demo-session";
@@ -107,12 +108,31 @@ function demoDashboardRows(userId: string, now: number): Array<typeof dashboards
       widgets: [
         createDashboardWidget("overview", "full"),
         createDashboardWidget("goal", "half"),
+        createDashboardWidget("retirement", "half"),
         createDashboardWidget("freshness", "half"),
         createDashboardWidget("accounts", "full"),
         createDashboardWidget("trades", "full"),
       ],
     },
   ];
+}
+
+/** Demo projection inputs: the pot itself comes from the seeded holdings. */
+function demoRetirementPlan(userId: string, now: number): typeof retirementPlans.$inferInsert {
+  return {
+    userId,
+    currentAge: 35,
+    retireAge: 67,
+    planToAge: 90,
+    monthlyContribution: 600,
+    growthRate: 0.05,
+    inflationRate: 0.025,
+    targetIncomeMonthly: 2500,
+    includeStatePension: 1,
+    statePensionMonthly: null,
+    rulesetVersion: CURRENT_RULESET_VERSION,
+    updatedAt: now,
+  };
 }
 
 type ExistingHolding = DemoHistoryHolding & { sector?: string | null };
@@ -147,14 +167,16 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
     db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
     db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
+    db.select({ userId: retirementPlans.userId }).from(retirementPlans).where(eq(retirementPlans.userId, userId)),
   ]);
-  const [existing, historyCounts, existingHoldings, existingDashboards, existingGoals, existingWatchlist] = batch as unknown as [
+  const [existing, historyCounts, existingHoldings, existingDashboards, existingGoals, existingWatchlist, existingRetirement] = batch as unknown as [
     Array<{ id: string }>,
     Array<{ holdingId: string; points: number }>,
     ExistingHolding[],
     Array<{ id: string }>,
     Array<{ id: string }>,
     Array<{ symbol: string }>,
+    Array<{ userId: string }>,
   ];
   if (existing.length > 0) {
     // Repair anything a tenant seeded by an older build is missing: per-holding
@@ -182,6 +204,9 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     // starting layouts, so the sidebar section is populated on return visits.
     if (existingDashboards.length === 0) {
       repairs.push(() => db.insert(dashboards).values(demoDashboardRows(userId, now)).catch(() => {}));
+    }
+    if (existingRetirement.length === 0) {
+      repairs.push(() => db.insert(retirementPlans).values(demoRetirementPlan(userId, now)).catch(() => {}));
     }
     if (repairs.length) {
       if (deferRepairs) {
@@ -296,6 +321,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       : []),
     db.insert(dashboards).values(demoDashboardRows(userId, now)),
     ...(demoGoals.length ? [db.insert(goals).values(demoGoals)] : []),
+    db.insert(retirementPlans).values(demoRetirementPlan(userId, now)).onConflictDoNothing(),
     ...(demoWatchlist.length
       ? [db.insert(watchlistItems)
           .values(demoWatchlist.map((item) => ({ id: crypto.randomUUID(), userId, ...item, createdAt: now })))

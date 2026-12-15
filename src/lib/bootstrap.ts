@@ -9,8 +9,10 @@ import {
   providers as providersTable,
   snapshots as snapshotsTable,
   holdingSnapshots,
+  retirementPlans,
   userSettings,
 } from "@/lib/db/schema";
+import type { RetirementPlan } from "@/lib/retirement";
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import { isDemoUserId } from "@/lib/auth";
@@ -52,6 +54,8 @@ export type WorkspaceBootstrap = {
    * DashboardGoalCard fetch when undefined, so the first paint skips this read.
    */
   goals?: Goal[];
+  /** The user's retirement plan (single row), null when none saved yet. */
+  retirementPlan: RetirementPlan | null;
   /** Raw user_settings row; normalised client-side by normalizeSettings(). */
   settings: Record<string, unknown>;
   fx: { date: string | null; rates: FxRates };
@@ -77,6 +81,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   type ProviderRow = typeof providersTable.$inferSelect;
   type PortfolioRow = typeof portfoliosTable.$inferSelect;
   type SettingsRow = typeof userSettings.$inferSelect;
+  type RetirementPlanRow = typeof retirementPlans.$inferSelect;
   type HoldingRow = typeof holdingsTable.$inferSelect;
 
   // First-paint payload only: accounts/providers/portfolios/holdings/settings
@@ -94,6 +99,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
       db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
       db.select().from(userSettings).where(eq(userSettings.userId, userId)),
+      db.select().from(retirementPlans).where(eq(retirementPlans.userId, userId)),
       ownedHoldingsQuery(db, userId),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
@@ -105,6 +111,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     Array<{ date: string; value: number }>,
     Array<{ holdingId: string; date: string; value: number }>,
     SettingsRow[],
+    RetirementPlanRow[],
     HoldingRow[],
   ];
   const accountRows = typed[0];
@@ -113,8 +120,9 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const totalSnapshots = typed[3];
   const perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
+  const retirementRow = typed[6].at(0) ?? null;
   // Already restricted to `shares > 0` by the query, so no second filter pass.
-  const holdingRows = typed[6];
+  const holdingRows = typed[7];
 
   const liveHoldings = holdingRows as unknown as Holding[];
 
@@ -209,6 +217,18 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     })) as unknown as Portfolio[],
     holdings: liveHoldings,
     snapshots: { total, byPortfolio: {}, moverChanges },
+    retirementPlan: retirementRow == null ? null : {
+      currentAge: retirementRow.currentAge,
+      retireAge: retirementRow.retireAge,
+      planToAge: retirementRow.planToAge,
+      monthlyContribution: retirementRow.monthlyContribution,
+      growthRate: retirementRow.growthRate,
+      inflationRate: retirementRow.inflationRate,
+      targetIncomeMonthly: retirementRow.targetIncomeMonthly,
+      includeStatePension: retirementRow.includeStatePension === 1,
+      statePensionMonthly: retirementRow.statePensionMonthly,
+      rulesetVersion: retirementRow.rulesetVersion,
+    },
     settings: (settingsRows[0] ?? {}),
     fx: { date: fx.date, rates: fx.rates },
     snapshotsFresh,
