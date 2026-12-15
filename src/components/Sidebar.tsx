@@ -52,6 +52,23 @@ interface SearchResult { symbol: string; name: string; exchange: string; price?:
 const TOOL_BUTTON_CLASS = "text-zinc-400 hover:text-white";
 const TOOL_ICON_CLASS = "w-4 h-4";
 
+// One selected row at a time carries the fill. Ancestors of that row only get
+// a muted accent tick and brighter text, so the path to the selection reads
+// without three competing grey boxes stacking inside each other.
+const SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]";
+const ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
+
+function RowAccent({ color, state }: { color: string; state?: "selected" | "ancestor" }) {
+  if (!state) return null;
+  return (
+    <span
+      aria-hidden
+      className={`pointer-events-none absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full ${state === "ancestor" ? "opacity-35" : ""}`}
+      style={{ background: color }}
+    />
+  );
+}
+
 // Tree rows use a bare chevron instead of a boxed icon button so the hierarchy
 // reads as one calm list rather than a stack of nested controls.
 function TreeToggle({ open, onToggle, label, className = "" }: {
@@ -434,8 +451,8 @@ function RailButton({ icon, label, subtitle, rows, holdings, account, active, on
   level?: number;
 }) {
   const sizeClass = level === 0 ? "h-9 w-9" : level === 1 ? "h-8 w-8" : "h-7 w-7";
-  const className = `grid shrink-0 place-items-center rounded-lg border border-transparent text-zinc-400 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${sizeClass} ${active ? "bg-white/[0.09] text-white" : ""}`;
-  const style = { color: color ?? undefined, borderColor: active ? "rgba(255,255,255,0.12)" : "transparent" };
+  const className = `grid shrink-0 place-items-center rounded-lg border border-transparent text-zinc-400 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${sizeClass} ${active ? "bg-white/[0.09] text-white ring-1 ring-inset ring-white/10" : ""}`;
+  const style = { color: color ?? undefined };
 
   return (
     <RailTip title={label} subtitle={subtitle} icon={icon} accentColor={color} rows={rows} holdings={holdings} account={account}>
@@ -1047,8 +1064,8 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     // one that only matched through a holding shows just the matching ones.
     const contextMatch = matchesPortfolioContext(portfolio);
     const visibleHoldings = contextMatch ? holdingsInValueOrder : holdingsInValueOrder.filter(matchesHolding);
-    // The row a child holding was opened from keeps a softer highlight, so the
-    // sidebar still shows the path without competing with the selected row.
+    // The row a child holding was opened from keeps only the accent tick and
+    // brighter text, so the sidebar shows the path without competing fills.
     const isAncestorActive = !isActive && selectedPath.portfolioId === portfolio.id;
     const searchMatchesHolding = Boolean(searchTerm) && holdingsInValueOrder.some(matchesHolding);
     // A holding match must be visible, even if this portfolio was collapsed
@@ -1064,8 +1081,9 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
       <div key={portfolio.id}>
         <div
           {...(drag ? rowDragProps("portfolios", drag.group, drag.list, drag.index) : {})}
-          className={`group/portfolio relative flex items-center gap-1.5 rounded-lg py-1.5 pl-1 pr-2 transition-colors ${isActive ? "bg-white/[0.07]" : isAncestorActive ? "bg-white/[0.045] hover:bg-white/[0.06]" : "hover:bg-white/[0.035]"} ${isDragging ? "opacity-40" : ""} ${isDropTarget ? "ring-1 ring-inset ring-white/25" : ""}`}
+          className={`group/portfolio relative flex items-center gap-1.5 rounded-lg py-1.5 pl-1 pr-2 transition-colors ${isActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS} ${isDragging ? "opacity-40" : ""} ${isDropTarget ? "ring-1 ring-inset ring-white/25" : ""}`}
         >
+          <RowAccent color={portfolioColor} state={isActive ? "selected" : isAncestorActive ? "ancestor" : undefined} />
           {/* The card itself opens the portfolio. The chevron, provider link and
               edit menu are lifted above it so they keep their own actions. */}
           <button
@@ -1089,14 +1107,14 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               {portfolio.name}
             </span>
             {providerName ? (
-              <button type="button" onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }} className={`relative z-10 mt-0.5 flex min-h-6 max-w-full items-center truncate rounded text-left text-[10px] transition-colors hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${provider && provider.id === activeProviderId ? "text-zinc-100" : "text-zinc-400"}`}>
+              <button type="button" onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }} className={`relative z-10 mt-0.5 flex min-h-6 max-w-full items-center truncate rounded text-left text-[10px] transition-colors hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${provider && (provider.id === activeProviderId || isAncestorActive) ? "text-zinc-100" : "text-zinc-400"}`}>
                 {providerName}
               </button>
             ) : (
               <span className="mt-0.5 block truncate text-[10px] text-zinc-400">{portfolio.accountId ? "Direct portfolio" : "Unassigned"}</span>
             )}
           </div>
-          <span className="shrink-0 pl-1 text-xs tabular-nums text-zinc-400">{fmtGBP(total)}</span>
+          <span className={`shrink-0 pl-1 text-xs tabular-nums ${isActive ? "text-zinc-100" : isAncestorActive ? "text-zinc-300" : "text-zinc-400"}`}>{fmtGBP(total)}</span>
           {editMode && (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${portfolio.name} actions`} className="relative z-10 text-zinc-400 hover:text-white"><MoreVertical className="h-3 w-3" /></Button>} />
@@ -1117,18 +1135,19 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               // The expanded tree already shows the numbers inline, so the rail
               // tooltip is only for the collapsed rail — no hover card here.
               const row = (
-                <button key={holding.id} type="button" onClick={() => selectHolding(holding)} aria-current={isHoldingActive ? "page" : undefined} className={`flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors ${isHoldingActive ? "bg-white/[0.08]" : "hover:bg-white/[0.045]"}`}>
+                <button key={holding.id} type="button" onClick={() => selectHolding(holding)} aria-current={isHoldingActive ? "page" : undefined} className={`relative flex w-full min-w-0 items-center gap-2 rounded-md py-1.5 pl-2.5 pr-1.5 text-left transition-colors ${isHoldingActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS}`}>
+                  {isHoldingActive && <RowAccent color={portfolioColor} state="selected" />}
                   <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={22} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-medium text-zinc-200">{holding.name}</span>
+                    <span className={`block truncate text-[11px] font-medium ${isHoldingActive ? "text-white" : "text-zinc-200"}`}>{holding.name}</span>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-[9px] text-zinc-400">{holding.symbol}</span>
                       {live && <LiveBadge />}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="block text-[10px] font-medium tabular-nums text-zinc-300">{allocation.toFixed(1)}%</span>
-                    <span className="block text-[9px] tabular-nums text-zinc-400">{fmtGBP(holdingValue)}</span>
+                    <span className={`block text-[10px] font-medium tabular-nums ${isHoldingActive ? "text-zinc-100" : "text-zinc-300"}`}>{allocation.toFixed(1)}%</span>
+                    <span className={`block text-[9px] tabular-nums ${isHoldingActive ? "text-zinc-300" : "text-zinc-400"}`}>{fmtGBP(holdingValue)}</span>
                   </span>
                 </button>
               );
@@ -1373,7 +1392,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             return (
               <div
                 key={dashboard.id}
-                className={`group/dashboard flex items-center gap-0.5 rounded-lg pr-1 transition-colors ${active ? "bg-white/[0.07]" : "hover:bg-white/[0.035]"}`}
+                className={`group/dashboard flex items-center gap-0.5 rounded-lg pr-1 transition-colors ${active ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS}`}
               >
                 <Link
                   href={`/dashboards/${dashboard.id}`}
@@ -1559,7 +1578,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 && accountIdForHolding(holding) === acc.id
                 && (accountNameMatches || matchesHolding(holding)));
               return (
-                <div key={acc.id} className={`group rounded-l-lg py-1 pr-2 transition-colors ${accountActive ? "border-l-4 pl-1.5" : "border-l-2 pl-2"} ${accountDragging ? "opacity-40" : ""} ${accountDropTarget ? "ring-1 ring-white/30" : ""}`} style={{ borderLeftColor: `color-mix(in srgb, ${accColor} ${accountActive ? 70 : 15}%, transparent)` }}>
+                <div key={acc.id} className={`group rounded-l-lg border-l-2 py-1 pl-2 pr-2 transition-colors ${accountDragging ? "opacity-40" : ""} ${accountDropTarget ? "ring-1 ring-white/30" : ""}`} style={{ borderLeftColor: `color-mix(in srgb, ${accColor} ${accountActive ? 45 : 14}%, transparent)` }}>
                   <div className="flex items-center gap-2 px-1.5 py-1.5" {...rowDragProps("accounts", "accounts", filteredAccounts, accountRowIndex)}>
                     <button type="button" aria-pressed={accountActive} onClick={() => { onSelectAccount?.(acc.id); setMobileOpen(false); }} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                       {acc.icon
@@ -1601,7 +1620,8 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                             const directValue = holdingValueGBP(h, settings.fxRates);
                             const directActive = h.id === activeHoldingId;
                             const row = (
-                              <div key={h.id} className={`flex items-center gap-2 rounded-md px-1.5 py-1.5 text-xs transition-colors ${directActive ? "bg-white/[0.08]" : "hover:bg-white/[0.035]"}`}>
+                              <div key={h.id} className={`relative flex items-center gap-2 rounded-md py-1.5 pl-2.5 pr-1.5 text-xs transition-colors ${directActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS}`}>
+                                {directActive && <RowAccent color={accColor} state="selected" />}
                                 <button type="button" onClick={() => onSelectHolding?.(h)} aria-current={directActive ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                                   <BrandIcon symbol={h.symbol} name={h.name} exchange={h.exchange} currency={h.currency} size={22} />
                                   <span className="min-w-0 flex-1">
