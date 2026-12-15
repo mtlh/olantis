@@ -34,7 +34,7 @@
       "steps": [
         {
           "action": "waitFor",
-          "selector": "input[aria-label='Search portfolios and holdings']",
+          "selector": "input[aria-label='Search portfolios and holdings'][data-search-ready]",
           "metric": "sidebarReady",
           "timeoutMs": 15000
         },
@@ -54,7 +54,7 @@
       "budgets": {
         "duration": { "max": "3s", "regression": 25, "severity": "warn", "label": "Sidebar search interaction" },
         "navigation": { "max": "2s", "regression": 25, "severity": "warn" },
-        "sidebarReady": { "max": "1s", "regression": 25, "severity": "warn" },
+        "sidebarReady": { "max": "2s", "regression": 25, "severity": "warn" },
         "searchFilled": { "max": "500ms", "severity": "warn" },
         "searchApplied": { "max": "1s", "severity": "warn" }
       }
