@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import sharp from "sharp";
@@ -40,4 +41,13 @@ test("strips the backdrop without leaving a pale halo on the mark", async () => 
     if (alpha > 200 && data[i] > 150 && data[i + 1] < 90) solidRed += 1;
   }
   assert.ok(solidRed > 100, `expected the solid mark to survive, got ${solidRed} solid pixels`);
+});
+
+test("the cross-deployment icon cache key carries the renderer version", () => {
+  // unstable_cache is shared across deployments: without the version in the
+  // key parts, a renderer fix (like the fringe decontamination above) never
+  // reaches production — the stale PNG is served until the TTL expires.
+  const route = readFileSync(new URL("../src/app/api/brand-icon/route.ts", import.meta.url), "utf8");
+  const cacheCall = route.slice(route.indexOf("unstable_cache("), route.indexOf("RESOLVED_ICON_TTL_SECONDS", route.indexOf("unstable_cache(")));
+  assert.ok(cacheCall.includes("BRAND_ICON_VERSION"), "unstable_cache key parts must include BRAND_ICON_VERSION");
 });
