@@ -1,0 +1,110 @@
+{
+  "preset": "mobile",
+  "runs": 3,
+  "urls": [],
+  "actions": [
+    {
+      "name": "landing",
+      "kind": "page",
+      "url": "https://olantis.vercel.app/"
+    },
+    {
+      "name": "dashboard-signed-in",
+      "kind": "page",
+      "url": "https://olantis.vercel.app/dashboard",
+      "auth": {
+        "type": "cookie",
+        "cookies": [{ "name": "olantis_demo", "value": "${PULSE_OLANTIS_DEMO_VALUE}" }]
+      },
+      "expect": { "finalPath": "/dashboard", "notFinalPath": "/login", "status": 200 }
+    },
+    {
+      "name": "dashboard-sidebar-search",
+      "label": "Dashboard sidebar search",
+      "kind": "ui",
+      "preset": "desktop",
+      "url": "https://olantis.vercel.app/dashboard",
+      "auth": {
+        "type": "cookie",
+        "cookies": [{ "name": "olantis_demo", "value": "${PULSE_OLANTIS_DEMO_VALUE}" }]
+      },
+      "expect": { "finalPath": "/dashboard", "notFinalPath": "/login", "status": 200 },
+      "runs": 3,
+      "timeoutMs": 30000,
+      "steps": [
+        {
+          "action": "waitFor",
+          "selector": "input[aria-label='Search portfolios and holdings']",
+          "metric": "sidebarReady",
+          "timeoutMs": 15000
+        },
+        {
+          "action": "fill",
+          "selector": "input[aria-label='Search portfolios and holdings']",
+          "value": "VWRP",
+          "metric": "searchFilled"
+        },
+        {
+          "action": "waitFor",
+          "selector": "[aria-label='Clear account search']",
+          "metric": "searchApplied",
+          "timeoutMs": 15000
+        }
+      ],
+      "budgets": {
+        "duration": { "max": "8s", "regression": 25, "severity": "warn", "label": "Sidebar search interaction" },
+        "navigation": { "max": "6s", "regression": 25, "severity": "warn" },
+        "sidebarReady": { "max": "3s", "regression": 25, "severity": "warn" },
+        "searchFilled": { "max": "500ms", "severity": "warn" },
+        "searchApplied": { "max": "2s", "severity": "warn" }
+      }
+    },
+    {
+      "name": "olantis-electron",
+      "kind": "probe",
+      "url": "https://olantis.vercel.app",
+      "command": "${PULSE_ELECTRON_BINARY}",
+      "args": ["."],
+      "cwd": "${PULSE_OLANTIS_ELECTRON_DIR}",
+      "env": {
+        "OLANTIS_ELECTRON_URL": "https://olantis.vercel.app",
+        "OLANTIS_STARTUP_TRACE": "1",
+        "OLANTIS_STARTUP_TRACE_FILE": "${PULSE_PROBE_TRACE_FILE}",
+        "OLANTIS_ELECTRON_PROFILE": "${PULSE_PROBE_PROFILE_DIR}"
+      },
+      "runs": 3,
+      "timeoutMs": 30000,
+      "freshProfile": true,
+      "trace": {
+        "format": "jsonl",
+        "prefix": "OLANTIS-TRACE ",
+        "marks": {
+          "windowVisible": "window:shown",
+          "viewLoading": "view:did-start-loading",
+          "domReady": "view:dom-ready",
+          "revealed": "view:revealed",
+          "loadComplete": "view:did-finish-load"
+        }
+      },
+      "waitForMarks": ["view:revealed", "view:did-finish-load"],
+      "budgets": {
+        "windowVisible": { "max": "600ms", "regression": 25, "severity": "warn" },
+        "viewLoading": { "max": "500ms", "regression": 25, "severity": "warn" },
+        "domReady": { "max": "1200ms", "regression": 25, "severity": "warn" },
+        "revealed": { "max": "1200ms", "regression": 20, "severity": "error" },
+        "loadComplete": { "max": "1600ms", "regression": 20, "severity": "warn" },
+        "loadingToReveal": { "max": "700ms", "regression": 25, "severity": "warn" }
+      }
+    }
+  ],
+  "budgets": {
+    "lcp": { "max": "2s", "regression": 15 },
+    "fcp": { "max": "1.8s", "regression": 15 },
+    "a11y": {
+      "maxViolations": 1,
+      "maxNew": 0,
+      "maxNewByImpact": { "critical": 0, "serious": 0 }
+    }
+  },
+  "report": { "outDir": ".pulse" }
+}
