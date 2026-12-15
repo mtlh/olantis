@@ -52,11 +52,11 @@
         }
       ],
       "budgets": {
-        "duration": { "max": "8s", "regression": 25, "severity": "warn", "label": "Sidebar search interaction" },
-        "navigation": { "max": "6s", "regression": 25, "severity": "warn" },
-        "sidebarReady": { "max": "3s", "regression": 25, "severity": "warn" },
+        "duration": { "max": "3s", "regression": 25, "severity": "warn", "label": "Sidebar search interaction" },
+        "navigation": { "max": "2s", "regression": 25, "severity": "warn" },
+        "sidebarReady": { "max": "1s", "regression": 25, "severity": "warn" },
         "searchFilled": { "max": "500ms", "severity": "warn" },
-        "searchApplied": { "max": "2s", "severity": "warn" }
+        "searchApplied": { "max": "1s", "severity": "warn" }
       }
     },
     {
@@ -90,16 +90,16 @@
       "budgets": {
         "windowVisible": { "max": "600ms", "regression": 25, "severity": "warn" },
         "viewLoading": { "max": "500ms", "regression": 25, "severity": "warn" },
-        "domReady": { "max": "1200ms", "regression": 25, "severity": "warn" },
-        "revealed": { "max": "1200ms", "regression": 20, "severity": "error" },
-        "loadComplete": { "max": "1600ms", "regression": 20, "severity": "warn" },
-        "loadingToReveal": { "max": "700ms", "regression": 25, "severity": "warn" }
+        "domReady": { "max": "900ms", "regression": 25, "severity": "warn" },
+        "revealed": { "max": "900ms", "regression": 20, "severity": "error" },
+        "loadComplete": { "max": "1100ms", "regression": 20, "severity": "warn" },
+        "loadingToReveal": { "max": "500ms", "regression": 25, "severity": "warn" }
       }
     }
   ],
   "budgets": {
-    "lcp": { "max": "2s", "regression": 15 },
-    "fcp": { "max": "1.8s", "regression": 15 },
+    "lcp": { "max": "1.3s", "regression": 15 },
+    "fcp": { "max": "1.4s", "regression": 15 },
     "a11y": {
       "maxViolations": 1,
       "maxNew": 0,
