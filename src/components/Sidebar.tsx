@@ -765,6 +765,15 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
   const resizePointerIdRef = useRef<number | null>(null);
   const asideRef = useRef<HTMLElement>(null);
 
+  // The search input is in the SSR HTML, so it exists before React hydrates
+  // it — but typing into it then is lost when hydration resets the controlled
+  // value. Marking the node from the ref callback gives automation (Pulse's
+  // sidebar-search action) a post-hydration signal to fill against.
+  const searchInputRefCallback = useCallback((el: HTMLInputElement | null) => {
+    searchInputRef.current = el;
+    if (el) el.dataset.searchReady = "true";
+  }, []);
+
   const toggleSidebar = () => setSidebarCollapsed(!sidebarCollapsed);
   const expandSearch = () => {
     focusSearchOnExpandRef.current = true;
@@ -1535,7 +1544,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
           <div className="flex items-center gap-1.5">
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400"/>
-              <Input ref={searchInputRef} value={q} onChange={e=>setQ(e.target.value)} placeholder="Search portfolios & holdings…" aria-label="Search portfolios and holdings" className="pl-8 h-9 bg-white/[0.04] border-white/10 text-xs"/>
+              <Input ref={searchInputRefCallback} value={q} onChange={e=>setQ(e.target.value)} placeholder="Search portfolios & holdings…" aria-label="Search portfolios and holdings" className="pl-8 h-9 bg-white/[0.04] border-white/10 text-xs"/>
               {q && <button type="button" onClick={()=>setQ("")} aria-label="Clear account search" className="absolute right-1 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-zinc-400 hover:text-white"><X className="w-3.5 h-3.5"/></button>}
             </div>
             {isDesktop && (

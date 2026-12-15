@@ -11,7 +11,7 @@ there and nowhere else.
 | --- | --- | --- |
 | `landing` | page | Lighthouse on `https://olantis.vercel.app/` |
 | `dashboard-signed-in` | page | Lighthouse on `/dashboard` with the demo-session cookie, guarded by `expect { finalPath: /dashboard, notFinalPath: /login, status: 200 }` so a sign-in redirect can never audit the login page and pass |
-| `dashboard-sidebar-search` | ui | Desktop Chrome: wait for the sidebar search input, fill it with `VWRP`, wait for the clear-search button (`sidebarReady` / `searchFilled` / `searchApplied`, plus `navigation` and whole-interaction `duration`) |
+| `dashboard-sidebar-search` | ui | Desktop Chrome: wait for the hydrated sidebar search input (`[data-search-ready]`, set by the sidebar's ref callback at hydration — the SSR input exists earlier but typing into it is lost to the controlled-value reset), fill it with `VWRP`, wait for the clear-search button (`sidebarReady` / `searchFilled` / `searchApplied`, plus `navigation` and whole-interaction `duration`) |
 | `olantis-electron` | probe | Launches the real Electron shell (`electron/`) with `OLANTIS_STARTUP_TRACE=1` and budgets the `OLANTIS-TRACE` milestones (`windowVisible`, `viewLoading`, `domReady`, `revealed`, `loadComplete`, `loadingToReveal`) — the same marks `bench:startup` reads |
 
 Reports land in `.pulse/` (`report.html`, `report.json`). Only
