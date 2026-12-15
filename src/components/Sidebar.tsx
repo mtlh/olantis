@@ -60,14 +60,12 @@ const SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]"
 const ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
 
 // The provider named under a portfolio is the only route to an aggregate
-// view, so its label is a pill whose fill/ring deepens when that provider
-// page is showing. An ancestor pill (a portfolio of that provider is open)
-// stays quieter, so the deeper fill keeps meaning "this provider page is
-// showing" without any icon.
-function providerLabelClass(state: "selected" | "ancestor" | undefined, compact = false) {
+// view, so its label is a pill whose fill/ring shows only when that provider
+// page itself is showing. A specific portfolio or holding inside the provider
+// being open does not earn the pill — that row already carries the selection.
+function providerLabelClass(state: "selected" | undefined, compact = false) {
   const base = `-ml-1.5 flex ${compact ? "min-h-0" : "min-h-6"} w-fit max-w-full items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-left text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30`;
   if (state === "selected") return `${base} bg-white/[0.12] font-medium text-white ring-1 ring-inset ring-white/20`;
-  if (state === "ancestor") return `${base} bg-white/[0.05] text-zinc-100 ring-1 ring-inset ring-white/[0.08]`;
   return `${base} text-zinc-400 hover:text-zinc-200`;
 }
 
@@ -1133,11 +1131,9 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     // The row a child holding was opened from keeps only the accent tick and
     // brighter text, so the sidebar shows the path without competing fills.
     const isAncestorActive = !isActive && selectedPath.portfolioId === portfolio.id;
-    // Exact provider page vs a portfolio inside that provider: the deeper
-    // pill fill is reserved for the page itself, the quieter pill marks the
-    // ancestor.
+    // The provider pill fill is reserved for the provider page itself; a
+    // portfolio or holding inside that provider does not mark its label.
     const isProviderSelected = activeProviderId != null && provider?.id === activeProviderId;
-    const isProviderAncestor = !isProviderSelected && selectedPath.providerId != null && provider?.id === selectedPath.providerId;
     // While a provider page is showing, rows outside it are not in its total —
     // dimming them keeps the Household total from reading as the scope.
     const excludedFromProviderView = activeProviderId != null && !isProviderSelected;
@@ -1187,7 +1183,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 aria-label={isProviderSelected ? `${providerName} provider — currently showing` : `Open ${providerName} provider`}
                 title={isProviderSelected ? `${providerName} is showing — its portfolios and direct holdings are included in the total` : `Open ${providerName} provider`}
                 onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }}
-                className={`relative z-10 mt-0.5 ${providerLabelClass(isProviderSelected ? "selected" : isProviderAncestor ? "ancestor" : isAncestorActive ? "ancestor" : undefined)}`}
+                className={`relative z-10 mt-0.5 ${providerLabelClass(isProviderSelected ? "selected" : undefined)}`}
               >
                 <span className="truncate">{providerName}</span>
               </button>
