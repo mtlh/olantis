@@ -17,6 +17,7 @@
 @source "./layout.tsx";
 @source "./page.tsx";
 @source "../components/Logo.tsx";
+@source "../components/LandingNav.tsx";
 @source "../components/DemoButton.tsx";
 @source "../components/ui/button.tsx";
 @source "../components/ui/card.tsx";
