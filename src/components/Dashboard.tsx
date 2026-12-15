@@ -436,7 +436,22 @@ function WatchlistFallback() {
 function RetirementFallback() {
   return (
     <div className="space-y-8" aria-busy="true">
-      <MetricStripSkeleton variant="retirement" cells={3} />
+      {/* Mirrors RetirementPanel's summary: income hero + split bar, then three stats. */}
+      <section className="grid gap-x-10 gap-y-7 border-y border-white/[0.06] py-6 lg:grid-cols-[1.6fr_1fr_1fr_1fr]" aria-hidden="true">
+        <div>
+          <Skeleton className="h-3 w-44 bg-white/[0.05]" />
+          <Skeleton className="mt-2.5 h-[44px] w-52 bg-white/[0.07]" />
+          <Skeleton className="mt-2.5 h-3 w-64 max-w-full bg-white/[0.04]" />
+          <Skeleton className="mt-4 h-1.5 w-full max-w-md rounded-full bg-white/[0.05]" />
+        </div>
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="lg:border-l lg:border-white/[0.06] lg:pl-8">
+            <Skeleton className="h-3 w-20 bg-white/[0.05]" />
+            <Skeleton className="mt-2.5 h-6 w-28 bg-white/[0.06]" />
+            <Skeleton className="mt-2 h-3 w-24 bg-white/[0.04]" />
+          </div>
+        ))}
+      </section>
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
         <div className="panel p-4 xl:mr-8">
           <div className="flex items-center justify-between gap-3">

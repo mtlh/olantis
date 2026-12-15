@@ -19,14 +19,12 @@ import { usePalette } from "@/lib/palette";
 import { useChartAnimation } from "@/lib/use-chart-animation";
 import {
   DEFAULT_RETIREMENT_PLAN,
-  effectiveStatePensionMonthly,
   projectRetirement,
   retirementPlanError,
   type RetirementPlan,
 } from "@/lib/retirement";
 import { statePensionMonthly } from "@/lib/retirement-rules";
 import { useWorkspaceBootstrap } from "@/lib/store";
-import { MetricStrip, Metric } from "@/components/shared/MetricStrip";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 
@@ -92,7 +90,6 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
 
   const ruleset = projection.ruleset;
   const fullPension = statePensionMonthly(ruleset);
-  const pensionToday = effectiveStatePensionMonthly(draft, ruleset);
   const target = draft.targetIncomeMonthly;
   const required = valid?.requiredMonthlyForTarget ?? null;
   const extraNeeded = required != null && target != null ? required - draft.monthlyContribution : null;
@@ -134,39 +131,88 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
 
   return (
     <div className="space-y-8">
-      <MetricStrip variant="retirement">
-        <Metric
-          wide
-          size="hero"
-          position="first"
-          label={`Projected income · from age ${draft.retireAge}`}
-          value={valid ? `${fmtGBP(roundMoney(valid.sustainableMonthlyToday))}/mo` : "—"}
-          sub={
-            valid
-              ? `Today’s money to age ${draft.planToAge}${draft.includeStatePension ? ` · + State Pension ${fmtGBP(roundMoney(pensionToday))}/mo` : " · State Pension off"}`
-              : "Set valid ages to see a projection"
-          }
-        />
-        <Metric
-          position="middle"
-          label={`Pot at ${draft.retireAge}`}
-          value={valid ? fmtGBP(roundMoney(valid.potAtRetirement)) : "—"}
-          sub={valid ? `${fmtGBP(roundMoney(valid.potAtRetirementToday))} in today’s money` : "—"}
-        />
-        <Metric
-          position="middle"
-          label="You have now"
-          value={fmtGBP(roundMoney(Math.max(0, currentValue)))}
-          sub={draft.monthlyContribution > 0 ? `+ ${fmtGBP(roundMoney(draft.monthlyContribution))}/mo contributions` : "No monthly contributions set"}
-        />
-        <Metric
-          position="last"
-          label="Lasts to"
-          value={valid && valid.sustainableMonthlyToday > 0 ? `${draft.planToAge} ✓` : "—"}
-          tone={valid && valid.sustainableMonthlyToday > 0 ? "text-emerald-400" : "text-zinc-400"}
-          sub={valid ? `At expected ${(draft.growthRate * 100).toFixed(1)}% growth` : "—"}
-        />
-      </MetricStrip>
+      {/* Retirement-specific summary (not the shared MetricStrip): the income
+          figure leads, its private/State Pension split is drawn under it, and
+          the supporting stats sit tight under their labels. */}
+      <section aria-label="Retirement projection summary" className="border-y border-white/[0.06] py-6">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10">
+          <div className="col-span-2 min-w-0 lg:col-span-1">
+            <p className="text-[11px] text-zinc-500">Projected monthly income · from age {draft.retireAge}</p>
+            <p className="mt-2.5 text-[38px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[44px]">
+              {valid ? fmtGBP(roundMoney(valid.sustainableMonthlyToday)) : "—"}
+              {valid && <span className="ml-1 text-base font-normal text-zinc-500">/mo</span>}
+            </p>
+            <p className="mt-2.5 max-w-md text-[11px] leading-snug text-zinc-500">
+              {valid
+                ? `In today’s money, rising with inflation each year to age ${draft.planToAge}.`
+                : "Set valid ages to see a projection."}
+            </p>
+            {valid && valid.totalMonthlyToday > 0 && (
+              <div className="mt-4 max-w-md">
+                <div
+                  className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]"
+                  role="img"
+                  aria-label={`Income split: private pot ${fmtGBP(roundMoney(valid.sustainableMonthlyToday))} per month${valid.statePensionMonthlyToday > 0 ? `, State Pension ${fmtGBP(roundMoney(valid.statePensionMonthlyToday))} per month from age ${ruleset.statePensionAge}` : ""}, total ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money`}
+                >
+                  <span
+                    className="h-full bg-emerald-400"
+                    style={{ width: `${(valid.sustainableMonthlyToday / valid.totalMonthlyToday) * 100}%` }}
+                  />
+                  {valid.statePensionMonthlyToday > 0 && (
+                    <span
+                      className="h-full"
+                      style={{ width: `${(valid.statePensionMonthlyToday / valid.totalMonthlyToday) * 100}%`, backgroundColor: color(2) }}
+                    />
+                  )}
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                  <span className="text-zinc-300">Private pot {fmtGBP(roundMoney(valid.sustainableMonthlyToday))}/mo</span>
+                  {valid.statePensionMonthlyToday > 0 ? (
+                    <>
+                      {" · "}State Pension {fmtGBP(roundMoney(valid.statePensionMonthlyToday))}/mo from {ruleset.statePensionAge}
+                      {" · "}<span className="text-zinc-300">Total {fmtGBP(roundMoney(valid.totalMonthlyToday))}/mo</span>
+                    </>
+                  ) : (
+                    " · State Pension off"
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
+            <p className="text-[11px] text-zinc-500">Pot at {draft.retireAge}</p>
+            <p className="mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums text-white">
+              {valid ? fmtGBP(roundMoney(valid.potAtRetirement)) : "—"}
+            </p>
+            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+              {valid ? `${fmtGBP(roundMoney(valid.potAtRetirementToday))} in today’s money` : "—"}
+            </p>
+          </div>
+
+          <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
+            <p className="text-[11px] text-zinc-500">You have now</p>
+            <p className="mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums text-white">
+              {fmtGBP(roundMoney(Math.max(0, currentValue)))}
+            </p>
+            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+              {draft.monthlyContribution > 0
+                ? `Growing with ${fmtGBP(roundMoney(draft.monthlyContribution))}/mo added`
+                : "No monthly contributions set yet"}
+            </p>
+          </div>
+
+          <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
+            <p className="text-[11px] text-zinc-500">Lasts to</p>
+            <p className={`mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums ${valid && valid.sustainableMonthlyToday > 0 ? "text-emerald-400" : "text-zinc-400"}`}>
+              {valid && valid.sustainableMonthlyToday > 0 ? `${draft.planToAge} ✓` : "—"}
+            </p>
+            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+              {valid ? `At expected ${(draft.growthRate * 100).toFixed(1)}% growth, drawing the income above` : "—"}
+            </p>
+          </div>
+        </div>
+      </section>
 
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
         <div className="min-w-0 xl:pr-8">
