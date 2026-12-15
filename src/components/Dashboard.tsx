@@ -1145,6 +1145,7 @@ range={range}
             <IndividualDashboard
               holding={viewHolding}
               portfolioId={viewPortfolio?.id ?? null}
+              portfolioType={viewPortfolio?.type ?? null}
               portfolioValue={holdingScopeValue}
               portfolioName={viewPortfolio?.name ?? providers.find((provider) => provider.id === viewHolding.providerId)?.name ?? accounts.find((account) => account.id === viewHolding.accountId)?.name}
               color={viewColor}

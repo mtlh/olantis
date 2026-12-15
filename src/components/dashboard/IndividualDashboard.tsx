@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { StockDetail } from "@/components/StockDetail";
-import type { Holding } from "@/lib/store";
+import type { Holding, Portfolio } from "@/lib/store";
 
 type IndividualDashboardProps = {
   holding: Holding;
   portfolioId: string | null;
+  portfolioType?: Portfolio["type"] | null;
   portfolioValue: number;
   portfolioName?: string;
   color: string;
@@ -18,6 +19,7 @@ type IndividualDashboardProps = {
 export function IndividualDashboard({
   holding,
   portfolioId,
+  portfolioType,
   portfolioValue,
   portfolioName,
   color,
@@ -31,6 +33,7 @@ export function IndividualDashboard({
       <StockDetail
         holding={holding}
         portfolioId={portfolioId}
+        portfolioType={portfolioType}
         portfolioValue={portfolioValue}
         portfolioName={portfolioName}
         color={color}
