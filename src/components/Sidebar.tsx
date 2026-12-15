@@ -2,7 +2,7 @@
 import { type Portfolio, type Account, type Provider, type Holding, type SavedDashboard, useSettings, applyWorkspaceOrder } from "@/lib/store";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Move, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
 import { memo, useState, useMemo, useEffect, useLayoutEffect, useCallback, useDeferredValue, useRef, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -1111,7 +1111,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${portfolio.name} actions`} className="relative z-10 text-zinc-400 hover:text-white"><MoreVertical className="h-3 w-3" /></Button>} />
               <DropdownMenuContent className="border-white/10 bg-zinc-900 text-white">
-                <DropdownMenuItem onClick={() => setEditingPortfolio(portfolio)}><Move className="h-3 w-3" />Move</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setEditingPortfolio(portfolio)}><Pencil className="h-3 w-3" />Edit</DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={() => onDeletePortfolio?.(portfolio)}><Trash2 className="h-3 w-3" />Delete</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1399,7 +1399,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${dashboard.name} actions`} className="text-zinc-400 hover:text-white"><MoreVertical className="h-3.5 w-3.5" /></Button>} />
                     <DropdownMenuContent className="bg-zinc-900 border-white/10 text-white min-w-40">
-                      <DropdownMenuItem onClick={() => onEditDashboard?.(dashboard)}><Move className="w-3.5 h-3.5" />Edit layout</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onEditDashboard?.(dashboard)}><Pencil className="w-3.5 h-3.5" />Edit layout</DropdownMenuItem>
                       <DropdownMenuSeparator className="bg-white/10" />
                       <DropdownMenuItem variant="destructive" onClick={() => onDeleteDashboard?.(dashboard)}><Trash2 className="w-3.5 h-3.5" />Delete dashboard</DropdownMenuItem>
                     </DropdownMenuContent>

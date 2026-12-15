@@ -1232,7 +1232,7 @@ range={range}
               gain={activeGain}
               gainPct={activeGainPct}
               staleCount={staleCounts.portfolio}
-              onMove={() => openEditPortfolio(active)}
+              onEdit={() => openEditPortfolio(active)}
               onAddHolding={openAdd}
                onDelete={() => requestDeletePortfolio(active)}
             >
