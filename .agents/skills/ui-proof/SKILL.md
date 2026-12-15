@@ -41,7 +41,7 @@ implies the file is committed.
 
 ## Attach proof to a PR
 
-### Preferred: `gh --attach` (gh 2.99.0+)
+### Preferred: `gh --attach` (gh 2.99.0+; this machine: 2.107.0)
 
 `--attach` uploads the file to GitHub's CDN and rewrites matching local paths in
 the body, so a Markdown table works unchanged.
@@ -73,13 +73,21 @@ gh pr edit 123 --body-file .screenshots/body.md `
   --attach ".screenshots/after.png#After: sidebar order"
 ```
 
+Attach a screenshot to a review you leave on someone else's PR the same way
+(`gh pr review --attach` needs gh 2.107.0+):
+
+```powershell
+gh pr review 123 --request-changes --attach ".screenshots/after.png#After: login error state"
+```
+
 Notes:
-- Works on `gh pr create|edit|comment` and `gh issue create|edit|comment`.
+- Works on `gh pr create|edit|comment|review` and `gh issue create|edit|comment`.
 - Requires push access to the repo; not supported on GitHub Enterprise Server.
 - GitHub CLI attachments are images/video only (PNG, JPEG, GIF, WebP, SVG,
   MP4, MOV, WebM), 50 files per command.
-- Check `gh --version`. This machine may still have 2.98.0; upgrade to
-  <https://github.com/cli/cli/releases> (2.99.0 or newer) before relying on it.
+- Check `gh --version`. This machine has 2.107.0; on a machine below 2.99.0,
+  upgrade from <https://github.com/cli/cli/releases> before relying on
+  `--attach` (`gh pr review --attach` needs 2.107.0+).
 
 ### Fallback: drag or upload in the browser
 
