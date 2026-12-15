@@ -13,6 +13,8 @@ type IndividualDashboardProps = {
   onBuy: () => void;
   onSell: () => void;
   onAddToPortfolio: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
   children?: ReactNode;
 };
 
@@ -26,6 +28,8 @@ export function IndividualDashboard({
   onBuy,
   onSell,
   onAddToPortfolio,
+  onEdit,
+  onDelete,
   children,
 }: IndividualDashboardProps) {
   return (
@@ -40,6 +44,8 @@ export function IndividualDashboard({
         onBuy={onBuy}
         onSell={onSell}
         onAddToPortfolio={onAddToPortfolio}
+        onEdit={onEdit}
+        onDelete={onDelete}
       />
       {children}
     </DashboardLevel>
