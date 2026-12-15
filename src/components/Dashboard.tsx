@@ -1134,6 +1134,7 @@ range={range}
             <IndividualDashboard
               holding={viewHolding}
               portfolioId={viewPortfolio?.id ?? null}
+              portfolioType={viewPortfolio?.type ?? null}
               portfolioValue={holdingScopeValue}
               portfolioName={viewPortfolio?.name ?? providers.find((provider) => provider.id === viewHolding.providerId)?.name ?? accounts.find((account) => account.id === viewHolding.accountId)?.name}
               color={viewColor}
@@ -1186,6 +1187,7 @@ range={range}
           ) : activeProvider ? (
             <ProviderDashboard
               name={activeProvider.name}
+              accountName={activeProvider.accountId ? accounts.find((account) => account.id === activeProvider.accountId)?.name ?? null : null}
               icon={activeProvider.icon}
               color={providerData.color ?? palette.at(0)?.value ?? "#60a5fa"}
               dateFormat={settings.dateFormat}
@@ -1220,7 +1222,7 @@ range={range}
               gain={activeGain}
               gainPct={activeGainPct}
               staleCount={staleCounts.portfolio}
-              onMove={() => openEditPortfolio(active)}
+              onEdit={() => openEditPortfolio(active)}
               onAddHolding={openAdd}
                onDelete={() => requestDeletePortfolio(active)}
             >

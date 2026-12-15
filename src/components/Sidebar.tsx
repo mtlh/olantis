@@ -2,7 +2,7 @@
 import { type Portfolio, type Account, type Provider, type Holding, type SavedDashboard, useSettings, applyWorkspaceOrder } from "@/lib/store";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Move, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
 import { memo, useState, useMemo, useEffect, useLayoutEffect, useCallback, useDeferredValue, useRef, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -42,9 +42,8 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolvePortfolioColor } from "@/lib/colors";
 import { usePalette } from "@/lib/palette";
-import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, isLiveHolding, holdingCurrency } from "@/lib/format";
+import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, holdingCurrency } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
-import { LiveBadge } from "@/components/shared/LiveBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 interface SearchResult { symbol: string; name: string; exchange: string; price?: number | null; currency?: string | null }
@@ -57,6 +56,18 @@ const TOOL_ICON_CLASS = "w-4 h-4";
 // without three competing grey boxes stacking inside each other.
 const SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]";
 const ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
+
+// The provider named under a portfolio is the only route to an aggregate
+// view, so its label is a pill whose fill/ring deepens when that provider
+// page is showing. An ancestor pill (a portfolio of that provider is open)
+// stays quieter, so the deeper fill keeps meaning "this provider page is
+// showing" without any icon.
+function providerLabelClass(state: "selected" | "ancestor" | undefined, compact = false) {
+  const base = `-ml-1.5 flex ${compact ? "min-h-0" : "min-h-6"} w-fit max-w-full items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-left text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30`;
+  if (state === "selected") return `${base} bg-white/[0.12] font-medium text-white ring-1 ring-inset ring-white/20`;
+  if (state === "ancestor") return `${base} bg-white/[0.05] text-zinc-100 ring-1 ring-inset ring-white/[0.08]`;
+  return `${base} text-zinc-400 hover:text-zinc-200`;
+}
 
 function RowAccent({ color, state }: { color: string; state?: "selected" | "ancestor" }) {
   if (!state) return null;
@@ -89,9 +100,6 @@ function TreeToggle({ open, onToggle, label, className = "" }: {
     </button>
   );
 }
-
-// A live quote belongs to the holding, not the portfolio: cash and
-// manually-valued assets share the list without one.
 
 // A collapsed rail keeps navigation one click away without stealing width from
 // the charts. The choice is remembered per device, like the sidebar width.
@@ -229,7 +237,6 @@ type RailTipHolding = {
   /** The fund/company name, shown under the ticker like the sidebar row. */
   meta?: string;
   icon?: ReactNode;
-  live?: boolean;
   onSelect?: () => void;
 };
 // The owning account is one click away from the same card, so the rail does not
@@ -389,10 +396,7 @@ function RailTip({ title, subtitle, icon, accentColor, rows, holdings, account, 
                   >
                     {holding.icon && <span className="grid h-5 w-5 shrink-0 place-items-center">{holding.icon}</span>}
                     <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-[11px] font-medium text-zinc-200 group-hover/holding:text-white">{holding.label}</span>
-                        {holding.live && <LiveBadge />}
-                      </span>
+                      <span className="block truncate text-[11px] font-medium text-zinc-200 group-hover/holding:text-white">{holding.label}</span>
                       {holding.meta && <span className="block truncate text-[9px] text-zinc-500">{holding.meta}</span>}
                     </span>
                     <span className="shrink-0 text-[10px] tabular-nums text-zinc-300">{holding.value}</span>
@@ -1067,6 +1071,14 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     // The row a child holding was opened from keeps only the accent tick and
     // brighter text, so the sidebar shows the path without competing fills.
     const isAncestorActive = !isActive && selectedPath.portfolioId === portfolio.id;
+    // Exact provider page vs a portfolio inside that provider: the deeper
+    // pill fill is reserved for the page itself, the quieter pill marks the
+    // ancestor.
+    const isProviderSelected = activeProviderId != null && provider?.id === activeProviderId;
+    const isProviderAncestor = !isProviderSelected && selectedPath.providerId != null && provider?.id === selectedPath.providerId;
+    // While a provider page is showing, rows outside it are not in its total —
+    // dimming them keeps the Household total from reading as the scope.
+    const excludedFromProviderView = activeProviderId != null && !isProviderSelected;
     const searchMatchesHolding = Boolean(searchTerm) && holdingsInValueOrder.some(matchesHolding);
     // A holding match must be visible, even if this portfolio was collapsed
     // before the search started.
@@ -1078,7 +1090,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
       && dropRow.index === drag.index
       && dropRow.index !== draggingRow.index;
     return (
-      <div key={portfolio.id}>
+      <div key={portfolio.id} className={excludedFromProviderView ? "opacity-45 transition-opacity hover:opacity-100" : undefined}>
         <div
           {...(drag ? rowDragProps("portfolios", drag.group, drag.list, drag.index) : {})}
           className={`group/portfolio relative flex items-center gap-1.5 rounded-lg py-1.5 pl-1 pr-2 transition-colors ${isActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS} ${isDragging ? "opacity-40" : ""} ${isDropTarget ? "ring-1 ring-inset ring-white/25" : ""}`}
@@ -1107,8 +1119,15 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               {portfolio.name}
             </span>
             {providerName ? (
-              <button type="button" onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }} className={`relative z-10 mt-0.5 flex min-h-6 max-w-full items-center truncate rounded text-left text-[10px] transition-colors hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${provider && (provider.id === activeProviderId || isAncestorActive) ? "text-zinc-100" : "text-zinc-400"}`}>
-                {providerName}
+              <button
+                type="button"
+                aria-current={isProviderSelected ? "page" : undefined}
+                aria-label={isProviderSelected ? `${providerName} provider — currently showing` : `Open ${providerName} provider`}
+                title={isProviderSelected ? `${providerName} is showing — its portfolios and direct holdings are included in the total` : `Open ${providerName} provider`}
+                onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }}
+                className={`relative z-10 mt-0.5 ${providerLabelClass(isProviderSelected ? "selected" : isProviderAncestor ? "ancestor" : isAncestorActive ? "ancestor" : undefined)}`}
+              >
+                <span className="truncate">{providerName}</span>
               </button>
             ) : (
               <span className="mt-0.5 block truncate text-[10px] text-zinc-400">{portfolio.accountId ? "Direct portfolio" : "Unassigned"}</span>
@@ -1119,7 +1138,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${portfolio.name} actions`} className="relative z-10 text-zinc-400 hover:text-white"><MoreVertical className="h-3 w-3" /></Button>} />
               <DropdownMenuContent className="border-white/10 bg-zinc-900 text-white">
-                <DropdownMenuItem onClick={() => setEditingPortfolio(portfolio)}><Move className="h-3 w-3" />Move</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setEditingPortfolio(portfolio)}><Pencil className="h-3 w-3" />Edit</DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={() => onDeletePortfolio?.(portfolio)}><Trash2 className="h-3 w-3" />Delete</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1131,7 +1150,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               const holdingValue = values.get(holding.id) ?? 0;
               const allocation = total > 0 ? holdingValue / total * 100 : 0;
               const isHoldingActive = holding.id === activeHoldingId;
-              const live = isLiveHolding(holding, portfolio.type);
               // The expanded tree already shows the numbers inline, so the rail
               // tooltip is only for the collapsed rail — no hover card here.
               const row = (
@@ -1140,10 +1158,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={22} />
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-[11px] font-medium ${isHoldingActive ? "text-white" : "text-zinc-200"}`}>{holding.name}</span>
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[9px] text-zinc-400">{holding.symbol}</span>
-                      {live && <LiveBadge />}
-                    </span>
+                    <span className="block truncate text-[9px] text-zinc-400">{holding.symbol}</span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={`block text-[10px] font-medium tabular-nums ${isHoldingActive ? "text-zinc-100" : "text-zinc-300"}`}>{allocation.toFixed(1)}%</span>
@@ -1302,7 +1317,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 value: fmtGBP(valuation.values.get(holding.id) ?? 0),
                 meta: holding.name,
                 icon: <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={18} />,
-                live: isLiveHolding(holding, portfolio.type),
                 onSelect: () => selectHolding(holding),
               }))}
               account={account ? {
@@ -1412,7 +1426,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${dashboard.name} actions`} className="text-zinc-400 hover:text-white"><MoreVertical className="h-3.5 w-3.5" /></Button>} />
                     <DropdownMenuContent className="bg-zinc-900 border-white/10 text-white min-w-40">
-                      <DropdownMenuItem onClick={() => onEditDashboard?.(dashboard)}><Move className="w-3.5 h-3.5" />Edit layout</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onEditDashboard?.(dashboard)}><Pencil className="w-3.5 h-3.5" />Edit layout</DropdownMenuItem>
                       <DropdownMenuSeparator className="bg-white/10" />
                       <DropdownMenuItem variant="destructive" onClick={() => onDeleteDashboard?.(dashboard)}><Trash2 className="w-3.5 h-3.5" />Delete dashboard</DropdownMenuItem>
                     </DropdownMenuContent>
@@ -1619,17 +1633,23 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                           {accountDirectHoldings.map((h: Holding) => {
                             const directValue = holdingValueGBP(h, settings.fxRates);
                             const directActive = h.id === activeHoldingId;
+                            const directProviderName = h.providerId ? providerById.get(h.providerId)?.name ?? null : null;
+                            const directProviderSelected = activeProviderId != null && h.providerId === activeProviderId;
+                            const directExcluded = activeProviderId != null && !directProviderSelected;
                             const row = (
-                              <div key={h.id} className={`relative flex items-center gap-2 rounded-md py-1.5 pl-2.5 pr-1.5 text-xs transition-colors ${directActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS}`}>
+                              <div key={h.id} className={`relative flex items-center gap-2 rounded-md py-1.5 pl-2.5 pr-1.5 text-xs transition-colors ${directActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS} ${directExcluded ? "opacity-45 hover:opacity-100" : ""}`}>
                                 {directActive && <RowAccent color={accColor} state="selected" />}
                                 <button type="button" onClick={() => onSelectHolding?.(h)} aria-current={directActive ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                                   <BrandIcon symbol={h.symbol} name={h.name} exchange={h.exchange} currency={h.currency} size={22} />
                                   <span className="min-w-0 flex-1">
-                                    <span className="flex min-w-0 items-center gap-1.5">
-                                      <span className={`truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
-                                      {isLiveHolding(h) && <LiveBadge />}
-                                    </span>
-                                    <span className="block truncate text-[9px] text-zinc-400">{h.providerId ? providerById.get(h.providerId)?.name ?? "Direct holding" : "Direct holding"}</span>
+                                    <span className={`block truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
+                                    {directProviderName ? (
+                                      <span className={`mt-0.5 ${providerLabelClass(directProviderSelected ? "selected" : undefined, true)}`} title={directProviderSelected ? `${directProviderName} is showing — this holding is included in its total` : undefined}>
+                                        <span className="truncate">{directProviderName}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="mt-0.5 block truncate text-[9px] text-zinc-400">Direct holding</span>
+                                    )}
                                   </span>
                                   <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">{fmtGBP(directValue)}</span>
                                 </button>
