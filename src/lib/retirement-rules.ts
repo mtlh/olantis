@@ -23,7 +23,19 @@ export type RetirementRuleset = {
    */
   statePensionAge: number;
   personalAllowance: number;
+  /** Top of the basic-rate band as a total-income limit (£50,270 in 2026/27). */
   higherRateThreshold: number;
+  /** Top of the higher-rate band as a total-income limit (£125,140 in 2026/27). */
+  additionalRateThreshold: number;
+  /** Income above this loses £1 of Personal Allowance per £2 over it. */
+  personalAllowanceTaperThreshold: number;
+  basicRate: number;
+  higherRate: number;
+  additionalRate: number;
+  /** CGT on share gains inside the unused basic-rate band. */
+  cgtBasicRate: number;
+  /** CGT on share gains above the basic-rate band. */
+  cgtHigherRate: number;
   isaAllowance: number;
   pensionAnnualAllowance: number;
   moneyPurchaseAnnualAllowance: number;
@@ -39,6 +51,13 @@ export const UK_2026_27: RetirementRuleset = {
   statePensionAge: 67,
   personalAllowance: 12570,
   higherRateThreshold: 50270,
+  additionalRateThreshold: 125140,
+  personalAllowanceTaperThreshold: 100000,
+  basicRate: 0.2,
+  higherRate: 0.4,
+  additionalRate: 0.45,
+  cgtBasicRate: 0.18,
+  cgtHigherRate: 0.24,
   isaAllowance: 20000,
   pensionAnnualAllowance: 60000,
   moneyPurchaseAnnualAllowance: 10000,
