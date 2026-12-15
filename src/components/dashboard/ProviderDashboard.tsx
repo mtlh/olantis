@@ -38,6 +38,8 @@ type ProviderHoldingSummary = {
 
 type ProviderDashboardProps = {
   name: string;
+  /** Parent account, shown so the scope reads "in Household" without the sidebar. */
+  accountName?: string | null;
   icon?: string | null;
   color: string;
   dateFormat: string;
@@ -63,6 +65,7 @@ const NOOP = () => {};
 
 export function ProviderDashboard({
   name,
+  accountName,
   icon,
   color,
   dateFormat,
@@ -110,6 +113,45 @@ export function ProviderDashboard({
           <>
             Prices updated {fmtRelative(latestRefresh, dateFormat)}{staleCount > 0 ? ` · ${staleCount} stale` : ""}
           </>
+        }
+        below={
+          /* Every total on this page aggregates exactly these rows. Naming
+             them up top — with values — stops a filtered total (e.g. one
+             portfolio of a larger account) reading as the whole account. */
+          <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={`Included in ${name}`}>
+            <span className="mr-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">Included in this total</span>
+            {portfolios.map((portfolio) => (
+              <button
+                key={portfolio.id}
+                type="button"
+                onClick={() => onOpenPortfolio(portfolio.id)}
+                title={`Open ${portfolio.name}`}
+                className="flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+              >
+                <span className="truncate">{portfolio.name}</span>
+                <span className="shrink-0 tabular-nums text-zinc-400">{fmtGBP(portfolio.value)}</span>
+                {portfolio.value > 0 && <span className="shrink-0 tabular-nums text-zinc-500">{percentOf(portfolio.value, value)}</span>}
+              </button>
+            ))}
+            {directHoldings.map((holding) => (
+              <button
+                key={holding.id}
+                type="button"
+                onClick={() => onOpenHolding(holding.id)}
+                title={`Open ${holding.symbol} — ${holding.name}`}
+                className="flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-white/15 bg-transparent px-2.5 py-1 text-[11px] text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+              >
+                <span className="truncate">{holding.symbol}</span>
+                <span className="shrink-0 text-[10px] uppercase tracking-wide text-zinc-500">direct</span>
+                <span className="shrink-0 tabular-nums text-zinc-400">{fmtGBP(holding.value)}</span>
+                {holding.value > 0 && <span className="shrink-0 tabular-nums text-zinc-500">{percentOf(holding.value, value)}</span>}
+              </button>
+            ))}
+            {!hasPositions && <span className="text-[11px] text-zinc-500">Nothing yet — add a portfolio or a direct holding</span>}
+            {accountName && (
+              <span className="text-[11px] text-zinc-500">in {accountName}</span>
+            )}
+          </div>
         }
         actions={
           <>
