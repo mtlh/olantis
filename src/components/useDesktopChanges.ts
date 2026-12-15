@@ -124,6 +124,21 @@ const getDesktopSnapshot = () => Boolean(desktopBridge());
 const getDesktopServerSnapshot = () => false;
 
 /**
+ * One read of the shell's release feed for callers outside the sidebar (the
+ * deployment-update banner), normalized the same way. Null when there is no
+ * bridge (plain web) or the read failed; never throws.
+ */
+export async function readDesktopChanges(): Promise<DesktopChangesPayload | null> {
+  const bridge = desktopBridge();
+  if (!bridge?.recentChanges) return null;
+  try {
+    return normalizeChangesPayload(await bridge.recentChanges());
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The desktop shell's manual changelog. Nothing is downloaded or installed and
  * no timer checks on its own: the site updates independently, so the sidebar
  * only reads recent releases when someone opens its refresh control.

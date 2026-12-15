@@ -159,6 +159,58 @@ body {
 }
 .rise { animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
+/* Deployment-update banner (DeploymentUpdateBanner). Plain CSS rather than
+   utilities because the banner mounts from the root layout: the landing entry
+   only scans named files and the not-found route loads no Tailwind at all, so
+   utility classes would silently vanish on exactly the routes that need the
+   announcement visible. Colours mirror the zinc utilities it replaces. */
+@keyframes update-banner-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.update-banner {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 90;
+  border-radius: 1rem;
+  padding: 1rem;
+  /* Near-opaque over the glass gradient: a banner floating over charts or
+     tables must stay readable, not tinted by whatever scrolls beneath it. */
+  background: rgba(13, 13, 16, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+  animation: update-banner-in 0.25s ease-out both;
+}
+.update-banner__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.update-banner__title { margin: 0; font-size: 0.875rem; font-weight: 500; color: #f4f4f5; }
+.update-banner__tag { flex-shrink: 0; font-size: 10px; font-variant-numeric: tabular-nums; color: #71717a; }
+.update-banner__body { margin: 0.25rem 0 0; font-size: 11px; line-height: 1rem; color: #a1a1aa; }
+.update-banner__notes-title { margin: 0.5rem 0 0; font-size: 11px; font-weight: 500; color: #e4e4e7; }
+.update-banner__notes {
+  margin: 0.25rem 0 0;
+  padding: 0 0.25rem 0 1rem;
+  max-height: 10rem;
+  overflow-y: auto;
+  list-style: disc;
+  font-size: 11px;
+  line-height: 1rem;
+  color: #d4d4d8;
+}
+.update-banner__notes li { overflow-wrap: break-word; }
+.update-banner__notes li::marker { color: #71717a; }
+.update-banner__actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+@media (min-width: 640px) {
+  .update-banner { left: auto; right: 1rem; width: 26rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise { animation: none; }
   *, *::before, *::after {
