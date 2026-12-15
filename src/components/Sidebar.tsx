@@ -66,7 +66,7 @@ function TreeToggle({ open, onToggle, label, className = "" }: {
       onClick={onToggle}
       aria-expanded={open}
       aria-label={label}
-      className={`grid h-6 w-6 shrink-0 place-items-center rounded text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${className}`}
+      className={`grid h-6 w-6 shrink-0 place-items-center rounded text-zinc-500 transition-colors hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${className}`}
     >
       <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${open ? "" : "-rotate-90"}`} strokeWidth={2.25} />
     </button>
@@ -1083,7 +1083,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
           />
           {providerName
             ? <ProviderIcon provider={provider ?? { name: providerName }} size={22} />
-            : <Layers className="h-3.5 w-3.5 shrink-0" style={{ color: portfolioColor }} />}
+            : <Layers className="h-3.5 w-3.5 shrink-0" style={{ color: `color-mix(in srgb, ${portfolioColor} 45%, #a1a1aa)` }} />}
           <div className="min-w-0 flex-1">
             <span aria-hidden className={`block truncate text-xs font-medium ${isActive ? "text-white" : isAncestorActive ? "text-zinc-100" : "text-zinc-200"}`}>
               {portfolio.name}
@@ -1108,7 +1108,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
           )}
         </div>
         {isOpen && (
-          <div className="ml-[2.375rem] border-l border-white/[0.06] pb-1.5 pl-2 pr-1">
+          <div className="ml-[2.375rem] pb-1.5 pl-2 pr-1">
             {visibleHoldings.length ? visibleHoldings.map((holding) => {
               const holdingValue = values.get(holding.id) ?? 0;
               const allocation = total > 0 ? holdingValue / total * 100 : 0;
@@ -1539,7 +1539,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             />
           )
           : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {filteredAccounts.map((acc, accountRowIndex) => {
               const accountNameMatches = matchesSearch(search, acc.name);
               const total = accountTotalsById.get(acc.id) ?? 0;
@@ -1559,14 +1559,14 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 && accountIdForHolding(holding) === acc.id
                 && (accountNameMatches || matchesHolding(holding)));
               return (
-                <div key={acc.id} className={`group overflow-hidden rounded-2xl border transition-colors ${accountDragging ? "opacity-40" : ""} ${accountDropTarget ? "ring-1 ring-white/30" : accountActive ? "ring-1 ring-white/10" : ""}`} style={{ borderColor: accountActive ? `${accColor}90` : `${accColor}38`, background: accountActive ? `${accColor}18` : `${accColor}0d` }}>
-                  <div className="flex items-center gap-2 px-3 py-2.5" {...rowDragProps("accounts", "accounts", filteredAccounts, accountRowIndex)}>
+                <div key={acc.id} className={`group rounded-l-lg py-1 pr-2 transition-colors ${accountActive ? "border-l-4 pl-1.5" : "border-l-2 pl-2"} ${accountDragging ? "opacity-40" : ""} ${accountDropTarget ? "ring-1 ring-white/30" : ""}`} style={{ borderLeftColor: `color-mix(in srgb, ${accColor} ${accountActive ? 70 : 15}%, transparent)` }}>
+                  <div className="flex items-center gap-2 px-1.5 py-1.5" {...rowDragProps("accounts", "accounts", filteredAccounts, accountRowIndex)}>
                     <button type="button" aria-pressed={accountActive} onClick={() => { onSelectAccount?.(acc.id); setMobileOpen(false); }} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                       {acc.icon
-                        ? <EntityIcon icon={acc.icon} size={16} color={accColor} className="shrink-0" />
-                        : <FolderOpen className="h-4 w-4 shrink-0" style={{ color: accColor }} />}
-                      <span className={`truncate text-sm font-semibold ${accountActive ? "text-white" : "text-zinc-100"}`}>{acc.name}</span>                    </button>
-                    <span className="shrink-0 text-sm font-medium tabular-nums text-zinc-300">{fmtGBP(total)}</span>
+                        ? <EntityIcon icon={acc.icon} size={16} color={`color-mix(in srgb, ${accColor} ${accountActive ? 60 : 45}%, #d4d4d8)`} className="shrink-0" />
+                        : <FolderOpen className="h-4 w-4 shrink-0" style={{ color: `color-mix(in srgb, ${accColor} ${accountActive ? 60 : 45}%, #d4d4d8)` }} />}
+                      <span className={`truncate text-sm font-semibold ${accountActive ? "text-white" : "text-zinc-200"}`}>{acc.name}</span>                    </button>
+                    <span className={`shrink-0 text-[13px] tabular-nums ${accountActive ? "text-zinc-200" : "text-zinc-400"}`}>{fmtGBP(total)}</span>
                     {editMode && (
                     <DropdownMenu>
                       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Account actions" className="text-zinc-400 hover:text-white"><MoreVertical className="w-3.5 h-3.5"/></Button>} />
@@ -1582,14 +1582,12 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   </div>
 
                   {accountPortfolios.length === 0 && accountDirectHoldings.length === 0 ? (
-                    <div className="px-3 pb-3">
-                      <div className="flex items-center justify-between rounded-lg border border-dashed border-white/10 px-3 py-2">
-                        <span className="text-[11px] text-zinc-400">No portfolios</span>
-                        <Button variant="link" size="xs" className="h-auto p-0 text-[11px] text-zinc-400 hover:text-white" onClick={()=>openWizard(acc.id, null)}>Add</Button>
-                      </div>
+                    <div className="flex items-center justify-between px-1.5 pb-1.5">
+                      <span className="text-[11px] text-zinc-500">No portfolios</span>
+                      <Button variant="link" size="xs" className="h-auto p-0 text-[11px] text-zinc-400 hover:text-white" onClick={()=>openWizard(acc.id, null)}>Add</Button>
                     </div>
                   ) : (
-                    <div className="ml-3 mr-1 space-y-0.5 pb-2">
+                    <div className="ml-1 space-y-0.5 pb-1.5">
                       {accountPortfolios.map((portfolio, portfolioIndex) => renderPortfolioItem(portfolio, {
                         group: `portfolios:${acc.id}`,
                         list: accountPortfolios,
@@ -1597,7 +1595,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                       }))}
 
                       {accountDirectHoldings.length > 0 && (
-                        <div className="mt-1 border-t border-white/[0.05] pt-1.5">
+                        <div className="mt-2 pt-1">
                           <div className="px-1.5 pb-0.5 text-[9px] uppercase tracking-[0.12em] text-zinc-400">Direct</div>
                           {accountDirectHoldings.map((h: Holding) => {
                             const directValue = holdingValueGBP(h, settings.fxRates);
@@ -1634,12 +1632,12 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             })}
 
             {visibleUnassigned.length > 0 && (
-              <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] overflow-hidden">
-                <div className="px-3 py-2 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold tracking-widest uppercase text-zinc-400">Unassigned</span>
+              <div>
+                <div className="px-1.5 py-1.5 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold tracking-widest uppercase text-zinc-500">Unassigned</span>
                   <Button variant="ghost" size="icon-xs" onClick={() => openWizard(null)} aria-label="New portfolio"><Plus className="w-3.5 h-3.5" /></Button>
                 </div>
-                <div className="px-2 pb-2 space-y-1">
+                <div className="px-1 pb-1.5 space-y-1">
                   {visibleUnassigned.map((p, portfolioIndex, portfolioList) => renderPortfolioItem(p, {
                     group: "portfolios:unassigned",
                     list: portfolioList,
