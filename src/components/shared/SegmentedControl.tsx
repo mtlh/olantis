@@ -39,7 +39,7 @@ export function SegmentedControl<T extends string | number>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "flex w-fit items-center gap-0.5 rounded-full border border-white/[0.06] bg-white/[0.03] p-0.5",
+        "flex w-fit items-center gap-0.5 rounded-full border border-white/[0.05] bg-white/[0.02] p-0.5",
         className,
       )}
     >
@@ -52,7 +52,7 @@ export function SegmentedControl<T extends string | number>({
           className={cn(
             "flex items-center justify-center gap-1.5 rounded-full font-medium transition-colors",
             size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs",
-            value === option.value ? "bg-white/[0.09] text-white" : "text-zinc-400 hover:text-zinc-300",
+            value === option.value ? "bg-white/[0.08] text-white" : "text-zinc-500 hover:text-zinc-300",
             buttonClassName,
           )}
         >

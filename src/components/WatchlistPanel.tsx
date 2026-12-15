@@ -98,12 +98,12 @@ function WatchlistChart({ data, series, loading, emptyMessage, heightClassName }
       ) : (
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} syncWithTicks />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#a1a1aa" }} axisLine={false} tickLine={false} minTickGap={32} />
+            <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} syncWithTicks />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} minTickGap={32} />
             <YAxis
               domain={axis?.domain ?? ["auto", "auto"]}
               ticks={axis?.ticks}
-              tick={{ fontSize: 11, fill: "#a1a1aa" }}
+              tick={{ fontSize: 11, fill: "#8b8b94" }}
               axisLine={false}
               tickLine={false}
               tickFormatter={(value: number) => percentTick(value)}
@@ -485,7 +485,6 @@ export function WatchlistPanel() {
             size="hero"
             position="first"
             label={`Watchlist · ${range}`}
-            tone={signedTone(averageChange)}
             value={averageChange == null ? "—" : fmtPct(averageChange)}
             sub={heroSub}
           />
@@ -596,10 +595,10 @@ export function WatchlistPanel() {
                 <div
                   key={item.id}
                   className={cn(
-                    "group flex items-center rounded-2xl border transition-colors",
+                    "group flex items-center rounded-xl border transition-colors",
                     isVisible
-                      ? "border-white/[0.09] bg-white/[0.035] hover:border-white/[0.14]"
-                      : "border-white/[0.05] bg-white/[0.01] hover:border-white/[0.09]",
+                      ? "border-white/[0.07] bg-white/[0.025] hover:border-white/[0.12]"
+                      : "border-white/[0.05] bg-transparent hover:border-white/[0.09]",
                   )}
                 >
                   <button
@@ -609,7 +608,7 @@ export function WatchlistPanel() {
                     aria-label={`${isVisible ? "Hide" : "Show"} ${item.name || item.symbol} on chart`}
                     onClick={() => toggleItem(item.id)}
                     className={cn(
-                      "flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-3 text-left transition-opacity",
+                      "flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 text-left transition-opacity",
                       !isVisible && "opacity-60 hover:opacity-80",
                     )}
                   >
@@ -635,13 +634,13 @@ export function WatchlistPanel() {
                       aria-hidden="true"
                       className={cn(
                         "relative ml-1 h-5 w-9 shrink-0 rounded-full border transition-colors",
-                        isVisible ? "border-white/20 bg-white/20" : "border-white/10 bg-white/[0.04]",
+                        isVisible ? "border-white/[0.14] bg-white/[0.12]" : "border-white/10 bg-white/[0.04]",
                       )}
                     >
                       <span
                         className={cn(
                           "absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full shadow-sm transition-all",
-                          isVisible ? "left-[18px] bg-white" : "left-[3px] bg-zinc-400",
+                          isVisible ? "left-[18px] bg-zinc-100" : "left-[3px] bg-zinc-500",
                         )}
                       />
                     </span>
@@ -664,11 +663,11 @@ export function WatchlistPanel() {
 
       {!loading && items.length > 0 && (
         <section aria-label="Watchlist chart">
-          <Card className="panel">
+          <Card className="panel [--card-spacing:--spacing(5)]">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <CardTitle className="text-sm font-medium text-white">Performance</CardTitle>
-                <p className="mt-1 text-[11px] text-zinc-400">
+                <CardTitle className="text-[15px] font-medium text-white">Performance</CardTitle>
+                <p className="mt-1 text-[11px] text-zinc-500">
                   {chartsLoading ? "Loading price history…" : `${range} · Percent change from period start · ${visibleCount} of ${items.length} shown`}
                 </p>
               </div>

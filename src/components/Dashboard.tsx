@@ -135,7 +135,7 @@ function BreakdownFallback() {
 // a chart/allocation row and the providers/portfolios tree.
 function ViewFallback() {
   return (
-    <div className="space-y-6" aria-busy="true">
+    <div className="space-y-8" aria-busy="true">
       <div>
         <Skeleton className="h-4 w-24 bg-white/[0.04]" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
@@ -257,7 +257,7 @@ function PerformanceFallback() {
 // Individual holding: brand + ticker header, the summary hero, chart and trades.
 function StockFallback() {
   return (
-    <div className="space-y-6" aria-busy="true">
+    <div className="space-y-8" aria-busy="true">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">

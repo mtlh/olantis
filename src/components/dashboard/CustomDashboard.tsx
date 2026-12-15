@@ -57,7 +57,7 @@ type CustomDashboardProps = {
 };
 
 function WidgetSurface({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cn("panel min-w-0 overflow-hidden p-4", className)}>{children}</section>;
+  return <section className={cn("panel min-w-0 overflow-hidden p-5", className)}>{children}</section>;
 }
 
 function OverviewWidget({
@@ -72,22 +72,22 @@ function OverviewWidget({
     <WidgetSurface>
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">Total value</p>
+          <p className="text-[11px] text-zinc-500">Total value</p>
           <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-white sm:text-[28px]">{fmtGBP(totalValue)}</p>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">Cost basis</p>
+          <p className="text-[11px] text-zinc-500">Cost basis</p>
           <p className="mt-2 text-xl font-semibold tracking-tight tabular-nums text-zinc-200 sm:text-2xl">{fmtGBP(totalCost)}</p>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">Unrealized gain</p>
+          <p className="text-[11px] text-zinc-500">Unrealized gain</p>
           <p className={cn("mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl", signedTone(totalGain))}>
             {totalGain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(totalGain))}
             <span className="ml-1.5 text-[11px] font-normal opacity-70">{fmtPct(totalGainPct)}</span>
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">Change · {range}</p>
+          <p className="text-[11px] text-zinc-500">Change · {range}</p>
           <p className={cn("mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl", periodChange ? signedTone(periodChange.amount) : "text-zinc-400")}>
             {periodChange ? (
               <>

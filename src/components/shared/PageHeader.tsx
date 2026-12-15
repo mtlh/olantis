@@ -43,7 +43,7 @@ export function PageHeader({
         <div className="flex min-w-0 items-center gap-3">
           {icon}
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className={cn("min-w-0 text-[28px] font-semibold leading-none tracking-tight text-white", titleClassName)}>
+            <h1 className={cn("min-w-0 text-[26px] font-semibold leading-tight tracking-tight text-white", titleClassName)}>
               {title}
             </h1>
             {titleAdornment}
@@ -52,9 +52,9 @@ export function PageHeader({
         {actions != null && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {description != null && (
-        <div className={cn("mt-2 text-xs text-zinc-400", descriptionClassName)}>{description}</div>
+        <div className={cn("mt-1.5 text-[13px] leading-relaxed text-zinc-500", descriptionClassName)}>{description}</div>
       )}
-      {mobileDescription != null && <div className="mt-1 text-[11px] text-zinc-400 lg:hidden">{mobileDescription}</div>}
+      {mobileDescription != null && <div className="mt-1 text-[11px] text-zinc-500 lg:hidden">{mobileDescription}</div>}
       {below}
     </header>
   );

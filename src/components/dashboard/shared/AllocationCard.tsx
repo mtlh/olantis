@@ -20,8 +20,10 @@ type AllocationCardProps = {
   allocation: AllocationItem[];
   mode: AllocationMode;
   onModeChange: (mode: AllocationMode) => void;
+  /** @deprecated The card always stacks now; kept so callers need not change. */
   layout?: "fill" | "stacked";
   showModeSelector?: boolean;
+  /** @deprecated Ignored — see `layout`. */
   compactChart?: boolean;
   emptyMessage?: string;
   emptyContent?: ReactNode;
@@ -41,11 +43,13 @@ export const AllocationCard = memo(function AllocationCard({
   onModeChange,
   layout = "stacked",
   showModeSelector = true,
-  compactChart = false,
   emptyMessage = "No holdings — add one to see allocation",
   emptyContent,
   surface = "glass",
 }: AllocationCardProps) {
+  // One stacked layout everywhere: the old "fill" side-by-side variant shrank
+  // the donut into a half-ring and left the legend floating in empty space.
+  // Keeping `layout` in the props preserves every call site.
   const fillsCard = layout === "fill";
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const activeItem = activeIndex === null ? undefined : allocation.at(activeIndex);
@@ -58,9 +62,9 @@ export const AllocationCard = memo(function AllocationCard({
   };
 
   return (
-    <Card className={cn("flex min-h-0 flex-col @container", surface === "panel" ? "panel" : "glass-card", fillsCard && "h-full min-h-[420px]")}>
+    <Card className={cn("flex min-h-0 flex-col [--card-spacing:--spacing(5)]", surface === "panel" ? "panel" : "glass-card", fillsCard && "h-full")}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle className="text-sm font-medium text-white">Allocation</CardTitle>
+        <CardTitle className="text-[15px] font-medium text-white">Allocation</CardTitle>
         {showModeSelector && (
           <SegmentedControl
             value={mode}
@@ -76,13 +80,8 @@ export const AllocationCard = memo(function AllocationCard({
             {emptyContent ?? <p className="text-sm text-zinc-400">{emptyMessage}</p>}
           </div>
         ) : (
-          <div className={cn("flex min-h-0 flex-1 flex-col gap-4", fillsCard && "@sm:flex-row")}>
-            <div
-              className={cn(
-                "relative mx-auto min-h-[170px] w-full max-w-[320px] flex-1",
-                fillsCard && cn("min-h-[150px] @sm:min-h-0 @sm:mx-0 @sm:max-w-none @sm:flex-none", compactChart ? "@sm:w-[52%]" : "@sm:w-[58%]"),
-              )}
-            >
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="relative mx-auto h-[190px] w-full max-w-[240px] shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart key={mode}>
                   <Pie
@@ -109,28 +108,28 @@ export const AllocationCard = memo(function AllocationCard({
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 grid place-items-center">
-                <div className="w-full max-w-[100px] text-center">
+                <div className="w-full max-w-[110px] text-center">
                   {activeItem ? (
                     <>
-                      <p className="truncate text-[10px] font-medium tracking-wide text-zinc-500 uppercase">{activeItem.name}</p>
-                      <p className={cn("truncate leading-tight font-semibold text-white tabular-nums", fillsCard ? "text-lg" : "text-base")}>{fmtGBP(activeItem.value)}</p>
-                      <p className="text-[10px] text-zinc-400 tabular-nums">{activeItem.pct.toFixed(1)}% of total</p>
+                      <p className="truncate text-[11px] text-zinc-500">{activeItem.name}</p>
+                      <p className="mt-0.5 truncate text-lg font-semibold leading-tight text-white tabular-nums">{fmtGBP(activeItem.value)}</p>
+                      <p className="text-[11px] text-zinc-500 tabular-nums">{activeItem.pct.toFixed(1)}% of total</p>
                     </>
                   ) : (
                     <>
-                      <p className="text-[10px] font-medium tracking-wide text-zinc-500 uppercase">Total</p>
-                      <p className={cn("truncate leading-tight font-semibold text-white tabular-nums", fillsCard ? "text-lg" : "text-base")}>{fmtGBP(total)}</p>
-                      <p className="truncate text-[10px] text-zinc-400">{plural(allocation.length, modeNoun)}</p>
+                      <p className="text-[11px] text-zinc-500">Total</p>
+                      <p className="mt-0.5 truncate text-lg font-semibold leading-tight text-white tabular-nums">{fmtGBP(total)}</p>
+                      <p className="truncate text-[11px] text-zinc-500">{plural(allocation.length, modeNoun)}</p>
                     </>
                   )}
                 </div>
               </div>
             </div>
+            {/* One quiet line per slice: the donut already encodes share, so
+                the per-row progress bars only duplicated it. The legend block
+                centres in whatever height the card row gives it. */}
             <div
-              className={cn(
-                "flex max-h-56 min-h-0 min-w-0 shrink-0 flex-col overflow-y-auto pr-1",
-                fillsCard && "@sm:max-h-none @sm:flex-1",
-              )}
+              className="mt-2 flex min-h-0 flex-1 flex-col justify-center overflow-y-auto"
               onMouseLeave={() => { setActiveIndex(null); }}
             >
               {allocation.map((item, index) => (
@@ -138,47 +137,16 @@ export const AllocationCard = memo(function AllocationCard({
                   key={`${mode}-${item.name}`}
                   onMouseEnter={() => { setActiveIndex(index); }}
                   className={cn(
-                    "border-b border-white/[0.05] px-2 last:border-b-0",
-                    fillsCard ? "flex min-h-[52px] flex-1 flex-col justify-center py-2" : "flex items-center gap-3 py-2",
-                    activeIndex === index && "rounded-lg bg-white/[0.04]",
+                    "flex items-center gap-2.5 border-b border-white/[0.05] px-1 py-2.5 last:border-b-0",
+                    activeIndex === index && "rounded-md bg-white/[0.04]",
                   )}
                 >
-                  {fillsCard ? (
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="flex min-w-0 items-center gap-2 text-sm">
-                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: item.color }} />
-                        <span className={cn("truncate", activeIndex === index ? "text-white" : "text-zinc-300")}>{item.name}</span>
-                      </span>
-                      <span className="shrink-0 text-xs text-zinc-500 tabular-nums">{fmtGBP(item.value)}</span>
-                    </div>
-                  ) : (
-                    <span className="flex min-w-0 items-center gap-2 text-sm">
-                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: item.color }} />
-                      <span className={cn("truncate", activeIndex === index ? "text-white" : "text-zinc-300")}>{item.name}</span>
-                    </span>
-                  )}
-                  {fillsCard ? (
-                    <div className="mt-2 flex items-center gap-2.5 pl-4">
-                      <span className="h-1.5 min-w-4 flex-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
-                        <span
-                          className="block h-full rounded-full transition-[width] duration-300"
-                          style={{ width: `${Math.min(100, Math.max(0, item.pct))}%`, background: item.color, opacity: activeItem === undefined || index === activeIndex ? 1 : 0.4 }}
-                        />
-                      </span>
-                      <span className={cn("min-w-11 shrink-0 text-right text-sm font-medium tabular-nums", activeIndex === index ? "text-white" : "text-zinc-200")}>{item.pct.toFixed(1)}%</span>
-                    </div>
-                  ) : (
-                    <>
-                      <span className="mx-1 h-1 min-w-6 flex-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
-                        <span
-                          className="block h-full rounded-full transition-[width] duration-300"
-                          style={{ width: `${Math.min(100, Math.max(0, item.pct))}%`, background: item.color, opacity: activeItem === undefined || index === activeIndex ? 1 : 0.4 }}
-                        />
-                      </span>
-                      <span className="hidden shrink-0 text-xs text-zinc-500 tabular-nums @min-[300px]:inline">{fmtGBP(item.value)}</span>
-                      <span className={cn("min-w-11 shrink-0 text-right text-sm font-medium tabular-nums", activeIndex === index ? "text-white" : "text-zinc-200")}>{item.pct.toFixed(1)}%</span>
-                    </>
-                  )}
+                  <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: item.color }} />
+                    <span className={cn("truncate", activeIndex === index ? "text-white" : "text-zinc-300")}>{item.name}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-zinc-500 tabular-nums">{fmtGBP(item.value)}</span>
+                  <span className={cn("w-12 shrink-0 text-right text-sm font-medium tabular-nums", activeIndex === index ? "text-white" : "text-zinc-200")}>{item.pct.toFixed(1)}%</span>
                 </div>
               ))}
             </div>

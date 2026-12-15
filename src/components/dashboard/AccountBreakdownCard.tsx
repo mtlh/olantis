@@ -26,7 +26,7 @@ export function AccountBreakdownCard({ accounts, totalValue, onOpenAccount, onOp
         <EmptyState bordered size="sm" title="Create an account to organize your portfolios." />
       ) : (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)_5rem_6.5rem] gap-3 border-y border-white/[0.06] px-1 py-2 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem_6.5rem] gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-500">
             <span>Account</span>
             <span className="text-right">Value</span>
             <span className="whitespace-nowrap text-right">Unrealized P/L</span>

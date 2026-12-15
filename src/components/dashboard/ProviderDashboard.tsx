@@ -117,7 +117,7 @@ export function ProviderDashboard({
              them up top — with values — stops a filtered total (e.g. one
              portfolio of a larger account) reading as the whole account. */
           <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={`Included in ${name}`}>
-            <span className="mr-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">Included in this total</span>
+            <span className="mr-0.5 text-[11px] text-zinc-500">Included in this total</span>
             {portfolios.map((portfolio) => (
               <button
                 key={portfolio.id}
@@ -140,7 +140,7 @@ export function ProviderDashboard({
                 className="flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-white/15 bg-transparent px-2.5 py-1 text-[11px] text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
               >
                 <span className="truncate">{holding.symbol}</span>
-                <span className="shrink-0 text-[10px] uppercase tracking-wide text-zinc-500">direct</span>
+                <span className="shrink-0 text-[11px] text-zinc-500">direct</span>
                 <span className="shrink-0 tabular-nums text-zinc-400">{fmtGBP(holding.value)}</span>
                 {holding.value > 0 && <span className="shrink-0 tabular-nums text-zinc-500">{percentOf(holding.value, value)}</span>}
               </button>
