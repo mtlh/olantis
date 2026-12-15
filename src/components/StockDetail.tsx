@@ -3,13 +3,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { FolderPlus, Minus, Plus, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
-import { fmtGBP, fmtPrice, fmtPct, fmtRelative, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, plural } from "@/lib/format";
+import { fmtGBP, fmtPrice, fmtRelative, fmtSignedGBP, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, plural } from "@/lib/format";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ValueTimeChart, type ValueTimeChartDot, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { HoldingKindBadge } from "@/components/shared/HoldingKindBadge";
-import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
+import { SummaryHeader } from "@/components/shared/SummaryHeader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TradeRow } from "@/components/shared/TradeRow";
@@ -156,8 +156,6 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   })();
   const isManual = !isListed;
   const live = isLiveHolding(holding, portfolioType);
-  const gainTone = gain >= 0 ? "text-emerald-400" : "text-red-400";
-  const moveTone = latestMarketMove ? (latestMarketMove.amount >= 0 ? "text-emerald-400" : "text-red-400") : "text-zinc-400";
   const chartTitle = hasValueSeries ? "Value over time" : "Market price";
 
   return (
@@ -192,47 +190,41 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
         }
       />
 
-      <MetricStrip variant="holding">
-        <Metric
-          wide
-          size="hero"
-          position="tight-first"
-          label="Value"
-          value={fmtGBP(val)}
-          sub={<>Cost basis {fmtGBP(cost)}{weightPct == null ? "" : ` · ${weightPct.toFixed(1)}% weight`}</>}
-        />
-
-        <Metric
-          position="tight-middle"
-          label="Unrealized gain"
-          tone={gainTone}
-          value={<>{gain >= 0 ? "+" : ""}{fmtGBP(gain)}</>}
-          sub={fmtPct(pct)}
-        />
-
-        <Metric
-          position="tight-middle"
-          label="Price"
-          value={fmtPrice(holding.currentPrice, currency)}
-          sub={`${currency} · updated ${fmtRelative(holding.lastRefreshedAt, settings.dateFormat)}`}
-        />
-
-        <Metric
-          position="tight-middle"
-          label="Shares"
-          value={holding.shares}
-          sub={`Avg ${fmtPrice(holding.avgPrice, currency)}`}
-        />
-
-        <Metric
-          position="tight-last"
-          label="Latest move"
-          tone={moveTone}
-          valueClassName="whitespace-nowrap"
-          value={latestMarketMove ? `${latestMarketMove.amount >= 0 ? "+" : "−"}${fmtPrice(Math.abs(latestMarketMove.amount), currency)}` : "—"}
-          sub={latestMarketMove ? `${fmtPct(latestMarketMove.percent)} · ${shortDate(latestMarketMove.date, settings.dateFormat)}` : "No recent quote history"}
-        />
-      </MetricStrip>
+      <SummaryHeader
+        ariaLabel="Holding summary"
+        label="Value"
+        value={fmtGBP(val)}
+        sub={
+          <>
+            Cost basis {fmtGBP(cost)}
+            {weightPct == null ? "" : ` · ${weightPct.toFixed(1)}% weight`}
+          </>
+        }
+        bar={{ value: val, cost }}
+        metrics={[
+          {
+            label: "Unrealized gain",
+            value: fmtSignedGBP(gain),
+            pillPercent: pct,
+          },
+          {
+            label: "Price",
+            value: fmtPrice(holding.currentPrice, currency),
+            sub: `${currency} · updated ${fmtRelative(holding.lastRefreshedAt, settings.dateFormat)}`,
+          },
+          {
+            label: "Shares",
+            value: holding.shares,
+            sub: `Avg ${fmtPrice(holding.avgPrice, currency)}`,
+          },
+          {
+            label: "Latest move",
+            value: latestMarketMove ? `${latestMarketMove.amount >= 0 ? "+" : "−"}${fmtPrice(Math.abs(latestMarketMove.amount), currency)}` : "—",
+            pillPercent: latestMarketMove?.percent ?? null,
+            sub: latestMarketMove ? shortDate(latestMarketMove.date, settings.dateFormat) : "No recent quote history",
+          },
+        ]}
+      />
 
       <div className="flex flex-col gap-6">
         {isManual && !hasValueSeries ? (

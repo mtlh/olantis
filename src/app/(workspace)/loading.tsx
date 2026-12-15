@@ -1,10 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { MetricStripSkeleton } from "@/components/shared/MetricStrip";
+import { SummaryHeaderSkeleton } from "@/components/shared/SummaryHeader";
 
 // Lightweight chrome for the workspace group. Having a loading file also lets
 // Next prefetch these dynamic routes, so a cold navigation paints this shell
 // immediately instead of waiting on the server. Every block below copies the
-// frame the real dashboard paints (sidebar, metric strip, chart row, account
+// frame the real dashboard paints (sidebar, summary hero, chart row, account
 // breakdown and insights) so the content does not jump when data arrives.
 export default function WorkspaceLoading() {
   return (
@@ -56,7 +56,7 @@ export default function WorkspaceLoading() {
             </div>
           </div>
 
-          <MetricStripSkeleton />
+          <SummaryHeaderSkeleton sideCount={2} />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Skeleton className="h-[440px] rounded-[1.25rem] bg-white/[0.03] lg:col-span-2" />
