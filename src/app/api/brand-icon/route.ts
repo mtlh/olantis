@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { unstable_cache } from "next/cache";
 import {
+  BRAND_ICON_VERSION,
   holdingLogoSources,
   isCashSymbol,
   issuerBrandForHolding,
@@ -136,16 +137,19 @@ async function resolveLogo(sources: LogoSource[], tint?: string): Promise<Buffer
 
 /**
  * Cross-request, cross-instance cache for the processed mark. The key is the
- * ordered source list (plus its tint), so editing a brand's sources or bumping
- * the renderer invalidates exactly the marks that changed. A resolved PNG is
- * stored as base64 because the data cache is serialised.
+ * ordered source list (plus its tint), so editing a brand's sources
+ * invalidates exactly the marks that changed. It must also carry
+ * BRAND_ICON_VERSION: this cache is shared across deployments, so a renderer
+ * change alone does not bust it — without the version, a stale pre-fix PNG
+ * kept being served for the full TTL even after the browser URL changed.
+ * A resolved PNG is stored as base64 because the data cache is serialised.
  */
 const resolveCachedMark = unstable_cache(
   async (input: { sources: LogoSource[]; tint?: string }) => {
     const logo = await resolveLogo(input.sources, input.tint);
     return { data: logo ? logo.toString("base64") : null };
   },
-  ["brand-icon"],
+  ["brand-icon", BRAND_ICON_VERSION],
   { revalidate: RESOLVED_ICON_TTL_SECONDS },
 );
 
