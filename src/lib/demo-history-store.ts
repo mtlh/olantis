@@ -22,22 +22,43 @@ import {
  */
 const MARKET_PATH_TTL_MS = 10 * 60_000;
 let marketPathCache: { at: number; points: DemoMarketPoint[] } | null = null;
+let marketPathInFlight: Promise<DemoMarketPoint[]> | null = null;
 
-export async function loadDemoMarketPath(): Promise<DemoMarketPoint[]> {
-  if (marketPathCache && Date.now() - marketPathCache.at < MARKET_PATH_TTL_MS) return marketPathCache.points;
-  try {
-    // The demo's holdings are global trackers and US names, so an All-World
-    // tracker in GBP (the demo's default benchmark) is the right shape; a US
-    // index is the fallback when the table has not been backfilled yet.
-    const primary = await readBenchmarkSeries("VWRL.L");
-    const points = primary.length ? primary : await readBenchmarkSeries("^GSPC");
-    const resolved = points.map((point) => ({ date: point.date, value: point.price }));
-    marketPathCache = { at: Date.now(), points: resolved };
-    return resolved;
-  } catch {
-    // Table missing or database unavailable: the synthetic drawdowns still work.
-    return [];
-  }
+/**
+ * First date the demo history can ask for (the oldest weekly point, minus a
+ * buffer so the resampler always has a close at or before it). The benchmark
+ * table holds daily closes back to 2020; reading all of them on every cold
+ * seed was most of the demo's setup time for points the chart never draws.
+ */
+function marketPathFrom(): string {
+  const from = new Date();
+  from.setFullYear(from.getFullYear() - DEMO_HISTORY_YEARS);
+  from.setDate(from.getDate() - 30);
+  return from.toISOString().slice(0, 10);
+}
+
+export function loadDemoMarketPath(): Promise<DemoMarketPoint[]> {
+  if (marketPathCache && Date.now() - marketPathCache.at < MARKET_PATH_TTL_MS) return Promise.resolve(marketPathCache.points);
+  // Concurrent cold seeds share one read instead of stampeding the table.
+  marketPathInFlight ??= (async () => {
+    try {
+      // The demo's holdings are global trackers and US names, so an All-World
+      // tracker in GBP (the demo's default benchmark) is the right shape; a US
+      // index is the fallback when the table has not been backfilled yet.
+      const from = marketPathFrom();
+      const primary = await readBenchmarkSeries("VWRL.L", from);
+      const points = primary.length ? primary : await readBenchmarkSeries("^GSPC", from);
+      const resolved = points.map((point) => ({ date: point.date, value: point.price }));
+      marketPathCache = { at: Date.now(), points: resolved };
+      return resolved;
+    } catch {
+      // Table missing or database unavailable: the synthetic drawdowns still work.
+      return [];
+    } finally {
+      marketPathInFlight = null;
+    }
+  })();
+  return marketPathInFlight;
 }
 
 /**
