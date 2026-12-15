@@ -1284,27 +1284,36 @@ range={range}
               onNewPortfolio={() => openWizard(null)}
               onCreateFirstPortfolio={() => openWizard(null)}
             >
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <ValueTimeChart
-                  data={chartData}
-                  title="Value over time"
-                  range={range}
-                  onRangeChange={pickRange}
-                  series={overviewSeries}
-                  dots={chartDots}
-                  showTradeMarkers={settings.showTradeMarkers}
-                  showSeriesToggle
-                  surface="panel"
-                  className="lg:col-span-2"
-                />
-                <AllocationCard
-                  allocation={allocation}
-                  mode={allocMode}
-                  onModeChange={setAllocMode}
-                  surface="panel"
-                  emptyContent={emptyAllocationContent}
-                />
-              </div>
+              {showBelowFold ? (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <ValueTimeChart
+                    data={chartData}
+                    title="Value over time"
+                    range={range}
+                    onRangeChange={pickRange}
+                    series={overviewSeries}
+                    dots={chartDots}
+                    showTradeMarkers={settings.showTradeMarkers}
+                    showSeriesToggle
+                    surface="panel"
+                    className="lg:col-span-2"
+                  />
+                  <AllocationCard
+                    allocation={allocation}
+                    mode={allocMode}
+                    onModeChange={setAllocMode}
+                    surface="panel"
+                    emptyContent={emptyAllocationContent}
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <div className="lg:col-span-2">
+                    <ChartFallback />
+                  </div>
+                  <AllocationFallback />
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-8 xl:grid-cols-3 xl:gap-0">
                 {showBelowFold ? (

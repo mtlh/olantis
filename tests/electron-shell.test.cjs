@@ -246,4 +246,20 @@ test("the main process retries failed loads and recovers dead renderers", () => 
   assert.match(main, /app\.whenReady\(\)\.then\(\(\) => \{[\s\S]*startFileLogging\(\)/);
 });
 
+test("entry resolution is time-bounded so a cold session store cannot delay navigation", () => {
+  // The cookie read behind homeUrl can take 100-200ms on a fresh profile
+  // (OLANTIS-TRACE entry:resolved gaps); the race falls back to the app root
+  // and lets the server redirect signed-in sessions instead.
+  assert.match(main, /ENTRY_RESOLVE_TIMEOUT_MS = 50/);
+  assert.match(main, /Promise\.race\(\[homeUrl\(\), timeout\]\)/);
+  assert.match(main, /trace\("entry:resolve-timeout"/);
+  // The bounded read starts at app-ready, before the synchronous setup, and
+  // the re-created-window path (app activate) resolves it afresh.
+  assert.match(
+    main,
+    /app\.whenReady\(\)\.then\(\(\) => \{[\s\S]*const entryUrl = homeUrlWithTimeout\(\);[\s\S]*installWindowControls\(entryUrl\)/,
+  );
+  assert.match(main, /function installWindowControls\(entryUrl = homeUrlWithTimeout\(\)\)/);
+});
+
 
