@@ -1212,7 +1212,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
           )}
         </div>
         {isOpen && (
-          <div className="ml-[2.375rem] pb-1.5 pl-2 pr-1">
+          <div className="ml-[1.375rem] pb-1.5 pl-2 pr-1">
             {visibleHoldings.length ? visibleHoldings.map((holding) => {
               const holdingValue = values.get(holding.id) ?? 0;
               const allocation = total > 0 ? holdingValue / total * 100 : 0;
