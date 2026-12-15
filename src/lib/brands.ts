@@ -43,7 +43,7 @@ const FMP_BASE = "https://financialmodelingprep.com/image-stock";
 const CMC_BASE = "https://companiesmarketcap.com/img/company-logos/128";
 
 /** Bump when the icon renderer changes so browsers drop cached marks. */
-export const BRAND_ICON_VERSION = "9";
+export const BRAND_ICON_VERSION = "10";
 
 /**
  * Word order matters for aliases: they are matched as whole words against the
@@ -194,7 +194,10 @@ export function issuerBrandForHolding(name: string | null | undefined): Brand | 
 }
 
 export function brandFaviconUrl(brand: Brand): string {
-  return `${FAVICON_BASE}?domain=${encodeURIComponent(brand.domain)}&sz=128`;
+  // sz=256: Google returns the largest favicon it has for the domain (often a
+  // 180–256px PNG behind a 128 request), which is the difference between a
+  // crisp mark and a blurry 32px smear at tile size.
+  return `${FAVICON_BASE}?domain=${encodeURIComponent(brand.domain)}&sz=256`;
 }
 
 function brandSources(brand: Brand): LogoSource[] {

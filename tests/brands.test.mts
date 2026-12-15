@@ -118,11 +118,11 @@ test("cash never resolves to a ticker logo", () => {
 });
 
 test("builds same-origin icon URLs for the processing route", () => {
-  assert.equal(brandIconSrc({ provider: "Vanguard" }), "/api/brand-icon?provider=Vanguard&v=9");
+  assert.equal(brandIconSrc({ provider: "Vanguard" }), "/api/brand-icon?provider=Vanguard&v=10");
   assert.equal(brandIconSrc({ provider: "Trading 212" }), "/brands/trading212.svg");
   assert.equal(
     brandIconSrc({ symbol: "VUSA", exchange: "LSE", name: "Vanguard S&P 500" }),
-    "/api/brand-icon?symbol=VUSA&exchange=LSE&name=Vanguard+S%26P+500&v=9",
+    "/api/brand-icon?symbol=VUSA&exchange=LSE&name=Vanguard+S%26P+500&v=10",
   );
   assert.equal(brandIconSrc({}), null);
 });

@@ -373,9 +373,11 @@ export async function normalizeLogo(
 
   const markWidth = bounds.maxX - bounds.minX + 1;
   const markHeight = bounds.maxY - bounds.minY + 1;
-  // Never upsample: a 32px favicon stays 32px and paints crisply at tile size,
-  // whereas scaling it to 128px only adds blur.
-  const outputSize = Math.max(8, Math.min(size, Math.max(markWidth, markHeight)));
+  // Always render at the requested size, upsampling small favicon sources:
+  // serving a 128px lanczos master lets the browser downscale cleanly to the
+  // ~22-44px it actually paints (retina included), instead of upscaling a
+  // 25px sprite with jagged edges.
+  const outputSize = Math.max(8, size);
   const padding = Math.round(outputSize * 0.04);
   const inner = Math.max(8, outputSize - padding * 2);
   // Fully transparent pixels still carry their source RGB (the stripped
@@ -389,7 +391,7 @@ export async function normalizeLogo(
   }
   const output = await sharp(cleaned, { raw: { width, height, channels: 4 } })
     .extract({ left: bounds.minX, top: bounds.minY, width: markWidth, height: markHeight })
-    .resize(inner, inner, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .resize(inner, inner, { fit: "contain", kernel: "lanczos3", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .extend({
       top: padding,
       bottom: padding,
