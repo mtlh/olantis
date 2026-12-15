@@ -35,6 +35,7 @@ on:
 
 permissions:
   contents: read
+  deployments: read
 
 concurrency:
   group: pulse-${{ github.ref }}
@@ -55,6 +56,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Audits run against the production alias, which flips to a new Vercel
+      # deployment seconds after a merge (parallel branches merge often).
+      # Auditing through that flip measured the old deployment in the warm-up
+      # and the new cold one in the measured runs — dashboard LCP/FCP spiked
+      # ~44% past budget on otherwise green changes. So: wait for this
+      # commit's deployment to report success before auditing anything, and
+      # retry the audit once after a settle delay if it still fails (a real
+      # regression fails both attempts).
+      - name: Wait for Vercel deployment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ready=""
+          for attempt in $(seq 1 24); do
+            deployment_id="$(gh api "repos/${GITHUB_REPOSITORY}/deployments?sha=${HEAD_SHA}&per_page=5" --jq '.[0].id // empty' 2>/dev/null || true)"
+            if [ -n "$deployment_id" ]; then
+              state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${deployment_id}/statuses?per_page=5" --jq '.[0].state // empty' 2>/dev/null || true)"
+              echo "deployment $deployment_id state: $state (attempt $attempt)"
+              if [ "$state" = "success" ]; then ready=1; break; fi
+            else
+              echo "no deployment for $HEAD_SHA yet (attempt $attempt)"
+            fi
+            sleep 10
+          done
+          if [ -z "$ready" ]; then echo "::warning::Timed out waiting for the Vercel deployment for $HEAD_SHA; auditing anyway"; fi
       # A signed demo cookie is the only credential pulse needs. Minting one
       # is a public, unauthenticated GET that seeds its own isolated tenant
       # (rate-limited per IP, and CI IPs are ephemeral), so no stored secret
@@ -83,7 +111,13 @@ jobs:
       # job below or locally with `npm run pulse:baseline`, then commit.
       - name: Pulse audit
         id: pulse
-        run: npx --yes @mtlh/pulse-audit@0.3.0 audit -c .pulse-ci.json --summary "$GITHUB_STEP_SUMMARY" --github-output
+        shell: bash
+        run: |
+          if ! npx --yes @mtlh/pulse-audit@0.3.0 audit -c .pulse-ci.json --summary "$GITHUB_STEP_SUMMARY" --github-output; then
+            echo "::warning::Pulse audit failed; retrying once after a 60s settle (deployment rollouts can spike timings)"
+            sleep 60
+            npx --yes @mtlh/pulse-audit@0.3.0 audit -c .pulse-ci.json --summary "$GITHUB_STEP_SUMMARY" --github-output
+          fi
       - name: Upload HTML report
         if: always()
         uses: actions/upload-artifact@v4

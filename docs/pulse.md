@@ -55,14 +55,19 @@ npm run pulse:baseline   # audit and re-seed .pulse/baseline.json (commit the re
 
 `.github/workflows/pulse.yml`:
 
-- **PRs and pushes to `master`** run `pulse doctor` then
+- **PRs and pushes to `master`** first wait for the commit's Vercel
+  deployment to report success (the audited production alias flips to a new
+  deployment on every merge, and auditing through that flip measured the old
+  deployment in the warm-up and the new cold one in the measured runs —
+  dashboard LCP/FCP spiking ~44% over budget), then run `pulse doctor` and
   `pulse audit --summary $GITHUB_STEP_SUMMARY --github-output` on the
   landing page, the signed-in dashboard and the UI search action, compared
   against the committed `.pulse/baseline.json`, with the HTML report
-  uploaded as an artifact. The electron probe action is excluded from this
-  job (via a generated `.pulse-ci.json` copy): the ubuntu runners are
-  headless, and Electron milestones taken against a virtual framebuffer do
-  not mean what they mean on a real desktop.
+  uploaded as an artifact. A failed audit is retried once after a 60s settle
+  (a real regression fails both attempts). The electron probe action is
+  excluded from this job (via a generated `.pulse-ci.json` copy): the ubuntu
+  runners are headless, and Electron milestones taken against a virtual
+  framebuffer do not mean what they mean on a real desktop.
 - **Manually** (Actions → Pulse → Run workflow, `electron=true`) the full
   config — probe included — runs on a `windows-latest` runner, which has an
   interactive desktop. Tick `update_baseline` to also seed and download a
