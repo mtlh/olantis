@@ -132,10 +132,11 @@ test("the refresh control shows recent releases with timestamps", () => {
   assert.match(changes, /export function hasChangesToShow/, "one rule decides whether the panel is worth opening");
   assert.match(changes, /payload\.releases\.length > 0 \|\| payload\.update !== null/, "an update offer alone still counts");
 
-  assert.match(sidebar, /const changesButton = changes\.desktop \?/, "the web app must not render a desktop control");
+  assert.match(sidebar, /const showChangesButton = changes\.desktop \|\| pendingUpdate !== null/, "the control renders on desktop always, and on web only while an update is pending");
+  assert.match(sidebar, /const changesButton = showChangesButton \?/, "the web app must not render the recent-changes control without a pending update");
   assert.match(sidebar, /DesktopChangesPanel/, "the changelog panel is mounted by the refresh control");
   assert.match(sidebar, /update=\{changes\.update\}/, "the panel receives the validated build offer");
-  assert.match(sidebar, /open=\{changesOpen\}/, "the panel's open state is driven by the check");
+  assert.match(sidebar, /open=\{changesPopoverOpen\}/, "the panel's open state is driven by the check or a pending update");
   assert.match(sidebar, /details\.reason === "trigger-press"/, "pressing the control checks before opening");
   assert.match(sidebar, /details\.cancel\(\)/, "the empty feed cannot flash the panel open");
   assert.match(sidebar, /hasChangesToShow\(payload\)/, "an empty feed leaves the control with only its spin");
@@ -147,6 +148,26 @@ test("the refresh control shows recent releases with timestamps", () => {
   assert.match(panel, /Download installer/);
   assert.match(panel, /View release/);
   assert.doesNotMatch(panel, /Restart to update/, "nothing relaunches on its own");
+});
+
+test("a pending deployment update shows on the web refresh control, anchored above it", () => {
+  const sidebar = read("src/components/Sidebar.tsx");
+  const banner = read("src/components/DeploymentUpdateBanner.tsx");
+  const watcher = read("src/components/useDeploymentUpdate.ts");
+  const css = read("src/app/base.css");
+
+  assert.match(sidebar, /useDeploymentUpdateAnchor/, "the sidebar claims the announcement for its refresh control");
+  assert.match(sidebar, /DeploymentUpdateDetails/, "the anchored panel reuses the banner's update content");
+  assert.match(sidebar, /bg-amber-300/, "a pending update carries a visible dot on the control");
+  assert.match(sidebar, /"New version available"/, "the pending control is labelled as an available version");
+  assert.match(sidebar, /side=\{rail \? "right" : "top"\} align="end"/, "the panel opens above the control (right of the rail)");
+  assert.match(sidebar, /updateAutoOpen/, "the panel opens on its own when the update lands");
+  assert.match(sidebar, /setClosedUpdateId\(pendingId\)/, "closing the panel keeps the pending control for reopening");
+
+  assert.match(watcher, /export function useHasDeploymentUpdateAnchor/, "the banner can tell a claim is held");
+  assert.match(banner, /if \(anchored \|\| update === null\) return null/, "the banner stands down behind the sidebar claim");
+  assert.match(css, /\.update-banner \{ left: 1rem; right: auto; width: 26rem;/, "routes without a sidebar keep the update bottom-left");
+  assert.doesNotMatch(css, /\.update-banner \{ left: auto; right: 1rem;/, "the banner no longer floats bottom-right");
 });
 
 test("the recent-changes panel can be previewed in an unpackaged shell only", () => {

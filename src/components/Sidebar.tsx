@@ -38,6 +38,8 @@ import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { EntityIcon } from "@/components/EntityIcon";
 import { useDesktopChanges, hasChangesToShow } from "@/components/useDesktopChanges";
 import { DesktopChangesPanel } from "@/components/DesktopChangesPanel";
+import { DeploymentUpdateDetails } from "@/components/DeploymentUpdateBanner";
+import { useDeploymentUpdateAnchor } from "@/components/useDeploymentUpdate";
 import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolvePortfolioColor } from "@/lib/colors";
@@ -484,6 +486,11 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
   const pathname = usePathname();
   const page = pathname.split("/").filter(Boolean)[0] ?? "dashboard";
   const changes = useDesktopChanges();
+  // Claiming the update here anchors its panel to this row's refresh
+  // control (and stands the root-layout banner down on this page).
+  const deployment = useDeploymentUpdateAnchor();
+  const pendingUpdate = deployment.update;
+  const pendingId = pendingUpdate?.target.deploymentId ?? null;
   const goDashboard = () => { onSelect(null); onClose(); };
   const navLink = (href: string, label: string, active: boolean, icon: ReactNode, detail: string) => {
     const link = (
@@ -520,51 +527,76 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
   ) : navLink("/dashboard", "Dashboard", false, <LayoutDashboard className={TOOL_ICON_CLASS} />, "Portfolio overview");
 
   const [changesOpen, setChangesOpen] = useState(false);
+  // The deployment the user closed the auto-opened update panel for, without
+  // snoozing it: the refresh control keeps its pending dot and reopens it.
+  const [closedUpdateId, setClosedUpdateId] = useState<string | null>(null);
+  const updateAutoOpen = pendingUpdate !== null && closedUpdateId !== pendingId;
+  const changesPopoverOpen = changesOpen || updateAutoOpen;
+  // On the web there is no recent-changes feed to read, so the control only
+  // earns its place when an update is actually pending for it to reload to.
+  const showChangesButton = changes.desktop || pendingUpdate !== null;
 
   const checkChanges = async () => {
     const payload = await changes.check();
     // Nothing published means nothing to open: the icon spins, then rests. A
     // failed read still opens the panel so its Try again action is reachable.
-    setChangesOpen(payload === null || hasChangesToShow(payload));
+    setChangesOpen(payload === null || hasChangesToShow(payload) || pendingUpdate !== null);
   };
 
-  const changesLabel = changes.busy
-    ? "Checking recent changes…"
-    : changes.state === "error"
-      ? "Recent changes — check failed"
-      : "Recent changes";
-  const changesTipTitle = changes.busy
-    ? "Checking for changes"
-    : changes.state === "error"
-      ? "Recent changes failed"
-      : "Recent changes";
-  const changesTipSubtitle = changes.busy
-    ? "Reading GitHub releases"
-    : changes.state === "error"
-      ? "Open to try again"
-      : changes.releases.length > 0
-        ? "Latest releases with timestamps"
-        : "GitHub release notes";
+  const changesLabel = pendingUpdate !== null
+    ? pendingUpdate.desktopUpdate
+      ? "Desktop app update available"
+      : "New version available"
+    : changes.busy
+      ? "Checking recent changes…"
+      : changes.state === "error"
+        ? "Recent changes — check failed"
+        : "Recent changes";
+  const changesTipTitle = changesLabel;
+  const changesTipSubtitle = pendingUpdate !== null
+    ? pendingUpdate.desktopUpdate
+      ? "Download the installer or reload the web content"
+      : "Reload to use the latest version"
+    : changes.busy
+      ? "Reading GitHub releases"
+      : changes.state === "error"
+        ? "Open to try again"
+        : changes.releases.length > 0
+          ? "Latest releases with timestamps"
+          : "GitHub release notes";
 
-  // Desktop only: the deployed site updates on its own, so this control is a
-  // manual read of recent releases. It never downloads, installs or restarts.
-  const changesButton = changes.desktop ? (
+  // The refresh control. In the desktop shell it is a manual read of recent
+  // releases (checked before opening, and it never downloads, installs or
+  // restarts). A pending deployment update — on web too, where the control
+  // otherwise does not render — lights it amber with a dot, auto-opens its
+  // panel above the control, and stacks the reload offer on top of the feed.
+  const changesButton = showChangesButton ? (
     <Popover
-      open={changesOpen}
+      open={changesPopoverOpen}
       onOpenChange={(open, details) => {
-        // The button checks before opening, so a feed with nothing new leaves
-        // the popover closed and only the icon's spin as feedback.
         if (details.reason === "trigger-press") {
           if (open) {
-            // Hold the popover shut while the shell reads the feed.
+            if (pendingUpdate !== null) {
+              setChangesOpen(true);
+              return;
+            }
+            // No pending update: the button checks before opening, so a feed
+            // with nothing new leaves the popover closed and only the icon's
+            // spin as feedback. Hold it shut while the shell reads the feed.
             details.cancel();
             void checkChanges();
           } else {
             setChangesOpen(false);
+            if (pendingId !== null) setClosedUpdateId(pendingId);
           }
           return;
         }
-        setChangesOpen(open);
+        if (!open) {
+          setChangesOpen(false);
+          if (pendingId !== null) setClosedUpdateId(pendingId);
+        } else {
+          setChangesOpen(open);
+        }
       }}
     >
       <PopoverTrigger
@@ -572,23 +604,41 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
           <Button
             variant="ghost"
             size="icon-sm"
-            className={TOOL_BUTTON_CLASS}
+            className={`${pendingUpdate !== null ? "relative text-amber-300 hover:text-amber-200" : `relative ${TOOL_BUTTON_CLASS}`}`}
             aria-label={changesLabel}
             title={rail ? undefined : changesLabel}
           />
         }
       >
-        <RefreshCw className={`${TOOL_ICON_CLASS} ${changes.busy ? "animate-spin" : ""}`} />
+        <RefreshCw className={`${TOOL_ICON_CLASS} ${changes.busy && pendingUpdate === null ? "animate-spin" : ""}`} />
+        {pendingUpdate !== null && (
+          <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />
+        )}
       </PopoverTrigger>
-      <PopoverContent side={rail ? "right" : "top"} align="end" aria-label="Recent changes">
-        <DesktopChangesPanel
-          state={changes.state}
-          releases={changes.releases}
-          checkedAt={changes.checkedAt}
-          currentVersion={changes.currentVersion}
-          update={changes.update}
-          onRetry={() => { void checkChanges(); }}
-        />
+      <PopoverContent side={rail ? "right" : "top"} align="end" aria-label={pendingUpdate !== null ? changesLabel : "Recent changes"}>
+        {pendingUpdate !== null && (
+          <div className={changes.desktop ? "mb-2 border-b border-white/[0.06] pb-2" : undefined}>
+            <DeploymentUpdateDetails
+              update={pendingUpdate}
+              onReload={deployment.reload}
+              onDismiss={() => {
+                deployment.dismiss();
+                setChangesOpen(false);
+                if (pendingId !== null) setClosedUpdateId(pendingId);
+              }}
+            />
+          </div>
+        )}
+        {changes.desktop && (
+          <DesktopChangesPanel
+            state={changes.state}
+            releases={changes.releases}
+            checkedAt={changes.checkedAt}
+            currentVersion={changes.currentVersion}
+            update={changes.update}
+            onRetry={() => { void checkChanges(); }}
+          />
+        )}
       </PopoverContent>
     </Popover>
   ) : null;
@@ -614,7 +664,7 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
           {navLink("/goals", "Goals", page === "goals", <Target className={TOOL_ICON_CLASS} />, "Savings targets")}
           {navLink("/settings", "Settings", page === "settings", <Settings className={TOOL_ICON_CLASS} />, "Preferences")}
           <div className="my-1 h-px w-6 bg-white/10" />
-          {changes.desktop && withTip(
+          {showChangesButton && withTip(
             changesTipTitle,
             changesTipSubtitle,
             changesButton,

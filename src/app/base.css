@@ -159,11 +159,13 @@ body {
 }
 .rise { animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* Deployment-update banner (DeploymentUpdateBanner). Plain CSS rather than
+/* Deployment-update panel (DeploymentUpdateBanner). Plain CSS rather than
    utilities because the banner mounts from the root layout: the landing entry
    only scans named files and the not-found route loads no Tailwind at all, so
    utility classes would silently vanish on exactly the routes that need the
-   announcement visible. Colours mirror the zinc utilities it replaces. */
+   announcement visible. Colours mirror the zinc utilities it replaces. The
+   positioning below is only the no-sidebar fallback (bottom-left); dashboard
+   pages anchor the same panel to the sidebar's refresh control instead. */
 @keyframes update-banner-in {
   from { transform: translateY(8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
@@ -208,7 +210,7 @@ body {
 .update-banner__notes li::marker { color: #71717a; }
 .update-banner__actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 @media (min-width: 640px) {
-  .update-banner { left: auto; right: 1rem; width: 26rem; }
+  .update-banner { left: 1rem; right: auto; width: 26rem; max-width: calc(100vw - 2rem); }
 }
 
 @media (prefers-reduced-motion: reduce) {
