@@ -148,6 +148,29 @@ export const transactions = pgTable("transactions", {
   holdingIdIdx: index("transactions_holding_id_idx").on(t.holdingId),
 }));
 
+/**
+ * One retirement projection per user. Only user inputs are stored: rates that
+ * change with the tax year live in the versioned rulesets
+ * (lib/retirement-rules.ts), referenced by `rulesetVersion`, and the State
+ * Pension amount is a nullable override (null = full rate from the ruleset),
+ * so a tax-year rollover never needs a migration and no derived £ figure can
+ * go stale in a row.
+ */
+export const retirementPlans = pgTable("retirement_plans", {
+  userId: text("user_id").primaryKey(),
+  currentAge: integer("current_age").notNull(),
+  retireAge: integer("retire_age").notNull(),
+  planToAge: integer("plan_to_age").notNull(),
+  monthlyContribution: money("monthly_contribution").notNull(),
+  growthRate: money("growth_rate").notNull(),
+  inflationRate: money("inflation_rate").notNull(),
+  targetIncomeMonthly: money("target_income_monthly"),
+  includeStatePension: integer("include_state_pension").notNull().default(1),
+  statePensionMonthly: money("state_pension_monthly"),
+  rulesetVersion: text("ruleset_version").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const watchlistItems = pgTable("watchlist_items", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

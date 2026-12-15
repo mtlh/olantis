@@ -57,6 +57,7 @@ const PortfolioDashboard = dynamic(() => import("@/components/dashboard/Portfoli
 const HoldingsTable = dynamic(() => import("@/components/dashboard/HoldingsTable").then((module) => module.HoldingsTable), { loading: () => <HoldingsTableFallback /> });
 const WatchlistPanel = dynamic(() => import("@/components/WatchlistPanel").then((module) => module.WatchlistPanel), { loading: () => <WatchlistFallback /> });
 const GoalPanel = dynamic(() => import("@/components/GoalPanel").then((module) => module.GoalPanel), { loading: () => <GoalsFallback /> });
+const RetirementPanel = dynamic(() => import("@/components/RetirementPanel").then((module) => module.RetirementPanel), { loading: () => <RetirementFallback /> });
 const CreatePortfolioWizard = dynamic(() => import("@/components/CreatePortfolioWizard").then((module) => module.CreatePortfolioWizard), { ssr: false, loading: () => <WizardFallback /> });
 const HoldingDialog = dynamic(() => import("@/components/dashboard/HoldingDialog").then((module) => module.HoldingDialog), { ssr: false });
 const TradeDialog = dynamic(() => import("@/components/TradeDialog").then((module) => module.TradeDialog), { ssr: false });
@@ -432,6 +433,34 @@ function WatchlistFallback() {
   );
 }
 
+function RetirementFallback() {
+  return (
+    <div className="space-y-8" aria-busy="true">
+      <MetricStripSkeleton variant="retirement" cells={3} />
+      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
+        <div className="panel p-4 xl:mr-8">
+          <div className="flex items-center justify-between gap-3">
+            <Skeleton className="h-5 w-48 bg-white/[0.05]" />
+            <Skeleton className="h-8 w-44 rounded-full bg-white/[0.04]" />
+          </div>
+          <Skeleton className="mt-4 h-[320px] w-full bg-white/[0.04] sm:h-[400px]" />
+        </div>
+        <aside className="xl:border-l xl:border-white/[0.06] xl:pl-8">
+          <Skeleton className="h-5 w-36 bg-white/[0.05]" />
+          <div className="mt-4 space-y-4">
+            {[0, 1, 2, 3].map((index) => (
+              <div key={index} className="space-y-1.5">
+                <Skeleton className="h-3 w-24 bg-white/[0.05]" />
+                <Skeleton className="h-8 w-full bg-white/[0.05]" />
+              </div>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 function GoalsFallback() {
   // Match the real panel's frame, which depends on whether a goal exists:
   // the saved goal adds a fourth metric column, a progress bar under the hero
@@ -611,7 +640,7 @@ type DeleteRequest =
   | { kind: "portfolio"; item: Portfolio }
   | { kind: "holding"; item: Pick<Holding, "id" | "symbol"> };
 
-export type DashboardSection = "dashboard" | "watchlist" | "goals" | "performance" | "settings" | "dashboards";
+export type DashboardSection = "dashboard" | "watchlist" | "goals" | "retirement" | "performance" | "settings" | "dashboards";
 
 export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: boolean; section?: DashboardSection }) {
   const pathname = usePathname();
@@ -619,6 +648,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     pathname.startsWith("/performance") ? "performance"
     : pathname.startsWith("/watchlist") ? "watchlist"
     : pathname.startsWith("/goals") ? "goals"
+    : pathname.startsWith("/retirement") ? "retirement"
     : pathname.startsWith("/settings") ? "settings"
     : pathname.startsWith("/dashboards") ? "dashboards"
     : "dashboard"
@@ -918,6 +948,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     }
   }, [activeDashboardId, dashboardToDelete, removeDashboard, router, toast]);
   const goToGoals = useCallback(() => router.push("/goals"), [router]);
+  const goToRetirement = useCallback(() => router.push("/retirement"), [router]);
 
   const openAdd = () => {
     setHoldingDialog("new");
@@ -1066,6 +1097,11 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
               <PageHeader title="Goals" />
               <GoalPanel currentValue={totalValue} history={snapshots} dateFormat={settings.dateFormat} />
             </section>
+          ) : section === "retirement" ? (
+            <section className="space-y-6">
+              <PageHeader title="Retirement" />
+              <RetirementPanel currentValue={totalValue} />
+            </section>
           ) : section === "performance" ? (
             <PerformanceChart
               snapshots={snapshots}
@@ -1109,6 +1145,7 @@ range={range}
                 onOpenPortfolio={selectPortfolio}
                 onSelectHolding={selectHolding}
                 onViewGoals={goToGoals}
+                onViewRetirement={goToRetirement}
                 onEdit={() => openEditDashboard(activeDashboard)}
                 onDelete={() => setDashboardToDelete(activeDashboard)}
               />

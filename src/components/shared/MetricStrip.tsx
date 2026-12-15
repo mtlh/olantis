@@ -13,7 +13,8 @@ export type MetricStripVariant =
   | "watchlist"
   | "settings"
   | "goals"
-  | "goals-empty";
+  | "goals-empty"
+  | "retirement";
 
 const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-7 sm:gap-x-10 lg:gap-0";
 
@@ -23,6 +24,7 @@ const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
   settings: "gap-y-6 sm:grid-cols-4 sm:gap-x-0",
   goals: "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]",
   "goals-empty": "sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]",
+  retirement: "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]",
 };
 
 export type MetricPosition =
