@@ -60,11 +60,15 @@ jobs:
       # deployment seconds after a merge (parallel branches merge often).
       # Auditing through that flip measured the old deployment in the warm-up
       # and the new cold one in the measured runs — dashboard LCP/FCP spiked
-      # ~44% past budget on otherwise green changes. So: wait for this
-      # commit's deployment to report success before auditing anything, and
-      # retry the audit once after a settle delay if it still fails (a real
-      # regression fails both attempts).
+      # ~44% past budget on otherwise green changes. So on master pushes:
+      # wait for this commit's deployment to report success before auditing
+      # anything, and retry the audit once after a settle delay if it still
+      # fails (a real regression fails both attempts).
+      # PRs skip the wait: vercel.json scopes Git deployments to master only
+      # (free-tier daily quota), so a PR head has no deployment to wait for,
+      # and the audit targets the production alias either way.
       - name: Wait for Vercel deployment
+        if: ${{ github.event_name == 'push' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
