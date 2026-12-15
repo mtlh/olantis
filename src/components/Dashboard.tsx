@@ -1198,6 +1198,7 @@ range={range}
           ) : activeProvider ? (
             <ProviderDashboard
               name={activeProvider.name}
+              accountName={activeProvider.accountId ? accounts.find((account) => account.id === activeProvider.accountId)?.name ?? null : null}
               icon={activeProvider.icon}
               color={providerData.color ?? palette.at(0)?.value ?? "#60a5fa"}
               dateFormat={settings.dateFormat}

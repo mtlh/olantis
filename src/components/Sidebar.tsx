@@ -57,6 +57,18 @@ const TOOL_ICON_CLASS = "w-4 h-4";
 const SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]";
 const ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
 
+// The provider named under a portfolio is the only route to an aggregate
+// view, so its label is a pill whose fill/ring deepens when that provider
+// page is showing. An ancestor pill (a portfolio of that provider is open)
+// stays quieter, so the deeper fill keeps meaning "this provider page is
+// showing" without any icon.
+function providerLabelClass(state: "selected" | "ancestor" | undefined, compact = false) {
+  const base = `-ml-1.5 flex ${compact ? "min-h-0" : "min-h-6"} w-fit max-w-full items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-left text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30`;
+  if (state === "selected") return `${base} bg-white/[0.12] font-medium text-white ring-1 ring-inset ring-white/20`;
+  if (state === "ancestor") return `${base} bg-white/[0.05] text-zinc-100 ring-1 ring-inset ring-white/[0.08]`;
+  return `${base} text-zinc-400 hover:text-zinc-200`;
+}
+
 function RowAccent({ color, state }: { color: string; state?: "selected" | "ancestor" }) {
   if (!state) return null;
   return (
@@ -1059,6 +1071,14 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     // The row a child holding was opened from keeps only the accent tick and
     // brighter text, so the sidebar shows the path without competing fills.
     const isAncestorActive = !isActive && selectedPath.portfolioId === portfolio.id;
+    // Exact provider page vs a portfolio inside that provider: the deeper
+    // pill fill is reserved for the page itself, the quieter pill marks the
+    // ancestor.
+    const isProviderSelected = activeProviderId != null && provider?.id === activeProviderId;
+    const isProviderAncestor = !isProviderSelected && selectedPath.providerId != null && provider?.id === selectedPath.providerId;
+    // While a provider page is showing, rows outside it are not in its total —
+    // dimming them keeps the Household total from reading as the scope.
+    const excludedFromProviderView = activeProviderId != null && !isProviderSelected;
     const searchMatchesHolding = Boolean(searchTerm) && holdingsInValueOrder.some(matchesHolding);
     // A holding match must be visible, even if this portfolio was collapsed
     // before the search started.
@@ -1070,7 +1090,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
       && dropRow.index === drag.index
       && dropRow.index !== draggingRow.index;
     return (
-      <div key={portfolio.id}>
+      <div key={portfolio.id} className={excludedFromProviderView ? "opacity-45 transition-opacity hover:opacity-100" : undefined}>
         <div
           {...(drag ? rowDragProps("portfolios", drag.group, drag.list, drag.index) : {})}
           className={`group/portfolio relative flex items-center gap-1.5 rounded-lg py-1.5 pl-1 pr-2 transition-colors ${isActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS} ${isDragging ? "opacity-40" : ""} ${isDropTarget ? "ring-1 ring-inset ring-white/25" : ""}`}
@@ -1099,8 +1119,15 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               {portfolio.name}
             </span>
             {providerName ? (
-              <button type="button" onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }} className={`relative z-10 mt-0.5 flex min-h-6 max-w-full items-center truncate rounded text-left text-[10px] transition-colors hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${provider && (provider.id === activeProviderId || isAncestorActive) ? "text-zinc-100" : "text-zinc-400"}`}>
-                {providerName}
+              <button
+                type="button"
+                aria-current={isProviderSelected ? "page" : undefined}
+                aria-label={isProviderSelected ? `${providerName} provider — currently showing` : `Open ${providerName} provider`}
+                title={isProviderSelected ? `${providerName} is showing — its portfolios and direct holdings are included in the total` : `Open ${providerName} provider`}
+                onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }}
+                className={`relative z-10 mt-0.5 ${providerLabelClass(isProviderSelected ? "selected" : isProviderAncestor ? "ancestor" : isAncestorActive ? "ancestor" : undefined)}`}
+              >
+                <span className="truncate">{providerName}</span>
               </button>
             ) : (
               <span className="mt-0.5 block truncate text-[10px] text-zinc-400">{portfolio.accountId ? "Direct portfolio" : "Unassigned"}</span>
@@ -1606,14 +1633,23 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                           {accountDirectHoldings.map((h: Holding) => {
                             const directValue = holdingValueGBP(h, settings.fxRates);
                             const directActive = h.id === activeHoldingId;
+                            const directProviderName = h.providerId ? providerById.get(h.providerId)?.name ?? null : null;
+                            const directProviderSelected = activeProviderId != null && h.providerId === activeProviderId;
+                            const directExcluded = activeProviderId != null && !directProviderSelected;
                             const row = (
-                              <div key={h.id} className={`relative flex items-center gap-2 rounded-md py-1.5 pl-2.5 pr-1.5 text-xs transition-colors ${directActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS}`}>
+                              <div key={h.id} className={`relative flex items-center gap-2 rounded-md py-1.5 pl-2.5 pr-1.5 text-xs transition-colors ${directActive ? SELECTED_ROW_CLASS : ROW_HOVER_CLASS} ${directExcluded ? "opacity-45 hover:opacity-100" : ""}`}>
                                 {directActive && <RowAccent color={accColor} state="selected" />}
                                 <button type="button" onClick={() => onSelectHolding?.(h)} aria-current={directActive ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30">
                                   <BrandIcon symbol={h.symbol} name={h.name} exchange={h.exchange} currency={h.currency} size={22} />
                                   <span className="min-w-0 flex-1">
                                     <span className={`block truncate text-[11px] font-medium ${directActive ? "text-white" : "text-zinc-200"}`}>{h.symbol}</span>
-                                    <span className="block truncate text-[9px] text-zinc-400">{h.providerId ? providerById.get(h.providerId)?.name ?? "Direct holding" : "Direct holding"}</span>
+                                    {directProviderName ? (
+                                      <span className={`mt-0.5 ${providerLabelClass(directProviderSelected ? "selected" : undefined, true)}`} title={directProviderSelected ? `${directProviderName} is showing — this holding is included in its total` : undefined}>
+                                        <span className="truncate">{directProviderName}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="mt-0.5 block truncate text-[9px] text-zinc-400">Direct holding</span>
+                                    )}
                                   </span>
                                   <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">{fmtGBP(directValue)}</span>
                                 </button>
