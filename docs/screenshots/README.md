@@ -17,9 +17,10 @@ gh pr create --body-file .screenshots/body.md `
   --attach ".screenshots/after.png#After"
 ```
 
-`gh` (2.99.0+) uploads the files to GitHub's CDN and rewrites the local paths in
-the body. Without it, drag the PNGs into the PR body in the browser — GitHub
-uploads them the same way. Neither route writes to git.
+`gh` 2.99.0+ (this machine: 2.107.0) uploads the files to GitHub's CDN and
+rewrites the local paths in the body. On an older `gh`, drag the PNGs into the
+PR body in the browser — GitHub uploads them the same way. Neither route
+writes to git.
 
 ## Local captures
 
