@@ -187,6 +187,100 @@ function parseHex(value: string | undefined): [number, number, number] | null {
   return [(numeric >> 16) & 255, (numeric >> 8) & 255, numeric & 255];
 }
 
+/**
+ * Remove the pale halo anti-aliased edges leave on a stripped backdrop.
+ *
+ * A blended edge pixel (e.g. pink between Vanguard's red V and its white
+ * favicon tile) sits far from the background colour in RGB, so the distance
+ * fade above keeps it fully opaque — and on the dark UI it reads as a white
+ * outline. For each fringe pixel, project its colour onto the line from the
+ * background to the nearest solid foreground pixel: the projection is the
+ * true coverage, so the pixel becomes that foreground colour at partial
+ * alpha (clean anti-aliasing) instead of a wash of the backdrop. Pixels that
+ * do not lie near that line (a different colour meeting the edge, photographic
+ * detail) are left alone, as are thin strokes with no solid core to anchor to.
+ */
+function decontaminateFringe(
+  data: Buffer,
+  width: number,
+  height: number,
+  background: [number, number, number],
+) {
+  const [br, bg, bb] = background;
+
+  // Two passes: the first fixes the outermost ring, the second the ring that
+  // sat behind it (JPEG favicons often blur two pixels wide).
+  for (let pass = 0; pass < 2; pass += 1) {
+    const snapshot = Buffer.from(data);
+    const snapshotAlpha = (x: number, y: number): number =>
+      x < 0 || y < 0 || x >= width || y >= height ? 0 : snapshot[(y * width + x) * 4 + 3];
+    const core = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (snapshot[(y * width + x) * 4 + 3] < 250) continue;
+        if (snapshotAlpha(x - 1, y) < 200 || snapshotAlpha(x + 1, y) < 200) continue;
+        if (snapshotAlpha(x, y - 1) < 200 || snapshotAlpha(x, y + 1) < 200) continue;
+        core[y * width + x] = 1;
+      }
+    }
+
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const at = (y * width + x) * 4;
+        const alpha = snapshot[at + 3];
+        if (alpha === 0) continue;
+        const edge =
+          snapshotAlpha(x - 1, y) < 200 || snapshotAlpha(x + 1, y) < 200 ||
+          snapshotAlpha(x, y - 1) < 200 || snapshotAlpha(x, y + 1) < 200;
+        if (!edge) continue;
+
+        let nearest = -1;
+        let nearestDist = Number.POSITIVE_INFINITY;
+        for (let dy = -3; dy <= 3; dy += 1) {
+          for (let dx = -3; dx <= 3; dx += 1) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+            if (!core[ny * width + nx]) continue;
+            const dist = dx * dx + dy * dy;
+            if (dist < nearestDist) {
+              nearestDist = dist;
+              nearest = ny * width + nx;
+            }
+          }
+        }
+        if (nearest < 0) continue;
+
+        const fr = snapshot[nearest * 4];
+        const fg = snapshot[nearest * 4 + 1];
+        const fb = snapshot[nearest * 4 + 2];
+        const vr = fr - br;
+        const vg = fg - bg;
+        const vb = fb - bb;
+        const denom = vr * vr + vg * vg + vb * vb;
+        // Foreground too close to the backdrop to judge blends against it.
+        if (denom < 2500) continue;
+
+        const coverage =
+          ((snapshot[at] - br) * vr + (snapshot[at + 1] - bg) * vg + (snapshot[at + 2] - bb) * vb) / denom;
+        const clamped = Math.min(1, Math.max(0, coverage));
+        const residual = Math.hypot(
+          snapshot[at] - (br + clamped * vr),
+          snapshot[at + 1] - (bg + clamped * vg),
+          snapshot[at + 2] - (bb + clamped * vb),
+        );
+        // Not a backdrop blend of this foreground — leave the pixel as authored.
+        if (residual > 48) continue;
+
+        data[at] = fr;
+        data[at + 1] = fg;
+        data[at + 2] = fb;
+        data[at + 3] = clamped < 0.04 ? 0 : Math.min(alpha, Math.round(255 * clamped));
+      }
+    }
+  }
+}
+
 /** Recolour a flat white/black mark (e.g. Vanguard's V) to its brand colour. */
 function tintMonochrome(data: Buffer, tint: [number, number, number]) {
   let opaque = 0;
@@ -239,6 +333,7 @@ export async function normalizeLogo(
         transparent[i + 3] = Math.round(alpha * ((distance - BACKGROUND_DISTANCE) / (BACKGROUND_FADE - BACKGROUND_DISTANCE)));
       }
     }
+    decontaminateFringe(transparent, width, height, background);
   }
 
   const before = opaqueBounds(pixels, width, height).count;
@@ -283,6 +378,15 @@ export async function normalizeLogo(
   const outputSize = Math.max(8, Math.min(size, Math.max(markWidth, markHeight)));
   const padding = Math.round(outputSize * 0.04);
   const inner = Math.max(8, outputSize - padding * 2);
+  // Fully transparent pixels still carry their source RGB (the stripped
+  // backdrop). Zero it so the resize below cannot bleed that colour into
+  // the mark's edge as a pale halo.
+  for (let i = 0; i < cleaned.length; i += 4) {
+    if (cleaned[i + 3] !== 0) continue;
+    cleaned[i] = 0;
+    cleaned[i + 1] = 0;
+    cleaned[i + 2] = 0;
+  }
   const output = await sharp(cleaned, { raw: { width, height, channels: 4 } })
     .extract({ left: bounds.minX, top: bounds.minY, width: markWidth, height: markHeight })
     .resize(inner, inner, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
