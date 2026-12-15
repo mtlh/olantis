@@ -29,6 +29,7 @@ import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelecto
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
 import type { HoldingFormData } from "@/components/dashboard/HoldingDialog";
 import { MetricStripSkeleton } from "@/components/shared/MetricStrip";
+import { SummaryHeaderSkeleton } from "@/components/shared/SummaryHeader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TradeRow } from "@/components/shared/TradeRow";
@@ -71,9 +72,10 @@ const ValueTimeChart = dynamic(() => import("@/components/dashboard/ValueTimeCha
 const AllocationCard = dynamic(() => import("@/components/dashboard/shared/AllocationCard").then((module) => ({ default: module.AllocationCard })), { ssr: false, loading: () => <AllocationFallback /> });
 const AccountBreakdownCard = dynamic(() => import("@/components/dashboard/AccountBreakdownCard").then((module) => ({ default: module.AccountBreakdownCard })), { ssr: false, loading: () => <BreakdownFallback /> });
 
-// Shared metric-band frame: every dashboard level leads with a label/value/sub
-// strip between hairlines, so one placeholder covers the overview, account,
-// provider and performance headers.
+// Shared summary frame: every dashboard level leads with the hero value and
+// its side metrics (SummaryHeader), so one placeholder covers the overview,
+// account, provider and portfolio headers. Performance keeps its own
+// MetricStrip band below.
 
 // Overview chart/allocation/breakdown chunks load after first paint. Each
 // fallback mirrors its card's stable frame (hairlines, panel edges, header
@@ -147,7 +149,7 @@ function ViewFallback() {
         <Skeleton className="mt-2 h-4 w-56 bg-white/[0.05]" />
       </div>
 
-      <MetricStripSkeleton />
+      <SummaryHeaderSkeleton sideCount={3} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Skeleton className="h-[400px] rounded-[1.25rem] bg-white/[0.03] lg:col-span-3" />
@@ -252,7 +254,7 @@ function PerformanceFallback() {
   );
 }
 
-// Individual holding: brand + ticker header, five metrics, chart and trades.
+// Individual holding: brand + ticker header, the summary hero, chart and trades.
 function StockFallback() {
   return (
     <div className="space-y-6" aria-busy="true">
@@ -275,20 +277,7 @@ function StockFallback() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-7 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] lg:gap-0 lg:py-7">
-        <div className="col-span-2 lg:col-span-1 lg:pr-6">
-          <Skeleton className="h-2.5 w-16 bg-white/[0.05]" />
-          <Skeleton className="mt-2 h-[38px] w-28 bg-white/[0.09] sm:h-[42px]" />
-          <Skeleton className="mt-2 h-2.5 w-24 bg-white/[0.04]" />
-        </div>
-        {[1, 2, 3, 4].map((index) => (
-          <div key={index} className="lg:border-l lg:border-white/[0.06] lg:px-6">
-            <Skeleton className="h-2.5 w-16 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-7 w-20 bg-white/[0.05] sm:h-8" />
-            <Skeleton className="mt-2 h-2.5 w-16 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
+      <SummaryHeaderSkeleton sideCount={4} />
 
       <Skeleton className="h-[400px] w-full rounded-[1.25rem] bg-white/[0.03]" />
 

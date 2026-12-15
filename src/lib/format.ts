@@ -210,6 +210,12 @@ export function fmtGBP(n: number): string {
   }).format(n);
 }
 
+/** Signed GBP amount ("+£1,240" / "−£385") for hero summary bands. */
+export function fmtSignedGBP(n: number): string {
+  if (!Number.isFinite(n)) return "—";
+  return `${n >= 0 ? "+" : "−"}${fmtGBP(Math.abs(n))}`;
+}
+
 /** Format a raw amount in a specific currency (used for per-holding prices). */
 export function fmtMoney(n: number, currency?: string | null): string {
   if (!Number.isFinite(n)) return "—";

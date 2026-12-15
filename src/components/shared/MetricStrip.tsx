@@ -8,9 +8,6 @@ export const METRIC_LABEL = "text-[10px] font-medium uppercase tracking-[0.14em]
 export const METRIC_SUB = "mt-1.5 text-[11px] leading-snug text-zinc-400";
 
 export type MetricStripVariant =
-  | "overview"
-  | "portfolio"
-  | "holding"
   | "performance"
   | "watchlist"
   | "settings"
@@ -20,9 +17,6 @@ export type MetricStripVariant =
 const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:gap-0 lg:py-7";
 
 const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
-  overview: "lg:grid-cols-[1.3fr_1fr_1fr_0.75fr]",
-  portfolio: "lg:grid-cols-[1.4fr_1fr_1fr]",
-  holding: "gap-y-7 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]",
   performance: "gap-y-7 sm:grid-cols-3 lg:grid-cols-[1.35fr_1fr_1fr_1fr]",
   watchlist: "lg:grid-cols-[1.6fr_1fr_1fr]",
   settings: "gap-y-6 sm:grid-cols-4 sm:gap-x-0",
@@ -60,11 +54,13 @@ const VALUE_CLASSES = {
 type MetricStripProps = ComponentProps<"div"> & { variant?: MetricStripVariant };
 
 /**
- * The hairline metric band every dashboard level leads with. Children should be
- * `Metric` (or `MetricSkeleton` while loading) so the label/caption/value rhythm
- * and the vertical dividers stay identical across pages.
+ * The hairline metric band for the performance, watchlist, goals and settings
+ * top sections. Children should be `Metric` (or `MetricSkeleton` while
+ * loading) so the label/caption/value rhythm and the vertical dividers stay
+ * identical across pages. Portfolio/account/provider/holding pages use
+ * `SummaryHeader` instead.
  */
-export function MetricStrip({ variant = "overview", className, children, ...props }: MetricStripProps) {
+export function MetricStrip({ variant = "performance", className, children, ...props }: MetricStripProps) {
   return (
     <div className={cn(STRIP_BASE, STRIP_VARIANTS[variant], className)} {...props}>
       {children}
@@ -148,7 +144,7 @@ export function MetricSkeleton({
 
 /** Placeholder that keeps a metric band's exact frame while its chunk loads. */
 export function MetricStripSkeleton({
-  variant = "overview",
+  variant = "performance",
   cells = 3,
   hideLastOnMobile = true,
   className,

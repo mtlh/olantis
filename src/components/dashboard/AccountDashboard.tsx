@@ -8,13 +8,13 @@ import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { ValueTimeChart, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
 import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
+import { SummaryHeader } from "@/components/shared/SummaryHeader";
 import { NameEditDialog } from "@/components/shared/NameEditDialog";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { Button } from "@/components/ui/button";
 import type { Snapshot } from "@/lib/store";
-import { chartDateLabel, filterByRange, fmtGBP, fmtPct, fmtRelative, fmtSnapshotDate, percentOf, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import { chartDateLabel, filterByRange, fmtGBP, fmtRelative, fmtSignedGBP, fmtSnapshotDate, percentOf, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 
 export type AccountProviderSummary = {
   id: string;
@@ -105,8 +105,6 @@ export function AccountDashboard({
     return rows.map((row) => ({ date: chartDateLabel(row.date), dateISO: row.date, total: row.value }));
   }, [history, range, value]);
   const periodChange = useMemo(() => valueChangeOverRange(history, range, value), [history, range, value]);
-  const gainTone = gain >= 0 ? "text-emerald-400" : "text-red-400";
-  const changeTone = periodChange && periodChange.amount >= 0 ? "text-emerald-400" : "text-red-400";
   const hasChildren = providers.length + portfolios.length + directHoldings.length > 0;
 
   return (
@@ -138,46 +136,36 @@ export function AccountDashboard({
         }
       />
 
-      <MetricStrip variant="overview">
-        <Metric
-          wide
-          size="hero"
-          position="first"
-          label="Value"
-          value={fmtGBP(value)}
-          sub={`Cost basis ${fmtGBP(cost)}`}
-        />
-
-        <Metric
-          position="middle"
-          label="Unrealized gain"
-          tone={gainTone}
-          value={<>{gain >= 0 ? "+" : ""}{fmtGBP(gain)}</>}
-          sub={fmtPct(gainPct)}
-        />
-
-        <Metric
-          position="middle"
-          label={`Change · ${range}`}
-          tone={periodChange ? changeTone : "text-zinc-400"}
-          value={periodChange ? `${periodChange.amount >= 0 ? "+" : "−"}${fmtGBP(Math.abs(periodChange.amount))}` : "—"}
-          sub={periodChange ? (
-            <>
-              {periodChange.percent != null && <>{fmtPct(periodChange.percent)} · </>}
-              Since {fmtSnapshotDate(periodChange.fromDate)}
-            </>
-          ) : "More history needed"}
-        />
-
-        <Metric
-          position="last"
-          className="hidden lg:block"
-          label="Prices"
-          tone={staleCount > 0 ? "text-amber-300/90" : "text-white"}
-          value={staleCount > 0 ? `${staleCount} stale` : "Up to date"}
-          sub={`Updated ${fmtRelative(latestRefresh, dateFormat)}`}
-        />
-      </MetricStrip>
+      <SummaryHeader
+        ariaLabel="Account summary"
+        label="Total value"
+        value={fmtGBP(value)}
+        sub={
+          <>
+            Cost basis {fmtGBP(cost)} · {plural(holdingCount, "holding")} in {plural(portfolioCount, "portfolio")}
+          </>
+        }
+        bar={{ value, cost }}
+        metrics={[
+          {
+            label: "Unrealized gain",
+            value: fmtSignedGBP(gain),
+            pillPercent: gainPct,
+          },
+          {
+            label: `Change · ${range}`,
+            value: periodChange ? fmtSignedGBP(periodChange.amount) : "—",
+            pillPercent: periodChange?.percent ?? null,
+            sub: periodChange ? `Since ${fmtSnapshotDate(periodChange.fromDate)}` : "More history needed",
+          },
+          {
+            label: "Prices",
+            tone: staleCount > 0 ? "text-amber-300/90" : undefined,
+            value: staleCount > 0 ? `${staleCount} stale` : "Up to date",
+            sub: `Updated ${fmtRelative(latestRefresh, dateFormat)}`,
+          },
+        ]}
+      />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <ValueTimeChart

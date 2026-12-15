@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import { Move, Plus, Trash2 } from "lucide-react";
 import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { ProviderIcon } from "@/components/BrandIcon";
-import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SummaryHeader } from "@/components/shared/SummaryHeader";
 import { Button } from "@/components/ui/button";
 import type { Account, Portfolio, Provider } from "@/lib/store";
-import { fmtGBP, fmtPct, fmtRelative } from "@/lib/format";
+import { fmtGBP, fmtRelative, fmtSignedGBP, plural } from "@/lib/format";
 
 type PortfolioDashboardProps = {
   portfolio: Portfolio;
@@ -44,7 +44,6 @@ export function PortfolioDashboard({
     : null;
   const holdingCount = portfolio.holdings.length;
   const latestRefresh = Math.max(...portfolio.holdings.map((holding) => holding.lastRefreshedAt ?? 0), 0) || null;
-  const gainTone = gain >= 0 ? "text-emerald-400" : "text-red-400";
 
   return (
     <DashboardLevel label={`${portfolio.name} portfolio`}>
@@ -86,36 +85,34 @@ export function PortfolioDashboard({
         }
       />
 
-      <MetricStrip variant="portfolio" className="mt-6">
-        <Metric
-          wide
-          size="hero"
-          position="first"
-          label="Total value"
-          value={fmtGBP(value)}
-          sub={`Cost basis ${fmtGBP(cost)}`}
-        />
-
-        <Metric
-          position="middle"
-          label="Unrealized gain"
-          tone={gainTone}
-          value={<>{gain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(gain))}</>}
-          sub={fmtPct(gainPct)}
-        />
-
-        <Metric
-          position="last"
-          label="Holdings"
-          value={holdingCount}
-          sub={
-            <>
-              Updated {fmtRelative(latestRefresh, dateFormat)}
-              {staleCount > 0 && <span className="text-amber-300/80"> · {staleCount} stale</span>}
-            </>
-          }
-        />
-      </MetricStrip>
+      <SummaryHeader
+        ariaLabel="Portfolio summary"
+        label="Total value"
+        value={fmtGBP(value)}
+        sub={
+          <>
+            Cost basis {fmtGBP(cost)} · {plural(holdingCount, "holding")}
+          </>
+        }
+        bar={{ value, cost }}
+        metrics={[
+          {
+            label: "Unrealized gain",
+            value: fmtSignedGBP(gain),
+            pillPercent: gainPct,
+          },
+          {
+            label: "Holdings",
+            value: holdingCount,
+            sub: (
+              <>
+                Updated {fmtRelative(latestRefresh, dateFormat)}
+                {staleCount > 0 && <span className="text-amber-300/80"> · {staleCount} stale</span>}
+              </>
+            ),
+          },
+        ]}
+      />
 
       {children}
     </DashboardLevel>
