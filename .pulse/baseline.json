@@ -7,28 +7,28 @@
       "runs": 3,
       "finalUrl": "https://olantis.vercel.app/",
       "mainDocumentStatus": 200,
-      "capturedAt": "2026-12-15T14:15:36.817Z",
+      "capturedAt": "2026-12-15T15:29:45.850Z",
       "lighthouseVersion": "13.8.0",
-      "chromeVersion": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "chromeVersion": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
       "metrics": {
-        "lcp": 931.0051,
+        "lcp": 930.4212,
         "cls": 0,
-        "tbt": 124,
-        "fcp": 931.0051,
-        "ttfb": 24,
-        "js": 164048,
-        "css": 8921,
-        "fonts": 29571,
+        "tbt": 92,
+        "fcp": 930.4212,
+        "ttfb": 21,
+        "js": 177157,
+        "css": 9438,
+        "fonts": 29574,
         "images": 0,
-        "total": 212219,
-        "requests": 13,
+        "total": 225816,
+        "requests": 15,
         "failedRequests": 0,
         "thirdPartyBytes": 0,
         "thirdPartyRequests": 0,
-        "longTasks": 2,
+        "longTasks": 3,
         "thirdPartyMainThread": 0,
         "consoleErrors": 0,
-        "violations": 1
+        "violations": 0
       },
       "lcpElement": {
         "selector": "div.min-h-screen > main#main-content > section.pt-14 > h1.rise",
@@ -36,17 +36,17 @@
       },
       "heaviest": [
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3o7ylux8_ie01.js",
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0b_va_jhso8to.js",
           "resourceType": "Script",
-          "bytes": 74256,
+          "bytes": 73983,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
         },
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/130de68wpojsn.js",
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0isqs_xvr2eiu.js",
           "resourceType": "Script",
-          "bytes": 47506,
+          "bytes": 47306,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
@@ -54,7 +54,7 @@
         {
           "url": "https://olantis.vercel.app/_next/static/immutable/media/605ce01b664af129-s.p.0zr6hhvz-h9nw.woff2",
           "resourceType": "Font",
-          "bytes": 29571,
+          "bytes": 29546,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
@@ -62,7 +62,15 @@
         {
           "url": "https://olantis.vercel.app/_next/static/immutable/chunks/191eutuzmqhmn.js",
           "resourceType": "Script",
-          "bytes": 12049,
+          "bytes": 12041,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/234k57pvbngxj.js",
+          "resourceType": "Script",
+          "bytes": 10964,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
@@ -70,23 +78,23 @@
         {
           "url": "https://olantis.vercel.app/_next/static/immutable/chunks/2i9kb9ypawila.js",
           "resourceType": "Script",
-          "bytes": 9620,
+          "bytes": 9879,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
         },
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/1-m8liku31he-.css",
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/1duhxts0vh7d-.css",
           "resourceType": "Stylesheet",
-          "bytes": 7707,
+          "bytes": 8077,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
         },
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/19-77dm59al9f.js",
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3_7q12vkmmyz1.js",
           "resourceType": "Script",
-          "bytes": 7674,
+          "bytes": 7903,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
@@ -94,224 +102,15 @@
         {
           "url": "https://olantis.vercel.app/",
           "resourceType": "Document",
-          "bytes": 6773,
+          "bytes": 6880,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
         },
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/turbopack-2wermtckgezei.js",
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3fcmv7d3ipkg8.js",
           "resourceType": "Script",
-          "bytes": 5025,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3cgj4troyf26w.js",
-          "resourceType": "Script",
-          "bytes": 4062,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        }
-      ],
-      "violations": [
-        {
-          "id": "heading-order",
-          "title": "Heading elements are not in a sequentially-descending order",
-          "impact": "serious",
-          "nodes": [
-            {
-              "selector": "main#main-content > section#principles > div.grid > h3.text-lg",
-              "snippet": "<h3 class=\"text-lg font-medium tracking-tight text-[#f4f4f0] md:col-span-4\">"
-            }
-          ]
-        }
-      ],
-      "thirdPartyHeaviest": [],
-      "longTaskDetails": [
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/turbopack-2wermtckgezei.js",
-          "startTime": 1681,
-          "duration": 113
-        }
-      ],
-      "failedRequestDetails": [],
-      "thirdPartyCpu": [],
-      "samples": [
-        {
-          "lcp": 929.5547,
-          "cls": 0,
-          "tbt": 133,
-          "fcp": 929.5547,
-          "ttfb": 24,
-          "js": 164016,
-          "css": 9140,
-          "fonts": 29586,
-          "images": 0,
-          "total": 212219,
-          "requests": 13,
-          "failedRequests": 0,
-          "thirdPartyBytes": 0,
-          "thirdPartyRequests": 0,
-          "longTasks": 2,
-          "thirdPartyMainThread": 0,
-          "consoleErrors": 0,
-          "violations": 1
-        },
-        {
-          "lcp": 953.801,
-          "cls": 0,
-          "tbt": 124,
-          "fcp": 953.801,
-          "ttfb": 36,
-          "js": 164048,
-          "css": 8921,
-          "fonts": 29567,
-          "images": 0,
-          "total": 212265,
-          "requests": 13,
-          "failedRequests": 0,
-          "thirdPartyBytes": 0,
-          "thirdPartyRequests": 0,
-          "longTasks": 4,
-          "thirdPartyMainThread": 0,
-          "consoleErrors": 0,
-          "violations": 1
-        },
-        {
-          "lcp": 931.0051,
-          "cls": 0,
-          "tbt": 63,
-          "fcp": 931.0051,
-          "ttfb": 19,
-          "js": 164050,
-          "css": 8905,
-          "fonts": 29571,
-          "images": 0,
-          "total": 212003,
-          "requests": 13,
-          "failedRequests": 0,
-          "thirdPartyBytes": 0,
-          "thirdPartyRequests": 0,
-          "longTasks": 1,
-          "thirdPartyMainThread": 0,
-          "consoleErrors": 0,
-          "violations": 1
-        }
-      ]
-    },
-    "mobile::https://olantis.vercel.app/dashboard": {
-      "url": "https://olantis.vercel.app/dashboard",
-      "preset": "mobile",
-      "runs": 3,
-      "finalUrl": "https://olantis.vercel.app/dashboard",
-      "mainDocumentStatus": 200,
-      "capturedAt": "2026-12-15T14:15:31.049Z",
-      "lighthouseVersion": "13.8.0",
-      "chromeVersion": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
-      "metrics": {
-        "lcp": 1081.2143,
-        "cls": 0,
-        "tbt": 543,
-        "fcp": 1081.2143,
-        "ttfb": 21,
-        "js": 399426,
-        "css": 18798,
-        "fonts": 29645,
-        "images": 17815,
-        "total": 494531,
-        "requests": 38,
-        "failedRequests": 0,
-        "thirdPartyBytes": 0,
-        "thirdPartyRequests": 0,
-        "longTasks": 6,
-        "thirdPartyMainThread": 0,
-        "consoleErrors": 0,
-        "violations": 0
-      },
-      "lcpElement": {
-        "selector": "section.space-y-6 > section.flex > div.min-w-0 > p.mt-1",
-        "snippet": "<p class=\"mt-1 text-[42px] font-semibold leading-none tracking-tight text-white tabu…\">"
-      },
-      "heaviest": [
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/43hz-z3dzvz14.js",
-          "resourceType": "Script",
-          "bytes": 112078,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3o7ylux8_ie01.js",
-          "resourceType": "Script",
-          "bytes": 74090,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/130de68wpojsn.js",
-          "resourceType": "Script",
-          "bytes": 47472,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/27_bxv0es59qj.js",
-          "resourceType": "Script",
-          "bytes": 33161,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/media/605ce01b664af129-s.p.0zr6hhvz-h9nw.woff2",
-          "resourceType": "Font",
-          "bytes": 29620,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0170i8e37tscm.js",
-          "resourceType": "Script",
-          "bytes": 21151,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0px7sc0010-6h.js",
-          "resourceType": "Script",
-          "bytes": 19161,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/1juvziviux1mc.js",
-          "resourceType": "Script",
-          "bytes": 18272,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0-bcqp0ke92m1.css",
-          "resourceType": "Stylesheet",
-          "bytes": 17569,
-          "thirdParty": false,
-          "statusCode": 200,
-          "failed": false
-        },
-        {
-          "url": "https://olantis.vercel.app/dashboard",
-          "resourceType": "Document",
-          "bytes": 16087,
+          "bytes": 5571,
           "thirdParty": false,
           "statusCode": 200,
           "failed": false
@@ -321,66 +120,245 @@
       "thirdPartyHeaviest": [],
       "longTaskDetails": [
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3o7ylux8_ie01.js",
-          "startTime": 3362.2,
-          "duration": 309
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/turbopack-2wermtckgezei.js",
+          "startTime": 1680.4,
+          "duration": 113
         },
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/43hz-z3dzvz14.js",
-          "startTime": 3181.2,
-          "duration": 181
+          "url": "Unattributable",
+          "startTime": 780.4,
+          "duration": 52
         },
         {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3cgj4troyf26w.js",
-          "startTime": 1981.2,
-          "duration": 127
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3o7ylux8_ie01.js",
-          "startTime": 2431.2,
-          "duration": 107
-        },
-        {
-          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3o7ylux8_ie01.js",
-          "startTime": 2148.2,
-          "duration": 80
+          "url": "Unattributable",
+          "startTime": 832.4,
+          "duration": 51
         }
       ],
       "failedRequestDetails": [],
       "thirdPartyCpu": [],
       "samples": [
         {
-          "lcp": 1081.2143,
+          "lcp": 927.4951,
           "cls": 0,
-          "tbt": 554,
-          "fcp": 1081.2143,
-          "ttfb": 22,
-          "js": 399448,
-          "css": 18798,
-          "fonts": 29620,
-          "images": 17810,
-          "total": 494531,
-          "requests": 38,
+          "tbt": 108,
+          "fcp": 927.4951,
+          "ttfb": 21,
+          "js": 177157,
+          "css": 9438,
+          "fonts": 29581,
+          "images": 0,
+          "total": 225753,
+          "requests": 15,
           "failedRequests": 0,
           "thirdPartyBytes": 0,
           "thirdPartyRequests": 0,
-          "longTasks": 5,
+          "longTasks": 3,
           "thirdPartyMainThread": 0,
           "consoleErrors": 0,
           "violations": 0
         },
         {
-          "lcp": 1082.2561,
-          "cls": 0.003469823938796031,
-          "tbt": 543,
-          "fcp": 1082.2561,
+          "lcp": 933.7219,
+          "cls": 0,
+          "tbt": 92,
+          "fcp": 933.7219,
           "ttfb": 21,
-          "js": 399313,
-          "css": 18854,
-          "fonts": 29645,
-          "images": 17815,
-          "total": 494373,
-          "requests": 38,
+          "js": 177112,
+          "css": 9561,
+          "fonts": 29574,
+          "images": 0,
+          "total": 225850,
+          "requests": 15,
+          "failedRequests": 0,
+          "thirdPartyBytes": 0,
+          "thirdPartyRequests": 0,
+          "longTasks": 4,
+          "thirdPartyMainThread": 0,
+          "consoleErrors": 0,
+          "violations": 0
+        },
+        {
+          "lcp": 930.4212,
+          "cls": 0,
+          "tbt": 63,
+          "fcp": 930.4212,
+          "ttfb": 24,
+          "js": 177400,
+          "css": 9293,
+          "fonts": 29546,
+          "images": 0,
+          "total": 225816,
+          "requests": 15,
+          "failedRequests": 0,
+          "thirdPartyBytes": 0,
+          "thirdPartyRequests": 0,
+          "longTasks": 3,
+          "thirdPartyMainThread": 0,
+          "consoleErrors": 0,
+          "violations": 0
+        }
+      ]
+    },
+    "mobile::https://olantis.vercel.app/dashboard": {
+      "url": "https://olantis.vercel.app/dashboard",
+      "preset": "mobile",
+      "runs": 3,
+      "finalUrl": "https://olantis.vercel.app/dashboard",
+      "mainDocumentStatus": 200,
+      "capturedAt": "2026-12-15T15:29:39.678Z",
+      "lighthouseVersion": "13.8.0",
+      "chromeVersion": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "metrics": {
+        "lcp": 1081.489,
+        "cls": 0,
+        "tbt": 539,
+        "fcp": 1081.489,
+        "ttfb": 21,
+        "js": 415391,
+        "css": 19246,
+        "fonts": 29605,
+        "images": 17950,
+        "total": 510765,
+        "requests": 40,
+        "failedRequests": 0,
+        "thirdPartyBytes": 0,
+        "thirdPartyRequests": 0,
+        "longTasks": 6,
+        "thirdPartyMainThread": 0,
+        "consoleErrors": 0,
+        "violations": 0
+      },
+      "lcpElement": {
+        "selector": "section.space-y-8 > section.flex > div.min-w-0 > p.mt-1.5",
+        "snippet": "<p class=\"mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white ta…\">"
+      },
+      "heaviest": [
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/06g4s9l6195ze.js",
+          "resourceType": "Script",
+          "bytes": 112434,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0b_va_jhso8to.js",
+          "resourceType": "Script",
+          "bytes": 74134,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0isqs_xvr2eiu.js",
+          "resourceType": "Script",
+          "bytes": 47306,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0c_p5yc3xx3ww.js",
+          "resourceType": "Script",
+          "bytes": 30918,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/media/605ce01b664af129-s.p.0zr6hhvz-h9nw.woff2",
+          "resourceType": "Font",
+          "bytes": 29544,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/3rn75zxt4w968.js",
+          "resourceType": "Script",
+          "bytes": 24496,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0px7sc0010-6h.js",
+          "resourceType": "Script",
+          "bytes": 19059,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/08u5h0_vp2x4n.css",
+          "resourceType": "Stylesheet",
+          "bytes": 18064,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/23rza4wuxaq6n.js",
+          "resourceType": "Script",
+          "bytes": 16488,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        },
+        {
+          "url": "https://olantis.vercel.app/dashboard",
+          "resourceType": "Document",
+          "bytes": 16047,
+          "thirdParty": false,
+          "statusCode": 200,
+          "failed": false
+        }
+      ],
+      "violations": [],
+      "thirdPartyHeaviest": [],
+      "longTaskDetails": [
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0b_va_jhso8to.js",
+          "startTime": 3511.5,
+          "duration": 380
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/06g4s9l6195ze.js",
+          "startTime": 3331.5,
+          "duration": 180
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/turbopack-2wermtckgezei.js",
+          "startTime": 2030.5,
+          "duration": 132
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0b_va_jhso8to.js",
+          "startTime": 2431.5,
+          "duration": 101
+        },
+        {
+          "url": "https://olantis.vercel.app/_next/static/immutable/chunks/0b_va_jhso8to.js",
+          "startTime": 2281.5,
+          "duration": 73
+        }
+      ],
+      "failedRequestDetails": [],
+      "thirdPartyCpu": [],
+      "samples": [
+        {
+          "lcp": 1081.489,
+          "cls": 0,
+          "tbt": 616,
+          "fcp": 1081.489,
+          "ttfb": 21,
+          "js": 415472,
+          "css": 19262,
+          "fonts": 29544,
+          "images": 17747,
+          "total": 510900,
+          "requests": 40,
           "failedRequests": 0,
           "thirdPartyBytes": 0,
           "thirdPartyRequests": 0,
@@ -390,21 +368,41 @@
           "violations": 0
         },
         {
-          "lcp": 1078.8822,
+          "lcp": 1585.4654,
           "cls": 0,
-          "tbt": 390,
-          "fcp": 1078.8822,
-          "ttfb": 20,
-          "js": 399426,
-          "css": 18771,
-          "fonts": 29645,
-          "images": 18004,
-          "total": 494719,
-          "requests": 41,
+          "tbt": 539,
+          "fcp": 1585.4654,
+          "ttfb": 21,
+          "js": 415220,
+          "css": 19241,
+          "fonts": 29605,
+          "images": 17950,
+          "total": 510700,
+          "requests": 40,
           "failedRequests": 0,
           "thirdPartyBytes": 0,
           "thirdPartyRequests": 0,
           "longTasks": 7,
+          "thirdPartyMainThread": 0,
+          "consoleErrors": 0,
+          "violations": 0
+        },
+        {
+          "lcp": 1077.1538,
+          "cls": 0,
+          "tbt": 430,
+          "fcp": 1077.1538,
+          "ttfb": 21,
+          "js": 415391,
+          "css": 19246,
+          "fonts": 29611,
+          "images": 18115,
+          "total": 510765,
+          "requests": 43,
+          "failedRequests": 0,
+          "thirdPartyBytes": 0,
+          "thirdPartyRequests": 0,
+          "longTasks": 6,
           "thirdPartyMainThread": 0,
           "consoleErrors": 0,
           "violations": 0
@@ -417,39 +415,39 @@
       "name": "olantis-electron",
       "url": "https://olantis.vercel.app",
       "runs": 3,
-      "capturedAt": "2026-12-15T14:15:49.279Z",
+      "capturedAt": "2026-12-15T15:29:55.760Z",
       "metrics": {
-        "windowVisible": 395,
-        "viewLoading": 329,
-        "domReady": 630,
-        "revealed": 629,
-        "loadComplete": 733,
-        "loadingToReveal": 309
+        "windowVisible": 387,
+        "viewLoading": 268,
+        "domReady": 889,
+        "revealed": 888,
+        "loadComplete": 990,
+        "loadingToReveal": 618
       },
       "samples": [
         {
-          "windowVisible": 1134,
-          "viewLoading": 543,
-          "domReady": 1186,
-          "revealed": 1186,
-          "loadComplete": 1301,
-          "loadingToReveal": 643
+          "windowVisible": 460,
+          "viewLoading": 348,
+          "domReady": 928,
+          "revealed": 927,
+          "loadComplete": 1065,
+          "loadingToReveal": 579
         },
         {
-          "windowVisible": 346,
-          "viewLoading": 275,
-          "domReady": 585,
-          "revealed": 584,
-          "loadComplete": 698,
-          "loadingToReveal": 309
+          "windowVisible": 371,
+          "viewLoading": 222,
+          "domReady": 840,
+          "revealed": 840,
+          "loadComplete": 965,
+          "loadingToReveal": 618
         },
         {
-          "windowVisible": 395,
-          "viewLoading": 329,
-          "domReady": 630,
-          "revealed": 629,
-          "loadComplete": 733,
-          "loadingToReveal": 300
+          "windowVisible": 387,
+          "viewLoading": 268,
+          "domReady": 889,
+          "revealed": 888,
+          "loadComplete": 990,
+          "loadingToReveal": 620
         }
       ],
       "presentMetrics": [
@@ -469,15 +467,16 @@
         "shell:window-create",
         "shell:window-created",
         "app:window-installed",
-        "entry:resolved",
+        "entry:resolve-timeout",
         "view:navigate",
         "view:did-start-loading",
         "shell:ready-to-show",
         "window:shown",
         "shell:did-finish-load",
+        "window:opaque",
+        "entry:resolved",
         "view:revealed",
         "view:dom-ready",
-        "window:opaque",
         "view:did-finish-load",
         "view:metrics:dom-ready",
         "view:metrics:loaded"
@@ -496,35 +495,35 @@
       "kind": "ui",
       "url": "https://olantis.vercel.app/dashboard",
       "runs": 3,
-      "capturedAt": "2026-12-15T14:15:53.384Z",
+      "capturedAt": "2026-12-15T15:30:15.695Z",
       "metrics": {
-        "navigation": 812.4799999999996,
-        "sidebarReady": 106.34169999999722,
-        "searchFilled": 74.44800000000396,
-        "searchApplied": 6.032900000005611,
-        "duration": 1079.7720999999983
+        "navigation": 845.4178000000029,
+        "sidebarReady": 201.28100000000268,
+        "searchFilled": 97.79940000000352,
+        "searchApplied": 4.615600000004633,
+        "duration": 1138.811099999999
       },
       "samples": [
         {
-          "navigation": 812.4799999999996,
-          "sidebarReady": 80.0083999999988,
-          "searchFilled": 145.70690000000468,
-          "searchApplied": 6.032900000005611,
-          "duration": 1079.7720999999983
+          "navigation": 1063.960699999996,
+          "sidebarReady": 79.93340000000171,
+          "searchFilled": 161.10740000000078,
+          "searchApplied": 32.965500000005704,
+          "duration": 1359.4412000000011
         },
         {
-          "navigation": 522.0154000000039,
-          "sidebarReady": 192.30940000000555,
-          "searchFilled": 74.44800000000396,
-          "searchApplied": 3.1234999999942374,
-          "duration": 806.6140999999989
+          "navigation": 845.4178000000029,
+          "sidebarReady": 228.20780000000377,
+          "searchFilled": 48.462899999998626,
+          "searchApplied": 3.862300000000687,
+          "duration": 1138.811099999999
         },
         {
-          "navigation": 973.1906999999992,
-          "sidebarReady": 106.34169999999722,
-          "searchFilled": 45.81489999999758,
-          "searchApplied": 23.549800000000687,
-          "duration": 1159.3331000000035
+          "navigation": 649.1642999999967,
+          "sidebarReady": 201.28100000000268,
+          "searchFilled": 97.79940000000352,
+          "searchApplied": 4.615600000004633,
+          "duration": 977.1058000000048
         }
       ],
       "presentMetrics": [

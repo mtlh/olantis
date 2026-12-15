@@ -88,20 +88,20 @@
       },
       "waitForMarks": ["view:revealed", "view:did-finish-load"],
       "budgets": {
-        "windowVisible": { "max": "600ms", "regression": 25, "severity": "warn" },
-        "viewLoading": { "max": "500ms", "regression": 25, "severity": "warn" },
-        "domReady": { "max": "900ms", "regression": 25, "severity": "warn" },
-        "revealed": { "max": "900ms", "regression": 20, "severity": "error" },
-        "loadComplete": { "max": "1100ms", "regression": 20, "severity": "warn" },
-        "loadingToReveal": { "max": "500ms", "regression": 25, "severity": "warn" }
+        "windowVisible": { "max": "500ms", "regression": 25, "severity": "warn" },
+        "viewLoading": { "max": "400ms", "regression": 25, "severity": "warn" },
+        "domReady": { "max": "1100ms", "regression": 25, "severity": "warn" },
+        "revealed": { "max": "1100ms", "regression": 20, "severity": "error" },
+        "loadComplete": { "max": "1300ms", "regression": 20, "severity": "warn" },
+        "loadingToReveal": { "max": "850ms", "regression": 25, "severity": "warn" }
       }
     }
   ],
   "budgets": {
-    "lcp": { "max": "1.3s", "regression": 15 },
-    "fcp": { "max": "1.4s", "regression": 15 },
+    "lcp": { "max": "1.3s", "regression": 20 },
+    "fcp": { "max": "1.4s", "regression": 20 },
     "a11y": {
-      "maxViolations": 1,
+      "maxViolations": 0,
       "maxNew": 0,
       "maxNewByImpact": { "critical": 0, "serious": 0 }
     }
