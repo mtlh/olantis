@@ -153,6 +153,7 @@ test("the refresh control shows recent releases with timestamps", () => {
 test("a pending deployment update shows on the web refresh control, anchored above it", () => {
   const sidebar = read("src/components/Sidebar.tsx");
   const banner = read("src/components/DeploymentUpdateBanner.tsx");
+  const panel = read("src/components/DesktopChangesPanel.tsx");
   const watcher = read("src/components/useDeploymentUpdate.ts");
   const css = read("src/app/base.css");
 
@@ -163,6 +164,11 @@ test("a pending deployment update shows on the web refresh control, anchored abo
   assert.match(sidebar, /side=\{rail \? "right" : "top"\} align="end"/, "the panel opens above the control (right of the rail)");
   assert.match(sidebar, /updateAutoOpen/, "the panel opens on its own when the update lands");
   assert.match(sidebar, /setClosedUpdateId\(pendingId\)/, "closing the panel keeps the pending control for reopening");
+  assert.doesNotMatch(sidebar, /mb-2 border-b border-white/, "the update and the feed are not two stacked sections");
+  assert.match(sidebar, /<DesktopChangesPanel[\s\S]*?embedded/, "the feed merges into the update panel as one layout");
+  assert.match(panel, /embedded \? "update-banner__merged/, "the merged feed carries the in-panel divider");
+  assert.match(panel, /if \(embedded && releases\.length === 0/, "an empty feed adds no heading or empty line under the update notes");
+  assert.match(panel, /hideUpdateOffer/, "the merged layout does not duplicate the installer offer");
 
   assert.match(watcher, /export function useHasDeploymentUpdateAnchor/, "the banner can tell a claim is held");
   assert.match(banner, /if \(anchored \|\| update === null\) return null/, "the banner stands down behind the sidebar claim");

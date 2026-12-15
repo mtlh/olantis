@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { ArrowDownToLine, ArrowUpRight, RefreshCw } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -30,10 +31,14 @@ import {
  * the root layout renders on routes whose Tailwind entry does not scan this
  * file (landing, not-found), where utility classes would silently vanish.
  */
-export function DeploymentUpdateDetails({ update, onReload, onDismiss }: {
+export function DeploymentUpdateDetails({ update, onReload, onDismiss, children }: {
   update: DeploymentUpdateState;
   onReload: () => void;
   onDismiss: () => void;
+  /** Extra changelog content (the sidebar's recent-releases feed) merged into
+   * this same layout below the update notes, so the panel reads as one
+   * announcement with its actions last — never two stacked sections. */
+  children?: ReactNode;
 }) {
   const { notes, desktopUpdate } = update;
   const hasDesktopInstaller = desktopUpdate?.downloadUrl != null;
@@ -67,6 +72,8 @@ export function DeploymentUpdateDetails({ update, onReload, onDismiss }: {
           </ul>
         </>
       )}
+
+      {children}
 
       <div className="update-banner__actions">
         {desktopUpdate && hasDesktopInstaller ? (

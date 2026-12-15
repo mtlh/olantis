@@ -208,6 +208,9 @@ body {
 }
 .update-banner__notes li { overflow-wrap: break-word; }
 .update-banner__notes li::marker { color: #71717a; }
+/* Changelog merged into the update panel (sidebar home): one divider inside
+   the single layout, not a seam between two stacked sections. */
+.update-banner__merged { margin-top: 0.75rem; border-top: 1px solid rgba(255, 255, 255, 0.06); padding-top: 0.75rem; }
 .update-banner__actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 @media (min-width: 640px) {
   .update-banner { left: 1rem; right: auto; width: 26rem; max-width: calc(100vw - 2rem); }

@@ -568,8 +568,10 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
   // The refresh control. In the desktop shell it is a manual read of recent
   // releases (checked before opening, and it never downloads, installs or
   // restarts). A pending deployment update — on web too, where the control
-  // otherwise does not render — lights it amber with a dot, auto-opens its
-  // panel above the control, and stacks the reload offer on top of the feed.
+  // otherwise does not render — lights it amber with a dot and auto-opens its
+  // panel above the control. When both are present they render as ONE layout
+  // (update notes, then the releases feed inside the same panel, actions
+  // last), not as two stacked sections.
   const changesButton = showChangesButton ? (
     <Popover
       open={changesPopoverOpen}
@@ -616,20 +618,30 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
         )}
       </PopoverTrigger>
       <PopoverContent side={rail ? "right" : "top"} align="end" aria-label={pendingUpdate !== null ? changesLabel : "Recent changes"}>
-        {pendingUpdate !== null && (
-          <div className={changes.desktop ? "mb-2 border-b border-white/[0.06] pb-2" : undefined}>
-            <DeploymentUpdateDetails
-              update={pendingUpdate}
-              onReload={deployment.reload}
-              onDismiss={() => {
-                deployment.dismiss();
-                setChangesOpen(false);
-                if (pendingId !== null) setClosedUpdateId(pendingId);
-              }}
-            />
-          </div>
-        )}
-        {changes.desktop && (
+        {pendingUpdate !== null ? (
+          <DeploymentUpdateDetails
+            update={pendingUpdate}
+            onReload={deployment.reload}
+            onDismiss={() => {
+              deployment.dismiss();
+              setChangesOpen(false);
+              if (pendingId !== null) setClosedUpdateId(pendingId);
+            }}
+          >
+            {changes.desktop ? (
+              <DesktopChangesPanel
+                embedded
+                hideUpdateOffer={pendingUpdate.desktopUpdate !== null}
+                state={changes.state}
+                releases={changes.releases}
+                checkedAt={changes.checkedAt}
+                currentVersion={changes.currentVersion}
+                update={changes.update}
+                onRetry={() => { void checkChanges(); }}
+              />
+            ) : undefined}
+          </DeploymentUpdateDetails>
+        ) : changes.desktop ? (
           <DesktopChangesPanel
             state={changes.state}
             releases={changes.releases}
@@ -638,7 +650,7 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
             update={changes.update}
             onRetry={() => { void checkChanges(); }}
           />
-        )}
+        ) : null}
       </PopoverContent>
     </Popover>
   ) : null;
