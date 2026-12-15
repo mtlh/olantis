@@ -2,7 +2,7 @@
 import { type Portfolio, type Account, type Provider, type Holding, type SavedDashboard, useSettings, applyWorkspaceOrder } from "@/lib/store";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Move, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins, Check } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Move, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins } from "lucide-react";
 import { memo, useState, useMemo, useEffect, useLayoutEffect, useCallback, useDeferredValue, useRef, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -59,14 +59,19 @@ const SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]"
 const ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
 
 // The provider named under a portfolio is the only route to an aggregate
-// view, so its selected state is a filled pill with a check — colour alone was
-// invisible at 10px. An ancestor pill (a portfolio of that provider is open)
-// stays quieter so the check keeps meaning "this provider page is showing".
+// view, so its selected state is a filled pill with a small colour dot — the
+// fill alone was invisible at 10px, and a check read as a task tick. An
+// ancestor pill (a portfolio of that provider is open) stays quieter and
+// dot-less, so the dot keeps meaning "this provider page is showing".
 function providerLabelClass(state: "selected" | "ancestor" | undefined, compact = false) {
   const base = `-ml-1.5 flex ${compact ? "min-h-0" : "min-h-6"} w-fit max-w-full items-center gap-1 truncate rounded-full px-1.5 py-0.5 text-left text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30`;
-  if (state === "selected") return `${base} bg-white/[0.10] font-medium text-white ring-1 ring-inset ring-white/15`;
+  if (state === "selected") return `${base} bg-white/[0.12] font-medium text-white ring-1 ring-inset ring-white/20`;
   if (state === "ancestor") return `${base} bg-white/[0.05] text-zinc-100 ring-1 ring-inset ring-white/[0.08]`;
   return `${base} text-zinc-400 hover:text-zinc-200`;
+}
+
+function ProviderActiveDot({ color }: { color: string }) {
+  return <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color }} />;
 }
 
 function RowAccent({ color, state }: { color: string; state?: "selected" | "ancestor" }) {
@@ -1078,7 +1083,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     // The row a child holding was opened from keeps only the accent tick and
     // brighter text, so the sidebar shows the path without competing fills.
     const isAncestorActive = !isActive && selectedPath.portfolioId === portfolio.id;
-    // Exact provider page vs a portfolio inside that provider: the pill check
+    // Exact provider page vs a portfolio inside that provider: the pill dot
     // is reserved for the page itself, the quieter pill marks the ancestor.
     const isProviderSelected = activeProviderId != null && provider?.id === activeProviderId;
     const isProviderAncestor = !isProviderSelected && selectedPath.providerId != null && provider?.id === selectedPath.providerId;
@@ -1133,7 +1138,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                 onClick={() => { if (!provider) return; onSelectProvider?.(provider.id); setMobileOpen(false); }}
                 className={`relative z-10 mt-0.5 ${providerLabelClass(isProviderSelected ? "selected" : isProviderAncestor ? "ancestor" : isAncestorActive ? "ancestor" : undefined)}`}
               >
-                {isProviderSelected && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+                {isProviderSelected && <ProviderActiveDot color={portfolioColor} />}
                 <span className="truncate">{providerName}</span>
               </button>
             ) : (
@@ -1660,7 +1665,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                                     </span>
                                     {directProviderName ? (
                                       <span className={`mt-0.5 ${providerLabelClass(directProviderSelected ? "selected" : undefined, true)}`} title={directProviderSelected ? `${directProviderName} is showing — this holding is included in its total` : undefined}>
-                                        {directProviderSelected && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+                                        {directProviderSelected && <ProviderActiveDot color={accColor} />}
                                         <span className="truncate">{directProviderName}</span>
                                       </span>
                                     ) : (
