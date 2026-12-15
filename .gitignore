@@ -25,6 +25,11 @@
 # local startup benchmarks
 /.bench
 
+# pulse reports are CI artifacts; only the seeded baseline is committed
+/.pulse/*
+!/.pulse/baseline.json
+/.pulse-ci.json
+
 # local UI proof captures (never commit screenshots; see .agents/skills/ui-proof)
 /.screenshots
 
