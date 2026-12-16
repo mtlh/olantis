@@ -10,4 +10,15 @@ function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export { Skeleton }
+/** Phrasing-content skeleton for text lines inside headings, paragraphs and spans. */
+function InlineSkeleton({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="skeleton"
+      className={cn("inline-block animate-pulse rounded-md bg-muted", className)}
+      {...props}
+    />
+  )
+}
+
+export { Skeleton, InlineSkeleton }
