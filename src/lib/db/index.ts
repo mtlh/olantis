@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
+import { createLocalPgDb } from "./local-pg";
 import * as schema from "./schema";
 
 /**
@@ -13,6 +14,7 @@ import * as schema from "./schema";
  * a serverless Postgres.
  */
 function create(url: string) {
+  if (process.env.DB_DRIVER === "pg") return createLocalPgDb(url);
   return drizzle(neon(url), { schema });
 }
 
