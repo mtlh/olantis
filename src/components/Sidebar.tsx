@@ -656,7 +656,7 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
   const signOutLink = (
     <a
       href={isDemo ? "/api/demo?clear=1" : "/logout"}
-      className={buttonVariants({ variant: "ghost", size: "icon-sm", className: isDemo ? "text-amber-400 hover:text-amber-300" : TOOL_BUTTON_CLASS })}
+      className={buttonVariants({ variant: "ghost", size: "icon-sm", className: isDemo ? "text-red-300 hover:text-red-200" : TOOL_BUTTON_CLASS })}
       aria-label={isDemo ? "Exit demo" : "Sign out"}
       title={rail ? undefined : isDemo ? "Exit demo" : "Sign out"}
     >
