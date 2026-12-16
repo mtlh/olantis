@@ -21,20 +21,36 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
   PULSE_VERSION: "0.4.0"
   PULSE_BASE_URL: http://127.0.0.1:4173
-  # Local-preview-only placeholders (see pulse-baseline.yml). The database URL
-  # is the only real repo secret; fork PRs do not receive it and fail the
-  # intended-page guard instead of falling back to auditing production.
+  # Local-preview-only placeholders (see pulse-baseline.yml). The preview talks
+  # to the ephemeral Postgres service container on a local port via DB_DRIVER=pg
+  # (not the Neon HTTP driver), so no repository secret is needed and fork PRs
+  # run the same full audit.
   WORKOS_COOKIE_PASSWORD: pulse-ci-local-preview-cookie-password-0123456789
   DEMO_COOKIE_SECRET: pulse-ci-local-demo-cookie-secret
   WORKOS_CLIENT_ID: client_ci_local_preview_placeholder
   WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
   NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
-  DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+  DB_DRIVER: pg
+  DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/olantis
 
 jobs:
   pulse:
     name: Pulse (local build vs master baseline)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: olantis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d olantis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,6 +78,9 @@ jobs:
           test -s .pulse/baseline.json
 
       - run: npm ci --no-audit --no-fund
+
+      - name: Initialize preview database schema
+        run: node scripts/pulse-db-setup.mjs
 
       # Build THIS branch — the PR head, not master, not production.
       - run: npm run build
