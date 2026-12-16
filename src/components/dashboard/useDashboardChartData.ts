@@ -24,6 +24,8 @@ type UseDashboardChartDataProps = {
   totalValue: number;
   fxRates: FxRates;
   range: ChartRange;
+  /** True while the deferred byPortfolio/byHolding history is still loading. */
+  historyLoading?: boolean;
   /**
    * True before first paint (see useAfterFirstPaint): the series toggle
    * metadata stays empty until a low-priority render, while the chart itself
@@ -49,6 +51,7 @@ export function useDashboardChartData({
   totalValue,
   fxRates,
   range,
+  historyLoading = false,
   deferSeries = false,
   palette = PALETTE,
 }: UseDashboardChartDataProps) {
@@ -58,6 +61,9 @@ export function useDashboardChartData({
     if (activeProvider) {
       const history = filterByRange(providerHistory, range);
       if (!history.length) {
+        // The deferred series is still in flight: return no rows so the chart
+        // shows a loading frame instead of pretending today is the only point.
+        if (historyLoading) return [];
         const dateISO = todayISODate();
         return [{ date: chartDateLabel(dateISO), dateISO, total: providerValue }];
       }
@@ -67,6 +73,7 @@ export function useDashboardChartData({
     if (activePortfolio) {
       const history = filterByRange(byPortfolio[activePortfolio.id]?.data ?? [], range);
       if (!history.length) {
+        if (historyLoading) return [];
         const dateISO = todayISODate();
         const value = holdingsValueGBP(activePortfolio.holdings, fxRates);
         return [{ date: chartDateLabel(dateISO), dateISO, total: value }];
@@ -75,6 +82,7 @@ export function useDashboardChartData({
     }
 
     if (!filteredSnapshots.length) {
+      if (historyLoading) return [];
       const dateISO = todayISODate();
       return [{ date: chartDateLabel(dateISO), dateISO, total: totalValue }];
     }
@@ -93,7 +101,7 @@ export function useDashboardChartData({
       }
       return row;
     });
-  }, [activePortfolio, activeProvider, byPortfolio, filteredSnapshots, fxRates, providerHistory, providerValue, range, totalValue]);
+  }, [activePortfolio, activeProvider, byPortfolio, filteredSnapshots, fxRates, historyLoading, providerHistory, providerValue, range, totalValue]);
 
   const chartDots = useMemo<ValueTimeChartDot[]>(() => {
     if (!chartData.length) return [];

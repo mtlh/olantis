@@ -738,7 +738,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     () => (activeDashboardId ? dashboards.find((dashboard) => dashboard.id === activeDashboardId) ?? null : null),
     [activeDashboardId, dashboards],
   );
-  const { snapshots, byPortfolio, byHolding, moverChanges } = useSnapshots(portfolios, directHoldings, settings.fxRates);
+  const { snapshots, byPortfolio, byHolding, moverChanges, historyLoading } = useSnapshots(portfolios, directHoldings, settings.fxRates);
   const { toast } = useToast();
   const [tradeRequest, setTradeRequest] = useState<{ holding: Holding; type: "buy" | "sell" } | null>(null);
   const [wizardContext, setWizardContext] = useState<{ accountId: string | null; providerId: string | null } | null>(null);
@@ -919,11 +919,13 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     totalValue,
     fxRates: settings.fxRates,
     range,
+    historyLoading,
     // The performance page leads with its series toggle, so only the overview
     // defers it past first paint.
     deferSeries: section === "performance" ? false : !showBelowFold,
     palette,
   });
+  const chartLoading = historyLoading && chartData.length === 0;
   const allocation = usePortfolioAllocation({
     activePortfolio: active,
     portfolios,
@@ -1289,6 +1291,7 @@ range={range}
               holdingCount={accountData.holdings.length}
               latestRefresh={accountData.latestRefresh}
               staleCount={staleCounts.account}
+              historyLoading={historyLoading}
               value={accountData.value}
               cost={accountData.cost}
               gain={accountData.gain}
@@ -1317,6 +1320,7 @@ range={range}
               holdingCount={providerData.holdings.length}
               latestRefresh={providerData.latestRefresh}
               staleCount={staleCounts.provider}
+              historyLoading={historyLoading}
               value={providerData.value}
               cost={providerData.cost}
               gain={providerData.gain}
@@ -1358,6 +1362,7 @@ range={range}
                   showTradeMarkers={settings.showTradeMarkers}
                   surface="panel"
                   className="lg:col-span-3"
+                  loading={chartLoading}
                 />
                 <div className="min-w-0 lg:col-span-2">
                   <AllocationCard allocation={allocation} mode={allocMode} onModeChange={setAllocMode} layout="fill" compactChart surface="panel" />
@@ -1416,6 +1421,7 @@ range={range}
                     showSeriesToggle
                     surface="panel"
                     className="lg:col-span-2"
+                    loading={chartLoading}
                   />
                   <AllocationCard
                     allocation={allocation}

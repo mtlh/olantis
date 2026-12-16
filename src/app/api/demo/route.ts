@@ -195,11 +195,18 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       repairs.push(() => backfillDemoSectors(existingHoldings).catch(() => {}));
     }
     if (demoHistoryIncomplete(eligible, points)) {
-      repairs.push(() =>
+      const repairHistory = () =>
         getLatestFxRates()
           .then((fx) => topUpDemoHistory(userId, eligible, points, withDefaultFxRates(fx.rates)))
-          .catch(() => false),
-      );
+          .catch(() => false);
+      if (deferRepairs) {
+        // History repair must finish before the redirect: the dashboard's first
+        // snapshot fetch runs right after navigation, and if it races this
+        // write it caches the legacy one-day series for the whole session.
+        await repairHistory();
+      } else {
+        repairs.push(repairHistory);
+      }
     }
     // A tenant seeded before custom dashboards existed still gets the two
     // starting layouts, so the sidebar section is populated on return visits.

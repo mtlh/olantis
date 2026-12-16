@@ -59,6 +59,7 @@ type AccountDashboardProps = {
   holdingCount: number;
   latestRefresh: number | null;
   staleCount: number;
+  historyLoading?: boolean;
   value: number;
   cost: number;
   gain: number;
@@ -86,6 +87,7 @@ export function AccountDashboard({
   holdingCount,
   latestRefresh,
   staleCount,
+  historyLoading = false,
   value,
   cost,
   gain,
@@ -177,6 +179,7 @@ export function AccountDashboard({
           totalName={name}
           surface="panel"
           className="min-w-0 lg:col-span-3"
+          loading={historyLoading}
         />
         <div className="min-w-0 lg:col-span-2">
           <AllocationCard allocation={allocation} mode="holding" onModeChange={NOOP} layout="fill" showModeSelector={false} compactChart surface="panel" emptyMessage="No holdings in this account yet" />
