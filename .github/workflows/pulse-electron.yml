@@ -2,11 +2,11 @@ name: Pulse (Electron, manual)
 
 # Manual Windows check for the Electron probe. The web gate lives in
 # pulse-baseline.yml + pulse-pr.yml; the probe cannot run on headless ubuntu
-# and never writes the CI baseline artifact. This builds the branch and
-# audits the full committed .pulse.json against the local production preview
-# on a windows runner (absolute budgets only; no CI baseline is downloaded or
-# updated). The probe's OLANTIS_ELECTRON_URL is ${PULSE_BASE_URL}, so it loads
-# the same local server the page/UI targets measure.
+# and never writes the CI baseline artifact. This builds the branch's web app
+# and Electron binary, serves the production web build locally, and audits the
+# probe action from a derived probe-only config against absolute budgets only
+# (no CI baseline is downloaded or updated). The probe's OLANTIS_ELECTRON_URL
+# is ${PULSE_BASE_URL}, so it loads the same local preview.
 
 on:
   workflow_dispatch:
@@ -23,11 +23,9 @@ env:
   PULSE_VERSION: "0.4.0"
   PULSE_BASE_URL: http://127.0.0.1:4173
   WORKOS_COOKIE_PASSWORD: pulse-ci-local-preview-cookie-password-0123456789
-  DEMO_COOKIE_SECRET: pulse-ci-local-demo-cookie-secret
   WORKOS_CLIENT_ID: client_ci_local_preview_placeholder
   WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
   NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
-  DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
 
 jobs:
   electron:
@@ -50,16 +48,16 @@ jobs:
         shell: bash
         run: node electron/node_modules/electron/install.js
       - run: npm run build
-      - name: Seed demo session from local preview
+      - name: Prepare probe-only CI config
         shell: bash
-        run: node scripts/pulse-demo-cookie.mjs
+        run: node scripts/pulse-electron-config.mjs
       - name: Pulse doctor
         shell: bash
         env:
           PULSE_ELECTRON_BINARY: ${{ github.workspace }}/electron/node_modules/electron/dist/electron.exe
           PULSE_OLANTIS_ELECTRON_DIR: ${{ github.workspace }}/electron
-        run: npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" doctor
-      - name: Pulse audit (full config against local preview)
+        run: npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" doctor -c .pulse-electron.json
+      - name: Pulse audit (Electron probe against local preview)
         id: pulse
         shell: bash
         env:
@@ -67,6 +65,7 @@ jobs:
           PULSE_OLANTIS_ELECTRON_DIR: ${{ github.workspace }}/electron
         run: |
           npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" audit \
+            -c .pulse-electron.json \
             --base-url "$PULSE_BASE_URL" \
             --start "npm run start -- --hostname 127.0.0.1 --port 4173" \
             --wait-for "$PULSE_BASE_URL/" \

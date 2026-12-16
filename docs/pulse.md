@@ -124,9 +124,12 @@ The Electron probe needs an interactive desktop, so it is not part of the
 ubuntu web baseline/gate. Actions → Pulse (Electron, manual) → Run workflow
 builds the current `master` (or dispatched ref) on `windows-latest`, builds the
 Electron binary from the checkout, serves the production web build locally and
-runs the full committed `.pulse.json` with `--base-url` and
-`--start`/`--wait-for`. It has no baseline artifact, so it gates absolute
-budgets only; it never updates or compares against the CI baseline.
+audits the probe action from a derived `.pulse-electron.json` (the canonical
+`.pulse.json` with only the probe action kept) with `--base-url` and
+`--start`/`--wait-for`. The web pages/UI action are gated by the ubuntu
+baseline/PR workflows; the Windows runner only checks the probe, and it has no
+baseline artifact, so it gates absolute budgets only. It never updates or
+compares against the CI baseline.
 
 If you need an ad-hoc production smoke check, run the committed `.pulse.json`
 as-is without `--base-url` and gate absolute budgets only. Do not compare it
