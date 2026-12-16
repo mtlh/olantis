@@ -16,6 +16,10 @@ export type SpaceDefinition = {
   description: string;
   /** Accessible name for the contextual panel's <nav>. */
   navLabel: string;
+  /** Scoped search placeholder shown in the fixed top search slot. */
+  searchPlaceholder: string;
+  /** Accessible name for the search input. */
+  searchLabel: string;
   icon: LucideIcon;
   /** Path prefixes owned by this space. */
   match: (pathname: string) => boolean;
@@ -31,6 +35,8 @@ const DASHBOARD_SPACE: SpaceDefinition = {
   label: "Dashboard",
   description: "Portfolio overview",
   navLabel: "Portfolios and holdings",
+  searchPlaceholder: "Search portfolios & holdings…",
+  searchLabel: "Search portfolios and holdings",
   icon: LayoutDashboard,
   // Custom dashboards are saved views of the portfolio workspace, so they
   // belong to the Dashboard tab rather than an unowned route.
@@ -45,6 +51,8 @@ export const SPACES: readonly SpaceDefinition[] = [
     label: "Performance",
     description: "Growth over time",
     navLabel: "Performance scope",
+    searchPlaceholder: "Search series & benchmarks…",
+    searchLabel: "Search series and benchmarks",
     icon: TrendingUp,
     match: (pathname) => ownsSegment(pathname, "/performance"),
   },
@@ -54,6 +62,8 @@ export const SPACES: readonly SpaceDefinition[] = [
     label: "Watchlist",
     description: "Markets you follow",
     navLabel: "Watchlist symbols",
+    searchPlaceholder: "Filter symbols…",
+    searchLabel: "Filter watchlist symbols",
     icon: Eye,
     match: (pathname) => ownsSegment(pathname, "/watchlist"),
   },
@@ -63,6 +73,8 @@ export const SPACES: readonly SpaceDefinition[] = [
     label: "Goals",
     description: "Savings targets",
     navLabel: "Goals",
+    searchPlaceholder: "Search goals…",
+    searchLabel: "Search goals",
     icon: Target,
     match: (pathname) => ownsSegment(pathname, "/goals"),
   },
@@ -72,6 +84,8 @@ export const SPACES: readonly SpaceDefinition[] = [
     label: "Retirement",
     description: "Projected retirement income",
     navLabel: "Retirement plan inputs",
+    searchPlaceholder: "Search plan inputs…",
+    searchLabel: "Search plan inputs",
     icon: PiggyBank,
     match: (pathname) => ownsSegment(pathname, "/retirement"),
   },
@@ -81,6 +95,8 @@ export const SPACES: readonly SpaceDefinition[] = [
     label: "Settings",
     description: "Preferences",
     navLabel: "Settings categories",
+    searchPlaceholder: "Find a setting…",
+    searchLabel: "Find a setting",
     icon: Settings,
     match: (pathname) => ownsSegment(pathname, "/settings"),
   },

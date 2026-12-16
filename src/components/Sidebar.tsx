@@ -8,7 +8,7 @@ import { LayoutGrid, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRi
 import { Fragment, memo, useState, useMemo, useEffect, useLayoutEffect, useCallback, useDeferredValue, useRef, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
-import { SPACES, spaceForPath, type SpaceDefinition } from "@/lib/spaces";
+import { SPACES, spaceForPath, type SpaceDefinition, type SpaceId } from "@/lib/spaces";
 import { DEFAULT_RETIREMENT_PLAN, type RetirementPlan } from "@/lib/retirement";
 import type { PerformanceSeries } from "@/lib/performance";
 import { PerformanceSidebarPanel } from "@/components/shell/panels/PerformanceSidebarPanel";
@@ -380,8 +380,7 @@ function RailButton({ icon, label, subtitle, rows, holdings, account, active, on
   );
 }
 
-function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo, rail = false }: {
-  activeId: string | null;
+function SidebarToolRow({ onSelect, onClose, lastRefreshLabel, isDemo, rail = false }: {
   onSelect: (id: string | null) => void;
   onClose: () => void;
   lastRefreshLabel: string | null;
@@ -390,6 +389,7 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
 }) {
   const pathname = usePathname();
   const activeSpace = spaceForPath(pathname);
+  const activeSpaceIndex = Math.max(0, SPACES.findIndex((space) => space.id === activeSpace.id));
   const changes = useDesktopChanges();
   // Claiming the update here anchors its panel to this row's refresh
   // control (and stands the root-layout banner down on this page).
@@ -402,7 +402,7 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
       <Link
         href={href}
         onClick={onClose}
-        className={buttonVariants({ variant: active ? "secondary" : "ghost", size: "icon-sm", className: TOOL_BUTTON_CLASS })}
+        className={buttonVariants({ variant: "ghost", size: "icon-sm", className: active ? "text-white hover:bg-transparent hover:text-white dark:hover:bg-transparent" : TOOL_BUTTON_CLASS })}
         aria-label={label}
         title={rail ? undefined : label}
         aria-current={active ? "page" : undefined}
@@ -425,12 +425,12 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
   const dashboardButton = activeSpace.id === "dashboard" ? (
     withTip("Dashboard", "Portfolio overview",
       <Button
-        variant={activeId === null ? "secondary" : "ghost"}
+        variant="ghost"
         size="icon-sm"
-        className={TOOL_BUTTON_CLASS}
+        className="text-white hover:bg-transparent hover:text-white dark:hover:bg-transparent"
         onClick={goDashboard}
         aria-label="Dashboard"
-        aria-current={activeId === null ? "page" : undefined}
+        aria-current="page"
         title={rail ? undefined : "Dashboard"}
       >
         {spaceIcon(dashboardSpace)}
@@ -582,11 +582,14 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
     return (
       <div className="border-t p-2" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
         <div className="flex flex-col items-center gap-1">
-          {SPACES.map((space) => (
-            <Fragment key={space.id}>
-              {space.id === "dashboard" ? dashboardButton : renderSpaceLink(space)}
-            </Fragment>
-          ))}
+          <div className="relative flex flex-col items-center gap-1">
+            <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-7 w-7 rounded-lg bg-white/[0.10] ring-1 ring-inset ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ transform: `translate3d(-50%, ${activeSpaceIndex * 32}px, 0)` }} />
+            {SPACES.map((space) => (
+              <Fragment key={space.id}>
+                {space.id === "dashboard" ? dashboardButton : renderSpaceLink(space)}
+              </Fragment>
+            ))}
+          </div>
           <div className="my-1 h-px w-6 bg-white/10" />
           {showChangesButton && withTip(
             changesTipTitle,
@@ -603,11 +606,14 @@ function SidebarToolRow({ activeId, onSelect, onClose, lastRefreshLabel, isDemo,
   return (
     <div className="border-t p-2" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
       <div className="flex items-center gap-1">
-        {SPACES.map((space) => (
-          <Fragment key={space.id}>
-            {space.id === "dashboard" ? dashboardButton : renderSpaceLink(space)}
-          </Fragment>
-        ))}
+        <div className="relative flex items-center gap-1">
+          <span aria-hidden="true" className="pointer-events-none absolute left-0 top-0 h-7 w-7 rounded-lg bg-white/[0.10] ring-1 ring-inset ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ transform: `translate3d(${activeSpaceIndex * 32}px, 0, 0)` }} />
+          {SPACES.map((space) => (
+            <Fragment key={space.id}>
+              {space.id === "dashboard" ? dashboardButton : renderSpaceLink(space)}
+            </Fragment>
+          ))}
+        </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {changesButton}
@@ -666,13 +672,20 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
   const [directShowMenu, setDirectShowMenu] = useState(false);
   const [directQuery, setDirectQuery] = useState("");
   const [expandedPortfolio, setExpandedPortfolio] = useState<Partial<Record<string, boolean>>>({});
-  const [q, setQ] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const pathname = usePathname();
+  const activeSpace = spaceForPath(pathname);
+  // The search slot is shared by every space; its query is remembered per
+  // space for the session, so swapping tabs leaves the input in place.
+  const [spaceQueries, setSpaceQueries] = useState<Partial<Record<SpaceId, string>>>({});
+  const q = spaceQueries[activeSpace.id] ?? "";
+  const setQ = useCallback((value: string) => {
+    setSpaceQueries((current) => (current[activeSpace.id] === value ? current : { ...current, [activeSpace.id]: value }));
+  }, [activeSpace.id]);
   const activeDashboardId = pathname.startsWith("/dashboards/") ? pathname.split("/").filter(Boolean)[1] ?? null : null;
   const [draggingRow, setDraggingRow] = useState<{ group: string; index: number } | null>(null);
   const [dropRow, setDropRow] = useState<{ group: string; index: number } | null>(null);
@@ -830,7 +843,6 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
   }, [mobileOpen]);
 
   const directHoldings = useMemo(() => holdings ?? [], [holdings]);
-  const activeSpace = spaceForPath(pathname);
   // The specialist panels read the same live total the page uses for goal
   // progress and the retirement pot.
   const workspaceTotal = useMemo(
@@ -1453,19 +1465,10 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     </div>
   );
 
-  const renderActivePanel = (rail: boolean, isDesktop: boolean) => {
-    const collapseControl = isDesktop ? (
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={toggleSidebar}
-        aria-label="Collapse sidebar"
-        title="Collapse sidebar"
-        className="shrink-0 text-zinc-400 hover:text-white"
-      >
-        <PanelLeftClose className="h-4 w-4" />
-      </Button>
-    ) : null;
+  const clearQuery = useCallback(() => setQ(""), [setQ]);
+
+  const renderActivePanel = (rail: boolean) => {
+    const queryProps = { query: q, onClearQuery: clearQuery };
 
     switch (activeSpace.id) {
       case "performance":
@@ -1478,11 +1481,11 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             onResetSeries={() => onResetPerformanceSeries?.()}
             benchmark={benchmark}
             onBenchmarkChange={(value) => onBenchmarkChange?.(value)}
-            collapseControl={collapseControl}
+            {...queryProps}
           />
         );
       case "watchlist":
-        return <WatchlistSidebarPanel rail={rail} collapseControl={collapseControl} />;
+        return <WatchlistSidebarPanel rail={rail} {...queryProps} />;
       case "goals":
         return (
           <GoalsSidebarPanel
@@ -1491,7 +1494,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             currentValue={workspaceTotal}
             dateFormat={settings.dateFormat}
             onNavigate={closeMobileMenu}
-            collapseControl={collapseControl}
+            {...queryProps}
           />
         );
       case "retirement":
@@ -1501,11 +1504,11 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             plan={retirementPlan}
             currentValue={workspaceTotal}
             onJump={jumpToTarget}
-            collapseControl={collapseControl}
+            {...queryProps}
           />
         );
       case "settings":
-        return <SettingsSidebarPanel rail={rail} onJump={jumpToTarget} collapseControl={collapseControl} />;
+        return <SettingsSidebarPanel rail={rail} onJump={jumpToTarget} {...queryProps} />;
       case "dashboard":
         return null;
       default:
@@ -1519,8 +1522,45 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
         <Logo size={36} />
         <Button variant="ghost" size="icon" className="xl:hidden !size-11" aria-label="Close menu" onClick={()=>setMobileOpen(false)}><X className="w-4 h-4"/></Button>
       </div>
+      {!rail && (
+        <div role="search" className="flex shrink-0 items-center gap-1.5 px-3 pt-3 pb-2 xl:pt-5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
+            <Input
+              ref={searchInputRefCallback}
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder={activeSpace.searchPlaceholder}
+              aria-label={activeSpace.searchLabel}
+              className="pl-8 h-9 bg-white/[0.04] border-white/10 text-xs"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                aria-label={activeSpace.id === "dashboard" ? "Clear account search" : `Clear ${activeSpace.searchLabel.toLowerCase()}`}
+                className="absolute right-1 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-zinc-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {isDesktop && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={toggleSidebar}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="shrink-0 text-zinc-400 hover:text-white"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      )}
       {activeSpace.id === "dashboard" ? (
-      <nav key={`dashboard:${rail ? "rail" : "full"}`} aria-label={activeSpace.navLabel} className={`space-panel-enter flex-1 overflow-y-auto ${rail ? "p-2 xl:pt-4" : "p-3 xl:pt-5"}`}>
+      <nav key={`dashboard:${rail ? "rail" : "full"}`} aria-label={activeSpace.navLabel} className={`space-panel-enter flex-1 overflow-y-auto ${rail ? "p-2 xl:pt-4" : "px-3 pb-3 pt-1"}`}>
         {rail ? (
           <div className="flex flex-col items-center gap-1.5">
             <RailTip title="Search" subtitle="Portfolios & holdings">
@@ -1547,27 +1587,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               </Button>
             </RailTip>
           </div>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <div className="relative min-w-0 flex-1">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400"/>
-              <Input ref={searchInputRefCallback} value={q} onChange={e=>setQ(e.target.value)} placeholder="Search portfolios & holdings…" aria-label="Search portfolios and holdings" className="pl-8 h-9 bg-white/[0.04] border-white/10 text-xs"/>
-              {q && <button type="button" onClick={()=>setQ("")} aria-label="Clear account search" className="absolute right-1 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-zinc-400 hover:text-white"><X className="w-3.5 h-3.5"/></button>}
-            </div>
-            {isDesktop && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={toggleSidebar}
-                aria-label="Collapse sidebar"
-                title="Collapse sidebar"
-                className="shrink-0 text-zinc-400 hover:text-white"
-              >
-                <PanelLeftClose className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        )}
+        ) : null}
 
         {rail ? (
           <>
@@ -1602,7 +1622,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             )}
           </>
         ) : (
-        <div className="mt-3">
+        <div>
           <div className="flex items-center gap-2 px-1 mb-2">
             <span className="shrink-0 text-[10px] font-semibold tracking-[0.14em] uppercase text-zinc-400">Portfolios</span>
             {/* The relative label is computed from the server's clock and again from
@@ -1769,7 +1789,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
 
       </nav>
       ) : (
-        <nav key={`${activeSpace.id}:${rail ? "rail" : "full"}`} aria-label={activeSpace.navLabel} className={`space-panel-enter flex-1 overflow-y-auto ${rail ? "p-2 xl:pt-4" : "p-3 xl:pt-5"}`}>
+        <nav key={`${activeSpace.id}:${rail ? "rail" : "full"}`} aria-label={activeSpace.navLabel} className={`space-panel-enter flex-1 overflow-y-auto ${rail ? "p-2 xl:pt-4" : "px-3 pb-3 pt-1"}`}>
           {rail ? (
             <div className="flex flex-col items-center gap-1.5">
               <RailTip title="Expand sidebar" subtitle={activeSpace.label}>
@@ -1784,13 +1804,12 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                   <PanelLeftOpen className="h-4 w-4" />
                 </Button>
               </RailTip>
-              {renderActivePanel(true, false)}
+              {renderActivePanel(true)}
             </div>
-          ) : renderActivePanel(false, isDesktop)}
+          ) : renderActivePanel(false)}
         </nav>
       )}
       <SidebarToolRow
-        activeId={activeId}
         onSelect={onSelect}
         onClose={closeMobileMenu}
         lastRefreshLabel={lastRefresh ? fmtRelative(lastRefresh, settings.dateFormat) : null}

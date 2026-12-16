@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ChevronRight, Database, Palette, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,6 @@ import {
   PanelNote,
   PanelRailButton,
   PanelRowButton,
-  PanelSearch,
   PanelSection,
   PanelTop,
 } from "@/components/shell/panel-ui";
@@ -45,19 +44,20 @@ function isCategoryId(value: string | null): value is CategoryId {
   return CATEGORIES.some((category) => category.id === value);
 }
 
-export function SettingsSidebarPanel({ onJump, collapseControl, rail = false }: {
+export function SettingsSidebarPanel({ onJump, query, onClearQuery, rail = false }: {
   onJump: (targetId: string) => void;
-  collapseControl?: ReactNode;
+  /** Search text from the shared sidebar search slot. */
+  query: string;
+  onClearQuery: () => void;
   rail?: boolean;
 }) {
   const searchParams = useSearchParams();
   const { settings } = useSettings();
   const boot = useWorkspaceBootstrap();
-  const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<CategoryId | null>(null);
   const param = searchParams.get("section");
   const active: CategoryId = picked ?? (isCategoryId(param) ? param : "preferences");
-  const needle = filter.trim().toLowerCase();
+  const needle = query.trim().toLowerCase();
   const filtered = needle
     ? CATEGORIES.filter((category) => `${category.label} ${category.keywords}`.toLowerCase().includes(needle))
     : CATEGORIES;
@@ -105,20 +105,14 @@ export function SettingsSidebarPanel({ onJump, collapseControl, rail = false }: 
 
   return (
     <div>
-      <PanelTop title="Settings" meta="Jump to" collapseControl={collapseControl} />
-      <PanelSearch
-        value={filter}
-        onChange={setFilter}
-        placeholder="Find a setting…"
-        label="Find a setting"
-      />
+      <PanelTop title="Settings" meta="Jump to" />
 
       <PanelSection first label="Categories" meta={`${filtered.length} of ${CATEGORIES.length}`}>
         {filtered.length === 0 ? (
           <PanelEmpty
-            title={`No settings match “${filter.trim()}”`}
+            title={`No settings match “${query.trim()}”`}
             description="Try currency, palette, import or export."
-            action={<Button variant="ghost" size="sm" onClick={() => setFilter("")}>Clear search</Button>}
+            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
           />
         ) : filtered.map((category) => {
           const Icon = category.icon;

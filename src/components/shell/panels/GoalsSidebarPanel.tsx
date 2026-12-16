@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Plus, Target, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,14 +67,17 @@ export function GoalsSidebarPanel({
   currentValue,
   dateFormat,
   onNavigate,
-  collapseControl,
+  query,
+  onClearQuery,
   rail = false,
 }: {
   initialGoals?: Goal[];
   currentValue: number;
   dateFormat: string;
   onNavigate?: () => void;
-  collapseControl?: ReactNode;
+  /** Search text from the shared sidebar search slot. */
+  query: string;
+  onClearQuery: () => void;
   rail?: boolean;
 }) {
   const storedGoals = useStoredGoals();
@@ -97,8 +100,12 @@ export function GoalsSidebarPanel({
     return palette[index % palette.length]?.value ?? FALLBACK_COLOR;
   };
 
-  const activeGoals = sorted.filter((goal) => currentValue < goal.targetValue);
-  const achievedGoals = sorted.filter((goal) => currentValue >= goal.targetValue);
+  const needle = query.trim().toLowerCase();
+  const filteredGoals = needle === ""
+    ? sorted
+    : sorted.filter((goal) => goal.name.toLowerCase().includes(needle) || goal.targetDate.includes(needle));
+  const activeGoals = filteredGoals.filter((goal) => currentValue < goal.targetValue);
+  const achievedGoals = filteredGoals.filter((goal) => currentValue >= goal.targetValue);
 
   const toggleAdd = () => {
     setAdding((open) => !open);
@@ -138,6 +145,7 @@ export function GoalsSidebarPanel({
       const saved: Goal = { id, name: trimmed, targetValue: numericTarget, targetDate };
       setStoredGoals([...goalList, saved]);
       setAdding(false);
+      onClearQuery();
       focusGoal(saved.id);
       onNavigate?.();
     } catch (cause: unknown) {
@@ -201,7 +209,6 @@ export function GoalsSidebarPanel({
       <PanelTop
         title="Goals"
         meta={goals !== null && goals.length > 0 ? plural(goals.length, "goal") : undefined}
-        collapseControl={collapseControl}
         actions={(
           <Button
             variant="ghost"
@@ -278,6 +285,14 @@ export function GoalsSidebarPanel({
             title="No goals yet"
             description="Set a target and track progress toward it against your total portfolio."
             action={<Button variant="ghost" size="sm" onClick={toggleAdd}><Plus className="h-3.5 w-3.5" />Add a goal</Button>}
+          />
+        </PanelSection>
+      ) : filteredGoals.length === 0 ? (
+        <PanelSection first label="Goals">
+          <PanelEmpty
+            title={`No goals match “${query.trim()}”`}
+            description="Try another goal name or target year."
+            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
           />
         </PanelSection>
       ) : (

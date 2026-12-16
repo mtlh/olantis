@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,6 @@ import {
   PanelNote,
   PanelRailButton,
   PanelRowButton,
-  PanelSearch,
   PanelSection,
   PanelSkeleton,
   PanelSwitch,
@@ -45,15 +44,16 @@ function matchesFilter(item: WatchItem, query: string) {
   return item.symbol.toLowerCase().includes(needle) || item.name.toLowerCase().includes(needle);
 }
 
-export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
-  collapseControl?: ReactNode;
+export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
+  /** Search text from the shared sidebar search slot. */
+  query: string;
+  onClearQuery: () => void;
   rail?: boolean;
 }) {
   const { items: storedItems, hiddenIds, loading, saving, error } = useWatchlistState();
   const items = storedItems ?? EMPTY_ITEMS;
-  const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
-  const [query, setQuery] = useState("");
+  const [symbolQuery, setSymbolQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>(EMPTY_RESULTS);
   const [searching, setSearching] = useState(false);
   const [formError, setFormError] = useState("");
@@ -62,7 +62,7 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
   const isLoading = storedItems === null && loading;
   const loadFailed = storedItems === null && !loading;
   const shownCount = items.filter((item) => !hiddenIds.has(item.id)).length;
-  const visibleItems = items.filter((item) => matchesFilter(item, filter));
+  const visibleItems = items.filter((item) => matchesFilter(item, query));
   const alert = formError || error;
   // Only confirm an add while the symbol is still in the list, so removing
   // it from the page clears the panel's success note too.
@@ -79,7 +79,7 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
 
   const runSearch = async (event: FormEvent) => {
     event.preventDefault();
-    const q = query.trim();
+    const q = symbolQuery.trim();
     if (!q) return;
     setSearching(true);
     setFormError("");
@@ -116,10 +116,10 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
       setFormError(outcome.error);
       return;
     }
-    setQuery("");
+    setSymbolQuery("");
     setResults(EMPTY_RESULTS);
     setAdding(false);
-    setFilter("");
+    onClearQuery();
     setAddedSymbol(outcome.item.symbol);
   };
 
@@ -150,7 +150,6 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
       <PanelTop
         title="Watchlist"
         meta={items.length > 0 ? `${shownCount} on chart` : undefined}
-        collapseControl={collapseControl}
         actions={(
           <Button
             variant="ghost"
@@ -173,8 +172,8 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
         >
           <div className="flex items-center gap-1.5">
             <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              value={symbolQuery}
+              onChange={(event) => setSymbolQuery(event.target.value)}
               placeholder="Ticker or company"
               aria-label="Search symbols to add"
               autoComplete="off"
@@ -214,13 +213,6 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
         </form>
       )}
 
-      <PanelSearch
-        value={filter}
-        onChange={setFilter}
-        placeholder="Filter symbols…"
-        label="Filter watchlist symbols"
-      />
-
       {message && <p role="status" className="mb-2 px-1 text-[10px] text-emerald-300">{message}</p>}
 
       <PanelSection first label="All symbols" meta={items.length > 0 ? `${shownCount} shown` : undefined}>
@@ -239,9 +231,9 @@ export function WatchlistSidebarPanel({ collapseControl, rail = false }: {
           />
         ) : visibleItems.length === 0 ? (
           <PanelEmpty
-            title={`No matches for “${filter.trim()}”`}
+            title={`No matches for “${query.trim()}”`}
             description="Try another ticker or company name."
-            action={<Button variant="ghost" size="sm" onClick={() => setFilter("")}>Clear filter</Button>}
+            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
           />
         ) : (
           visibleItems.map((item) => {

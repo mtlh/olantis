@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { CalendarRange, ChevronRight, Coins, Landmark, Percent, PiggyBank, Target } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { fmtGBP } from "@/lib/format";
 import { projectRetirement, retirementPlanError, type RetirementPlan } from "@/lib/retirement";
 import { cn } from "@/lib/utils";
 import {
   PANEL_SELECTED_ROW_CLASS,
+  PanelEmpty,
   PanelNote,
   PanelRailButton,
   PanelRowButton,
@@ -29,13 +31,16 @@ export function RetirementSidebarPanel({
   plan,
   currentValue,
   onJump,
-  collapseControl,
+  query,
+  onClearQuery,
   rail = false,
 }: {
   plan: RetirementPlan;
   currentValue: number;
   onJump: (targetId: string) => void;
-  collapseControl?: ReactNode;
+  /** Search text from the shared sidebar search slot. */
+  query: string;
+  onClearQuery: () => void;
   rail?: boolean;
 }) {
   const planError = retirementPlanError(plan);
@@ -78,6 +83,14 @@ export function RetirementSidebarPanel({
     },
   ];
 
+  const needle = query.trim().toLowerCase();
+  const visibleRows = needle === ""
+    ? rows
+    : rows.filter((row) =>
+      row.label.toLowerCase().includes(needle)
+      || row.value.toLowerCase().includes(needle)
+      || row.targetId.toLowerCase().includes(needle));
+
   if (rail) {
     return (
       <div className="mt-3 flex flex-col items-center gap-1.5">
@@ -95,7 +108,7 @@ export function RetirementSidebarPanel({
 
   return (
     <div>
-      <PanelTop title="Retirement" meta="Plan & assumptions" collapseControl={collapseControl} />
+      <PanelTop title="Retirement" meta="Plan & assumptions" />
 
       <PanelSection first label="Plan" meta="Base">
         <div className={cn("flex items-center gap-2 rounded-lg px-2 py-2", PANEL_SELECTED_ROW_CLASS)}>
@@ -109,8 +122,14 @@ export function RetirementSidebarPanel({
         </div>
       </PanelSection>
 
-      <PanelSection label="Plan inputs" meta="Jump to">
-        {rows.map((row) => {
+      <PanelSection label="Plan inputs" meta={needle === "" ? "Jump to" : `${visibleRows.length} of ${rows.length}`}>
+        {visibleRows.length === 0 ? (
+          <PanelEmpty
+            title={`No plan inputs match “${query.trim()}”`}
+            description="Try timeline, contributions, growth or pension."
+            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+          />
+        ) : visibleRows.map((row) => {
           const Icon = row.icon;
           return (
             <PanelRowButton
