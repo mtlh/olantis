@@ -30,9 +30,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **React**: no array indexes as keys, no constructed context values, self-closing components, and no boolean props written as `={true}`.
 
 ## Git Control (this repo only)
-- **Remote**: `origin` = `https://github.com/mtlh/olantis.git` (private). **Branch**: `master` (not `main`) — `origin/HEAD -> origin/master`. Always `master`.
+- **Remote**: `origin` = `https://github.com/mtlh/olantis.git` (public). **Branch**: `master` (not `main`) — `origin/HEAD -> origin/master`. Always `master`.
 - **GitHub CLI on Windows**: `gh` 2.107.0 is installed at `C:\Program Files\GitHub CLI\gh.exe` and resolves in PowerShell (`gh --version` to confirm); if a shell cannot find it, use the full path: `& "C:\Program Files\GitHub CLI\gh.exe" ...`. `--attach` needs 2.99.0+ (`gh pr review --attach` needs 2.107.0+) — on an older `gh`, upgrade from <https://github.com/cli/cli/releases> before attaching screenshots from the CLI. Auth: `mtlh` logged in via keyring, scopes `repo workflow gist read:org`.
-- **Create/check repo**: `& "C:\Program Files\GitHub CLI\gh.exe" repo view mtlh/olantis --json name,visibility,url` → `PRIVATE`. If creating fresh: `& "C:\Program Files\GitHub CLI\gh.exe" repo create olantis --private --source=. --remote=origin` — expect "Name already exists" if linked.
+- **Create/check repo**: `& "C:\Program Files\GitHub CLI\gh.exe" repo view mtlh/olantis --json name,visibility,url` → `PUBLIC` (description/tagline and topics are set on the repo itself — see `gh repo edit`). If creating fresh: `& "C:\Program Files\GitHub CLI\gh.exe" repo create olantis --private --source=. --remote=origin` — expect "Name already exists" if linked.
 - **Workflow**: `git status`; `git diff --stat`; `git add <files>` (e.g. `src/app/page.tsx src/app/dashboard/page.tsx`); `git commit -m "type: message"`; `git push origin master`. Never force push to `master` without explicit ask. Never amend after push. Keep commits concise (e.g. `feat: split routes / and /dashboard, demo -> /dashboard`).
 - **Check before push**: `git log --oneline -3` — latest `d52a6d6 feat: split routes / and /dashboard, demo -> /dashboard`.
 - **Vercel git link**: already `vercel git connect https://github.com/mtlh/olantis.git` → "mtlh/olantis is already connected". `.vercel/project.json` confirms link.

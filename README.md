@@ -4,24 +4,65 @@
 
 <h1 align="center">Olantis</h1>
 
-<p align="center">Your portfolios, beautifully simple.</p>
+<p align="center"><strong>Your portfolios, beautifully simple.</strong></p>
 
-Olantis is a portfolio dashboard built with Next.js and backed by Neon Postgres. The Electron desktop app in this repository opens the same deployed application at `https://olantis.vercel.app`, so desktop and web share the same routes, sign-in, demo experience, API, and user data. Its frameless desktop window has an integrated draggable toolbar, page navigation controls, window buttons, and the Olantis app icon.
+<p align="center">
+  <a href="https://olantis.vercel.app">Live app</a> ·
+  <a href="https://olantis.vercel.app/api/demo">Try the demo</a> ·
+  <a href="https://github.com/mtlh/olantis/releases">Desktop releases</a>
+</p>
 
-## Requirements
+Olantis is a personal finance portfolio dashboard for your ISA, pension, and shares. Track every account in one place, valued daily at closing prices — one valuation, every account, on the same day. We read prices and record values; we never hold your money or your broker login.
 
-- Node.js 24+
-- npm
-- A local `.env.local` for running the Next.js app (see the project setup notes in `AGENTS.md`)
+The same deployed application runs on the web at [olantis.vercel.app](https://olantis.vercel.app) and in the Electron desktop app in this repository, so both share the same routes, sign-in, demo experience, API, and user data.
+
+## Features
+
+- **Accounts, providers, portfolios, holdings** — model your real setup (ISA, SIPP, GIA…) as accounts with providers and portfolios, and record holdings and trades against them.
+- **Daily valuations** — prices refresh from Yahoo Finance on a daily 06:00 UTC Vercel Cron, with historical backfill so performance charts have a continuous series.
+- **Performance vs benchmarks** — compare your history against market benchmarks, with trade markers on the chart.
+- **Watchlist & search** — keep symbols you are considering alongside what you own.
+- **Goals** — savings targets with progress toward a value and date.
+- **Retirement projection** — project retirement income using versioned UK tax-year rules (State Pension, income tax bands, ISA and pension allowances, CGT), labelled by the tax year whose rules apply.
+- **Custom dashboards** — save your own pages from widgets: overview, value chart, allocation, accounts, top holdings, goal progress, retirement income, price freshness, recent trades, and insights.
+- **Demo workspace** — explore populated sample data with no sign-up via **Try demo**.
+- **Web + desktop** — sign in with WorkOS AuthKit on the web, or in the Electron window (Google, Microsoft, Apple, GitHub). Desktop installers are published to [GitHub Releases](https://github.com/mtlh/olantis/releases); the app never updates itself silently — when the desktop shell changes, the in-app refresh control offers the matching installer.
+
+## Tech stack
+
+| Area | Choices |
+| --- | --- |
+| App | Next.js 16 (Turbopack) + React 19, TypeScript |
+| UI | Tailwind CSS 4, shadcn + Base UI, Recharts, Lucide icons |
+| Data | Neon Postgres (serverless) via Drizzle ORM |
+| Auth | WorkOS AuthKit |
+| Market data | Yahoo Finance (`yahoo-finance2`), daily Vercel Cron refresh |
+| Desktop | Electron (Windows NSIS, macOS DMG/ZIP, Linux AppImage/DEB) |
+| Hosting | Vercel |
 
 ## Run the web app
+
+Requirements: Node.js 24+ and npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). To try the full unauthenticated flow without configuring anything, use **Try demo**; the demo workspace is seeded on demand. To test real sign-in locally, copy in a valid `.env.local` first (see below).
+
+### Environment
+
+Local variables live in `.env.local` (never commit real values):
+
+| Variable | Purpose |
+| --- | --- |
+| `WORKOS_CLIENT_ID`, `WORKOS_API_KEY` | WorkOS AuthKit credentials |
+| `WORKOS_REDIRECT_URI`, `NEXT_PUBLIC_WORKOS_REDIRECT_URI` | `http://localhost:3000/callback` locally; `https://olantis.vercel.app/callback` on Vercel |
+| `WORKOS_COOKIE_PASSWORD` | 32+ character random secret for the session cookie |
+| `CRON_SECRET` | Guards `/api/cron/refresh` |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Neon pooled and direct Postgres URLs |
+| `NEON_BRANCH` | Neon branch name (e.g. `production`) |
 
 ## Run the Electron app locally
 
@@ -29,13 +70,17 @@ Open [http://localhost:3000](http://localhost:3000).
 npm run electron:dev
 ```
 
-This starts the local Next.js server on port 3000, waits for it to become ready, then opens it in Electron. Close the Electron window to stop the development server. The desktop app uses the same `.env.local` and backend as the web app; local WorkOS redirect URLs should point to `http://localhost:3000/callback`.
+This starts the local Next.js server on port 3000, waits for it to become ready, then opens it in a frameless Electron window with an integrated draggable toolbar, page navigation controls, and window buttons. Close the window to stop the development server. The desktop app uses the same `.env.local` and backend as the web app, with its own persistent session, separate from your regular browser.
 
-Try the full unauthenticated flow with **Try demo**. To test WorkOS sign-in, configure valid local WorkOS and database environment variables first. Electron keeps its own persistent session, separate from your regular browser.
+Sign-in runs inside the desktop window: WorkOS, AuthKit, and the identity providers AuthKit hands off to (Google, Microsoft, Apple, GitHub) are trusted in-app navigations in `electron/url-policy.cjs`, so the one-time sign-in cookie never has to cross into a browser that does not share the desktop session. Any other link opens in your default browser.
 
-Sign-in runs inside the desktop window. WorkOS, AuthKit, and the identity providers AuthKit hands off to (Google, Microsoft, Apple, GitHub) are trusted in-app navigations in `electron/url-policy.cjs`, so the one-time sign-in cookie never has to cross into a browser that does not share the desktop session. Any other link opens in your default browser.
+For a no-interaction local launch check:
 
-For a no-interaction local launch check, run `npm run electron:smoke`. It starts the same local Next.js server, opens the Electron window, checks that the Olantis landing page rendered, and exits with a pass/fail code.
+```bash
+npm run electron:smoke
+```
+
+It starts the same local server, opens the Electron window, checks the Olantis landing page rendered, and exits with a pass/fail code.
 
 ### Measure startup
 
@@ -43,7 +88,7 @@ For a no-interaction local launch check, run `npm run electron:smoke`. It starts
 npm run bench:startup -- --url https://olantis.vercel.app --runs 8 --json .bench/startup.json
 ```
 
-Each run launches the real app and reads the `OLANTIS-TRACE` marks `electron/main.cjs` emits, so the table covers process bootstrap, app ready, the title-bar window, and the embedded page (TTFB, DOM ready, first paint, the moment the splash is replaced, load) — all in milliseconds from the `electron.exe` spawn. `--fresh-profile` measures a first launch on a new machine, `--exe release/win-unpacked/Olantis.exe` measures the packaged app.
+Each run launches the real app and reads the `OLANTIS-TRACE` marks `electron/main.cjs` emits — process bootstrap, app ready, title-bar window, and the embedded page (TTFB, DOM ready, first paint, splash replaced, load), all in milliseconds from the `electron.exe` spawn. `--fresh-profile` measures a first launch on a new machine; `--exe release/win-unpacked/Olantis.exe` measures the packaged app.
 
 To prove a change helps, measure the old and new main process in one session so machine drift lands on both:
 
@@ -61,25 +106,19 @@ npm run electron:pack  # unpacked app for a quick local packaging check
 npm run electron:dist  # installer for the current operating system
 ```
 
-Installers are written to `release/` (Windows NSIS, macOS DMG/ZIP, Linux AppImage/DEB). The installed app opens the production Olantis site by default. Set `OLANTIS_ELECTRON_URL` only when launching Electron manually to point it at another deployment.
+Installers are written to `release/` (Windows NSIS, macOS DMG/ZIP, Linux AppImage/DEB). The installed app opens the production Olantis site by default; set `OLANTIS_ELECTRON_URL` only when launching Electron manually to point it at another deployment.
 
 ## Publish desktop installers
 
-A push to `master` that touches the desktop shell (`electron/**`, the brand icons, the packaging config in `package.json`, or the electron scripts) runs the GitHub Actions workflow in `.github/workflows/electron-release.yml`. It builds Windows, macOS, and Linux installers and publishes them in a uniquely tagged GitHub Release. Web-only changes skip the workflow entirely, since the installed app already loads the deployed site; run the workflow manually from the Actions tab when you want a fresh installer anyway. The release app points to the same production web deployment, so web updates are reflected in desktop without shipping another installer.
-
-The installed app never downloads or installs an update on its own. The sidebar's refresh control reads recent published GitHub releases, lists what changed with timestamps, and offers the matching installer only when the desktop shell itself changed since the installed build.
+A push to `master` that touches the desktop shell (`electron/**`, the brand icons, the packaging config in `package.json`, or the electron scripts) runs `.github/workflows/electron-release.yml`, which builds Windows, macOS, and Linux installers and publishes them in a uniquely tagged GitHub Release. Web-only changes skip the workflow entirely, since the installed app already loads the deployed site; run the workflow manually from the Actions tab when you want a fresh installer anyway.
 
 ## Checks
 
 ```bash
-npm test
-npm run lint
-npm run typecheck
+npm run check   # lint (warnings fail) + typecheck + tests
 npm run build
 ```
 
-## Pull requests
+## Contributing
 
-Work lands through PRs against `master`; CI in `.github/workflows/ci.yml` must be green before merging. Start from `.github/pull_request_template.md`.
-
-UI changes ship with screenshots in the PR body — before/after for a changed screen, after-only for something new, captured at 1440×900 (plus 390×844 when small screens change) with the demo workspace loaded. It is the fastest way for a reviewer to see the change actually renders. Screenshots are attached to the PR and hosted by GitHub (`gh pr edit --attach`, or drag them into the body); they are never committed, and `docs/screenshots/` only holds curated references linked from a document.
+Work lands through PRs against `master`; CI in `.github/workflows/ci.yml` must be green before merging. Start from `.github/pull_request_template.md`. UI changes ship with screenshots in the PR body — before/after for a changed screen, after-only for something new, at 1440×900 (plus 390×844 when small screens change) with the demo workspace loaded. Screenshots are attached to the PR and hosted by GitHub (`gh pr edit --attach`, or drag them into the body); they are never committed, and `docs/screenshots/` only holds curated references linked from a document.
