@@ -2,7 +2,7 @@
   "name": "olantis",
   "version": "0.1.0",
   "private": true,
-  "description": "Olantis personal finance portfolio dashboard",
+  "description": "Your portfolios, beautifully simple. Personal finance portfolio dashboard for your ISA, pension and shares — web app and Electron desktop.",
   "author": "Olantis",
   "scripts": {
     "dev": "next dev",

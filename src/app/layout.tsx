@@ -19,7 +19,7 @@ const geistSans = Geist({
 });
 export const metadata: Metadata = {
   title: "Olantis — Portfolio Dashboard",
-  description: "Simple portfolio tracker",
+  description: "Your portfolios, beautifully simple. Personal finance portfolio dashboard for your ISA, pension and shares.",
   // Icons come from the metadata file conventions (app/favicon.ico, app/icon.png,
   // app/apple-icon.png) so Next serves content-hashed URLs. Hardcoding them here
   // pinned browsers to stale, un-hashed URLs and kept showing the old icon.
