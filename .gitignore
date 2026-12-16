@@ -25,6 +25,9 @@
 # local startup benchmarks
 /.bench
 
+# local dev harness scratch: Electron/browser profiles and cached demo session
+/.dev/
+
 # pulse reports are CI artifacts; no baseline is committed (CI stores it as the
 # pulse-baseline workflow artifact from master, local runs write it on demand)
 /.pulse/

@@ -70,7 +70,7 @@ Local variables live in `.env.local` (never commit real values):
 npm run electron:dev
 ```
 
-This starts the local Next.js server on port 3000, waits for it to become ready, then opens it in a frameless Electron window with an integrated draggable toolbar, page navigation controls, and window buttons. Close the window to stop the development server. The desktop app uses the same `.env.local` and backend as the web app, with its own persistent session, separate from your regular browser.
+This starts the local Next.js server on port 3000 (or reuses a server already listening there), waits for it to become ready, then opens it in a frameless Electron window with an integrated draggable toolbar, page navigation controls, and window buttons. Close the window to stop a development server this command started; an existing server is left alone. The desktop app uses the same `.env.local` and backend as the web app, with an isolated development profile under `.dev/electron-profile` (so it never collides with an installed Olantis window's single-instance lock) and its own persistent session.
 
 Sign-in runs inside the desktop window: WorkOS, AuthKit, and the identity providers AuthKit hands off to (Google, Microsoft, Apple, GitHub) are trusted in-app navigations in `electron/url-policy.cjs`, so the one-time sign-in cookie never has to cross into a browser that does not share the desktop session. Any other link opens in your default browser.
 
@@ -81,6 +81,33 @@ npm run electron:smoke
 ```
 
 It starts the same local server, opens the Electron window, checks the Olantis landing page rendered, and exits with a pass/fail code.
+
+### Agent and dev harness
+
+Shortcuts for iterating on the web and desktop apps without hand-rolling servers, sign-ins, browser profiles, or screenshots:
+
+```bash
+npm run dev:setup      # new worktree: hardlink node_modules/electron node_modules from a matching checkout + copy .env.local
+npm run electron:demo  # start/reuse :3000 and open Electron already signed into the demo workspace
+npm run dev:clean      # remove .dev/ (profiles, cached demo session)
+
+# Launch Electron with the demo workspace and expose Chrome DevTools Protocol on 9222
+npm run electron:dev -- --demo --cdp
+
+# Drive the web app headlessly (installed Chrome/Edge; actions run in the order given)
+npm run dev:browser -- --demo --wait-for "[data-search-ready]" \
+  --fill "input[aria-label='Search portfolios and holdings']" VWRP \
+  --wait-for "[aria-label='Clear account search']" \
+  --screenshot .screenshots/search.png
+
+# Or drive an already-running Electron window over CDP
+npm run dev:browser -- --cdp 9222 --eval "location.href" --screenshot .screenshots/electron.png
+```
+
+- `electron:dev` probes the lightweight `/api/version` route instead of `/`, so launching Electron never compiles the landing page it does not need. It also terminates the whole Next.js process tree it started when the window closes, leaving no orphaned server holding RAM. `--fresh-profile` wipes the dev profile; `--low-memory` disables GPU compositing (software rendering keeps the same pixels and cuts the Electron GPU process's memory, measured ~64 MB less private memory); `--cdp [port]` enables the DevTools protocol (also `--remote-debugging-port <port>`), only when unpackaged. `electron:demo` and `electron:smoke` use `--low-memory`.
+- `electron:demo` / `electron:dev --demo` calls `GET /api/demo?warm=1` once and caches the signed demo cookie in `.dev/demo-session.json`, then injects it into the isolated Electron profile before the first navigation. It never goes through WorkOS, and packaged builds ignore the env vars behind it.
+- `dev:browser` speaks the Chrome DevTools Protocol directly over Node's built-in WebSocket. It picks the system Chrome/Edge (override with `OLANTIS_BROWSER_PATH`), keeps one reusable `.dev/browser-profile` with a bounded cache, reuses the cached demo cookie, and kills the browser tree on exit. Actions: `--wait-for`, `--wait-text`, `--click`, `--fill <selector> <value>`, `--eval`, `--screenshot`, `--sleep`; options: `--size 1440x900`, `--full-page`, `--target <substring>` (for Electron's shell vs app page), `--timeout`, `--fresh-profile`.
+- `dev:setup` hardlinks dependency files from a sibling worktree whose lockfile matches (`package-lock.json` / `electron/package-lock.json`), so each worktree has real file paths inside it (Turbopack rejects a junctioned `node_modules` pointing outside the project) without duplicating the files on disk. Falls back to `npm ci` when no matching sibling exists (`--no-install` to skip, `--source <dir>` to pick a checkout).
 
 ### Measure startup
 

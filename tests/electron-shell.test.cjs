@@ -270,7 +270,7 @@ test("the main process retries failed loads and recovers dead renderers", () => 
   assert.match(main, /"unresponsive"/);
   assert.doesNotMatch(main, /webContents\.forcefullyCrashRenderer/);
   // Startup opens the rotating log after Electron is ready, never before.
-  assert.match(main, /app\.whenReady\(\)\.then\(\(\) => \{[\s\S]*startFileLogging\(\)/);
+  assert.match(main, /app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]*startFileLogging\(\)/);
 });
 
 test("entry resolution is time-bounded so a cold session store cannot delay navigation", () => {
@@ -284,7 +284,7 @@ test("entry resolution is time-bounded so a cold session store cannot delay navi
   // the re-created-window path (app activate) resolves it afresh.
   assert.match(
     main,
-    /app\.whenReady\(\)\.then\(\(\) => \{[\s\S]*const entryUrl = homeUrlWithTimeout\(\);[\s\S]*installWindowControls\(entryUrl\)/,
+    /app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]*const entryUrl = homeUrlWithTimeout\(\);[\s\S]*installWindowControls\(entryUrl\)/,
   );
   assert.match(main, /function installWindowControls\(entryUrl = homeUrlWithTimeout\(\)\)/);
 });
