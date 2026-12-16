@@ -90,8 +90,8 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const accountRows = typed[0];
   const providerRows = typed[1];
   const portfolioRows = typed[2];
-  const totalSnapshots = typed[3];
-  const perHoldingSnapshots = typed[4];
+  let totalSnapshots = typed[3];
+  let perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
   const retirementRow = typed[6].at(0) ?? null;
   // Already restricted to `shares > 0` by the query, so no second filter pass.
@@ -105,12 +105,12 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // well as in `/api/demo`, because a visitor can open /dashboard directly
   // with a cookie from a previous session and never hit the seeding endpoint.
   //
-  // The repair runs in `after()` — after this response has streamed — instead
-  // of blocking the first paint on a benchmark read, history writes and a
-  // re-read of both series. The paint renders from the rows already loaded;
-  // a repaired series arrives with the next snapshots refresh/navigation.
-  // Demo-only and idempotent: a complete tenant costs one pass over rows we
-  // have already loaded to schedule (the writes themselves no-op).
+  // A missing history is completed before this response is returned: clients
+  // fetch `/api/snapshots` immediately after paint, and if the repair ran in
+  // `after()` that request could read the legacy one-day series and leave the
+  // portfolio/holding charts stuck on it. A complete tenant takes the cheap
+  // local check and pays no extra round trip. The rebase (which needs the
+  // stored benchmark path) still runs after the response.
   if (isDemoUserId(userId)) {
     const demoRates = withDefaultFxRates(fx.rates);
     const demoHoldings = liveHoldings.map((h) => ({
@@ -122,11 +122,22 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       currency: h.currency,
     }));
     const pointsByHolding = countPointsByHolding(perHoldingSnapshots);
+    const repaired = await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
+    if (repaired) {
+      // Re-read only in the repair case so the first paint, moverChanges and
+      // the subsequent snapshot endpoints all agree on the completed series.
+      const [nextTotal, nextHolding] = await db.batch([
+        db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
+        db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+      ]);
+      totalSnapshots = nextTotal;
+      perHoldingSnapshots = nextHolding;
+    }
     const repairDemoHistory = async () => {
       const rebased = await rebaseDemoHistory(userId, demoHoldings, totalSnapshots, demoRates).catch(() => false);
       // After a rebase the series is complete and current, so the top-up below
       // would be a no-op anyway; skip it to avoid a second write wave.
-      if (!rebased) {
+      if (!rebased && !repaired) {
         await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
       }
     };

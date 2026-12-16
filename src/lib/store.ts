@@ -476,15 +476,20 @@ function readSaveDataMode(): boolean {
 export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] = [], fxRates: FxRates = DEFAULT_FX_RATES) {
   const boot = useWorkspaceBootstrap();
   const [data, setData] = useState<SnapResponse>(boot?.snapshots ?? { total: [], byPortfolio: {} });
+  const [historyLoading, setHistoryLoading] = useState(!boot || Boolean(boot.snapshotsDeferred));
   const refresh = useCallback(async () => {
     try {
-      const r = await fetch("/api/snapshots");
+      // The trimmed bootstrap payload omits byPortfolio/byHolding; never let a
+      // cached pre-repair response stand in for the full series.
+      const r = await fetch("/api/snapshots", { cache: "no-store" });
       if (!r.ok) return;
       const j: unknown = await r.json();
       if (Array.isArray(j)) setData({ total: j as Snapshot[], byPortfolio: {} });
       else setData(j as SnapResponse);
     } catch {
       /* keep previous data */
+    } finally {
+      setHistoryLoading(false);
     }
   }, []);
   // A trimmed first payload (snapshotsDeferred) carries total + moverChanges
@@ -619,7 +624,7 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
     };
   }, [earliestPurchase, data.total, refresh]);
 
-  return { snapshots: data.total, byPortfolio: data.byPortfolio, byHolding: data.byHolding, moverChanges: data.moverChanges, refresh };
+  return { snapshots: data.total, byPortfolio: data.byPortfolio, byHolding: data.byHolding, moverChanges: data.moverChanges, historyLoading, refresh };
 }
 
 export function useHoldings() {

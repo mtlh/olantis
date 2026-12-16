@@ -3,6 +3,7 @@
 import { memo, useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useChartZoom, ZoomResetButton, ZoomSelectionArea } from "@/components/ChartZoom";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
@@ -53,6 +54,8 @@ type ValueTimeChartProps = {
   /** Chart plot height utility. Defaults to `h-[320px]`. */
   heightClassName?: string;
   className?: string;
+  /** Show a loading frame while the series is still being fetched. */
+  loading?: boolean;
 };
 
 const TOOLTIP_STYLE = {
@@ -83,6 +86,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
   surface = "glass",
   heightClassName = "h-[320px]",
   className = "",
+  loading = false,
 }: ValueTimeChartProps) {
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(() => new Set(["total"]));
   const [mode, setMode] = useState<"value" | "percent">("percent");
@@ -174,7 +178,15 @@ export const ValueTimeChart = memo(function ValueTimeChart({
     return currency ? fmtPrice(n, currency) : fmtGBP(n);
   };
 
-  const renderChart = (heightClass: string) => (
+  const renderChart = (heightClass: string) => {
+    if (loading) {
+      return (
+        <div className={`${heightClass} select-none`} role="status" aria-busy="true" aria-label={`Loading ${title}`}>
+          <Skeleton className="h-full w-full rounded-lg bg-white/[0.04]" />
+        </div>
+      );
+    }
+    return (
     <>
       <div className={`${heightClass} select-none`} role="img" aria-label={`${title} chart`}>
         <ResponsiveContainer width="100%" height="100%">
@@ -229,7 +241,8 @@ export const ValueTimeChart = memo(function ValueTimeChart({
         </div>
       )}
     </>
-  );
+    );
+  };
 
   return (
     <>

@@ -119,6 +119,7 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
     };
   }, [isListed, holding.symbol, holding.exchange, range]);
 
+  const snapshotLoading = snapSeriesFull === null;
   const hasValueSeries = (snapSeriesFull?.length ?? 0) >= 2;
   const snapSeries = useMemo(
     () => (hasValueSeries ? filterByRange(snapSeriesFull ?? [], range) : null),
@@ -242,7 +243,9 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
       />
 
       <div className="flex flex-col gap-6">
-        {isManual && !hasValueSeries ? (
+        {snapshotLoading ? (
+          <ChartPlaceholder title="Value over time" range={range} onRangeChange={pickRange} message="Loading value history…" />
+        ) : isManual && !hasValueSeries ? (
           <ChartPlaceholder
             title={chartTitle}
             range={range}
