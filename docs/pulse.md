@@ -90,12 +90,15 @@ never a committed source of truth: CI baselines come only from the
 ### Baseline (`.github/workflows/pulse-baseline.yml`)
 
 Runs on pushes to `master` and `workflow_dispatch`. It is the **only baseline
-writer**: builds `master`'s production bundle, serves it locally with
-`--start` / `--wait-for`, seeds the demo tenant from the local
-`/api/demo?warm=1`, audits the web targets with `--base-url` +
-`--update-baseline --fail-on none`, and uploads `.pulse/baseline.json` as the
-`pulse-baseline` artifact (90-day retention). An audit that cannot run exits 2
-and uploads nothing, leaving the previous artifact in place.
+writer**: downloads the previous successful `master` baseline first (so the
+report and step summary track the benchmark delta across merges), builds
+`master`'s production bundle, serves it locally against the ephemeral
+`postgres:17` service container with `--start` / `--wait-for`, seeds the demo
+tenant from the local `/api/demo?warm=1`, audits the web targets with
+`--base-url` + `--update-baseline --fail-on none`, and uploads
+`.pulse/baseline.json` as the `pulse-baseline` artifact (90-day retention). It
+is a capture, never a gate. An audit that cannot run exits 2 and uploads
+nothing, leaving the previous artifact in place.
 
 The bootstrap ordering matters: a PR cannot download an artifact `master` has
 not produced yet. Land this workflow first, run it once on `master` (push or
@@ -136,7 +139,9 @@ baseline/PR workflows; the Windows runner only checks the probe, and it has no
 baseline artifact, so it gates absolute budgets only. It never updates or
 compares against the CI baseline.
 
-If you need an ad-hoc production smoke check, run the committed `.pulse.json`
-as-is without `--base-url` and gate absolute budgets only. Do not compare it
-against the CI baseline artifact: production is a different environment and is
-not the PR gate.
+CI does not audit deployed production: `pulse-baseline.yml` and `pulse-pr.yml`
+both compare local production builds in the same environment. If you need an
+ad-hoc production smoke check, run the committed `.pulse.json` as-is without
+`--base-url` and gate absolute budgets only. Do not compare it against the CI
+baseline artifact: production is a different environment and is not the PR
+gate.
