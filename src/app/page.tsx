@@ -96,6 +96,7 @@ export default async function Home() {
             >
               Sign in
             </a>
+            <button type="button" className="h-11 w-11 rounded-md bg-white/10" />
           </div>
 
           <p className="rise mt-4 max-w-[44ch] text-[15px] leading-relaxed text-zinc-300" style={{ animationDelay: "140ms" }}>
