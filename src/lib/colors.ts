@@ -36,7 +36,7 @@ export function tintColor(color: string, amount: number) {
   } catch { return color; }
 }
 
-export const TINT_STEPS = [0, 0.18, -0.18, 0.32, -0.32, 0.12, -0.12] as const;
+const TINT_STEPS = [0, 0.18, -0.18, 0.32, -0.32, 0.12, -0.12] as const;
 
 export function portfolioTint(
   base: string | null | undefined,
@@ -44,7 +44,10 @@ export function portfolioTint(
   palette: readonly PaletteColor[] = PALETTE,
 ) {
   if (!base) return palette.at(index < 0 ? 0 : index % palette.length)?.value ?? PALETTE.at(0)?.value ?? "#60a5fa";
-  return tintColor(base, TINT_STEPS[index % TINT_STEPS.length]);
+  // Wrap negative indexes too: JS `%` keeps the sign, so TINT_STEPS[-1] was
+  // undefined and tintColor produced rgb(NaN, NaN, NaN).
+  const step = TINT_STEPS[((index % TINT_STEPS.length) + TINT_STEPS.length) % TINT_STEPS.length];
+  return tintColor(base, step);
 }
 
 type ColorItem = { id: string; color: string | null; sortOrder?: number | null };
@@ -121,7 +124,12 @@ export function resolveProviderColor(
     : palette.at(0)?.value ?? PALETTE.at(0)?.value ?? "#60a5fa";
   return portfolioTint(
     accountColor,
-    orderedIndexInGroup(providers, `account:${provider.accountId}`, (item) => item.accountId, provider.id),
+    orderedIndexInGroup(
+      providers,
+      `account:${provider.accountId}`,
+      (item) => `account:${item.accountId}`,
+      provider.id,
+    ),
     palette,
   );
 }
@@ -142,7 +150,12 @@ export function resolvePortfolioColor(
     const providerColor = resolveProviderColor(provider, providers, accounts, palette);
     return portfolioTint(
       providerColor,
-      orderedIndexInGroup(portfolios, `provider:${provider.id}`, (item) => item.providerId ?? "", portfolio.id),
+      orderedIndexInGroup(
+        portfolios,
+        `provider:${provider.id}`,
+        (item) => (item.providerId ? `provider:${item.providerId}` : ""),
+        portfolio.id,
+      ),
       palette,
     );
   }
@@ -157,7 +170,7 @@ export function resolvePortfolioColor(
       orderedIndexInGroup(
         portfolios,
         `account:${account.id}`,
-        (item) => (item.providerId ? "" : item.accountId ?? ""),
+        (item) => (item.providerId || !item.accountId ? "" : `account:${item.accountId}`),
         portfolio.id,
       ),
       palette,

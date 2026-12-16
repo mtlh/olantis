@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { dashboardWidgetDefinition } from "@/lib/dashboards";
+import { plural } from "@/lib/format";
 import type { SavedDashboard } from "@/lib/store";
 
 type CustomDashboardHomeProps = {
@@ -65,7 +66,7 @@ export function CustomDashboardHome({ dashboards, ready, error, onCreate, onEdit
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{dashboard.name}</span>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-300" />
                   </span>
-                  <span className="mt-1 text-[11px] text-zinc-400">{dashboard.widgets.length} {dashboard.widgets.length === 1 ? "widget" : "widgets"}</span>
+                  <span className="mt-1 text-[11px] text-zinc-400">{plural(dashboard.widgets.length, "widget")}</span>
                   <span className="mt-auto flex flex-wrap gap-1 pt-5">
                     {visibleWidgets.map((widget) => (
                       <span key={widget.id} className="rounded-md border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-zinc-400">

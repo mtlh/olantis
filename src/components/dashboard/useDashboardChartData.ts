@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo } from "react";
 import { resolvePortfolioColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { chartDateLabel, filterByRange, holdingValueGBP, todayISODate, valueByDate, type FxRates } from "@/lib/format";
+import { chartDateLabel, filterByRange, holdingsValueGBP, todayISODate, valueByDate, type FxRates } from "@/lib/format";
 import type { Account, Portfolio, Provider, Snapshot, Transaction } from "@/lib/store";
 import type { PerformanceSeries } from "@/components/dashboard/PerformanceChart";
 import type { ValueTimeChartDot, ValueTimeChartRow, ValueTimeChartSeries } from "@/components/dashboard/ValueTimeChart";
@@ -68,7 +68,7 @@ export function useDashboardChartData({
       const history = filterByRange(byPortfolio[activePortfolio.id]?.data ?? [], range);
       if (!history.length) {
         const dateISO = todayISODate();
-        const value = activePortfolio.holdings.reduce((sum, holding) => sum + holdingValueGBP(holding, fxRates), 0);
+        const value = holdingsValueGBP(activePortfolio.holdings, fxRates);
         return [{ date: chartDateLabel(dateISO), dateISO, total: value }];
       }
       return history.map((snapshot) => ({ date: chartDateLabel(snapshot.date), dateISO: snapshot.date, total: snapshot.value }));

@@ -4,14 +4,13 @@ import { unstable_cache } from "next/cache";
 import {
   BRAND_ICON_VERSION,
   holdingLogoSources,
-  isCashSymbol,
   issuerBrandForHolding,
   providerBrandForName,
   providerLogoSources,
   type LogoSource,
 } from "@/lib/brands";
 import { normalizeLogo } from "@/lib/logo-image";
-import { isListedSymbol } from "@/lib/format";
+import { isCashSymbol, isListedSymbol } from "@/lib/format";
 import { rateLimited } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";

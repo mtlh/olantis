@@ -14,7 +14,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DEFAULT_FX_RATES, fmtGBP, gbpAxisFormatter, holdingCostGBP, holdingValueGBP } from "@/lib/format";
+import { fmtGBP, gbpAxisFormatter, holdingCostGBP, holdingValueGBP, holdingsCostGBP, holdingsValueGBP, withDefaultFxRates } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { useChartAnimation } from "@/lib/use-chart-animation";
 import {
@@ -99,13 +99,13 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
   // sum to the headline pot.
   const accountBuckets = useMemo<RetirementBucketInput[]>(() => {
     if (!boot) return [];
-    const fxRates = { ...DEFAULT_FX_RATES, ...boot.fx.rates };
+    const fxRates = withDefaultFxRates(boot.fx.rates);
     const accountNameById = new Map(boot.accounts.map((account) => [account.id, account.name]));
     const providerNameById = new Map(boot.providers.map((provider) => [provider.id, provider.name]));
     const buckets: RetirementBucketInput[] = [];
     for (const portfolio of boot.portfolios) {
-      const value = portfolio.holdings.reduce((sum, holding) => sum + holdingValueGBP(holding, fxRates), 0);
-      const cost = portfolio.holdings.reduce((sum, holding) => sum + holdingCostGBP(holding, fxRates), 0);
+      const value = holdingsValueGBP(portfolio.holdings, fxRates);
+      const cost = holdingsCostGBP(portfolio.holdings, fxRates);
       if (!(value > 0 || cost > 0)) continue;
       buckets.push({
         kind: classifyRetirementAccount({

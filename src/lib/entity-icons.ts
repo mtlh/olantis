@@ -53,8 +53,3 @@ export function normalizeEntityIcon(value: unknown): EntityIconId | null {
   const id = value.trim().toLowerCase();
   return isEntityIconId(id) ? id : null;
 }
-
-export function entityIconLabel(value: string | null | undefined): string | null {
-  if (!value) return null;
-  return ENTITY_ICON_OPTIONS.find((option) => option.id === value)?.label ?? null;
-}

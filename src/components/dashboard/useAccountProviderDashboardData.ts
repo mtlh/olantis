@@ -3,8 +3,9 @@
 import { useMemo } from "react";
 import type { AllocationItem } from "@/components/dashboard/shared/AllocationCard";
 import { portfolioTint, resolveAccountColor, resolveProviderColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { combineHistories, holdingCostGBP, holdingValueGBP, type FxRates } from "@/lib/format";
+import { combineHistories, holdingCostGBP, holdingValueGBP, pctChange, pctOf, type FxRates } from "@/lib/format";
 import type { Account, Holding, Portfolio, Provider, Snapshot } from "@/lib/store";
+import { sortedByOrder } from "@/lib/utils";
 
 type HistoryIndex = Partial<Record<string, { data: Snapshot[] }>>;
 
@@ -21,13 +22,9 @@ type UseAccountProviderDashboardDataProps = {
   palette?: readonly PaletteColor[];
 };
 
-function sortByOrder<T extends { sortOrder?: number | null }>(items: T[]) {
-  return [...items].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
-}
-
 function getSortOrderIndexes(items: Array<{ id: string; sortOrder?: number | null }>) {
   const indexes = new Map<string, number>();
-  sortByOrder(items).forEach((item, index) => {
+  sortedByOrder(items).forEach((item, index) => {
     if (!indexes.has(item.id)) indexes.set(item.id, index);
   });
   return indexes;
@@ -57,7 +54,7 @@ function createAllocation(holdings: Holding[], totalValue: number, baseColor: st
       name,
       value,
       color: portfolioTint(baseColor, index, palette),
-      pct: (value / totalValue) * 100,
+      pct: pctOf(value, totalValue),
     }));
 }
 
@@ -75,11 +72,11 @@ export function useAccountProviderDashboardData({
 }: UseAccountProviderDashboardDataProps) {
   const account = useMemo(() => {
     const accountProviders = activeAccount
-      ? sortByOrder(providers.filter((provider) => provider.accountId === activeAccount.id))
+      ? sortedByOrder(providers.filter((provider) => provider.accountId === activeAccount.id))
       : [];
     const providerIds = new Set(accountProviders.map((provider) => provider.id));
     const allPortfolios = activeAccount
-      ? sortByOrder(portfolios.filter((portfolio) => portfolio.accountId === activeAccount.id || (portfolio.providerId != null && providerIds.has(portfolio.providerId))))
+      ? sortedByOrder(portfolios.filter((portfolio) => portfolio.accountId === activeAccount.id || (portfolio.providerId != null && providerIds.has(portfolio.providerId))))
       : [];
     const directPortfolios = allPortfolios.filter((portfolio) => !portfolio.providerId);
     const providerDirectHoldings = activeAccount
@@ -159,13 +156,13 @@ export function useAccountProviderDashboardData({
       value,
       cost,
       gain,
-      gainPct: cost ? (gain / cost) * 100 : 0,
+      gainPct: pctChange(gain, cost),
     };
   }, [activeAccount, accounts, byHolding, byPortfolio, directHoldings, fxRates, palette, portfolios, providers]);
 
   const provider = useMemo(() => {
     const providerPortfolios = activeProvider
-      ? sortByOrder(portfolios.filter((portfolio) => portfolio.providerId === activeProvider.id))
+      ? sortedByOrder(portfolios.filter((portfolio) => portfolio.providerId === activeProvider.id))
       : [];
     const directProviderHoldings = activeProvider
       ? directHoldings.filter((holding) => holding.providerId === activeProvider.id)
@@ -214,7 +211,7 @@ export function useAccountProviderDashboardData({
       value,
       cost,
       gain,
-      gainPct: cost ? (gain / cost) * 100 : 0,
+      gainPct: pctChange(gain, cost),
     };
   }, [activeProvider, accounts, byHolding, byPortfolio, directHoldings, fxRates, palette, portfolios, providers]);
 

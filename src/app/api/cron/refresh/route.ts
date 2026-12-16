@@ -3,7 +3,7 @@ import { fetchQuotes, fetchSectors, lookupQuote } from "@/lib/yahoo";
 import { getDb } from "@/lib/db";
 import { holdings, snapshots, portfolioSnapshots, holdingSnapshots, portfolios } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { holdingValueGBP, todayISODate, DEFAULT_FX_RATES } from "@/lib/format";
+import { holdingValueGBP, holdingsValueGBP, isCashSymbol, quoteKey, todayISODate, withDefaultFxRates, DEFAULT_FX_RATES } from "@/lib/format";
 import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
 import { backfillPending } from "@/lib/backfill";
@@ -30,13 +30,11 @@ function isAuthed(req: Request) {
   return timingSafeEqual(a, b);
 }
 
-const quoteKey = (symbol: string, exchange?: string | null) => `${symbol.toUpperCase()}:${(exchange ?? "").toUpperCase()}`;
-
 async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: string }>; force?: boolean }) {
   const db = getDb();
   try { await refreshFxRates(); } catch { /* retain the most recent stored rates */ }
   let fxRates = DEFAULT_FX_RATES;
-  try { fxRates = { ...DEFAULT_FX_RATES, ...(await getLatestFxRates()).rates }; } catch {}
+  try { fxRates = withDefaultFxRates((await getLatestFxRates()).rates); } catch {}
 
   let symbols = body.symbols ?? [];
   // Every tenant is refreshed, demo sessions included. Leaving demo prices
@@ -51,7 +49,7 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   if (!symbols.length) {
     const map = new Map<string, { symbol: string; exchange?: string }>();
     for (const h of refreshableHoldings) {
-      if (/^CASH$/i.test(h.symbol.trim())) continue;
+      if (isCashSymbol(h.symbol)) continue;
       map.set(quoteKey(h.symbol, h.exchange), { symbol: h.symbol, exchange: h.exchange ?? undefined });
     }
     symbols = [...map.values()];
@@ -80,7 +78,7 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
 
   const toUpdate: Array<{ id: string; price: number; currency: string; ts: number }> = [];
   for (const h of refreshableHoldings) {
-    if (/^CASH$/i.test(h.symbol.trim())) { skipped++; continue; }
+    if (isCashSymbol(h.symbol)) { skipped++; continue; }
     const q = lookupQuote(quotes, h.symbol, h.exchange);
     if (!q) continue;
     if (!body.force && h.lastRefreshedAt && unixNow - h.lastRefreshedAt < REFRESH_GUARD_SECONDS) { skipped++; continue; }
@@ -107,7 +105,7 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   const missingSector = new Map<string, { symbol: string; exchange?: string }>();
   for (const h of refreshableHoldings) {
     if (h.sector?.trim()) continue;
-    if (/^CASH$/i.test(h.symbol.trim())) continue;
+    if (isCashSymbol(h.symbol)) continue;
     const key = quoteKey(h.symbol, h.exchange);
     if (!missingSector.has(key) && missingSector.size >= 20) continue;
     missingSector.set(key, { symbol: h.symbol, exchange: h.exchange ?? undefined });
@@ -165,7 +163,7 @@ async function createSnapshots(allHoldings: HoldingRow[], fxRates: Record<string
   const holdingSnapshotRows: Array<{ userId: string; holdingId: string; date: string; value: number }> = [];
 
   for (const [userId, hs] of userHoldings) {
-    const totalValue = hs.reduce((sum, h) => sum + valGBP(h), 0);
+    const totalValue = holdingsValueGBP(hs, fxRates);
     snapshotRows.push({ userId, date: today, value: totalValue });
 
     const userPortfolios = portfoliosByUser.get(userId) ?? [];
@@ -178,7 +176,7 @@ async function createSnapshots(allHoldings: HoldingRow[], fxRates: Record<string
     }
     for (const p of userPortfolios) {
       const phs = pidToHoldings.get(p.id) ?? [];
-      portfolioSnapshotRows.push({ userId, portfolioId: p.id, date: today, value: phs.reduce((sum, h) => sum + valGBP(h), 0) });
+      portfolioSnapshotRows.push({ userId, portfolioId: p.id, date: today, value: holdingsValueGBP(phs, fxRates) });
     }
 
     for (const h of hs) {

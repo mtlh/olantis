@@ -22,8 +22,8 @@ export const POLL_MS = 60_000;
 export const FIRST_POLL_MS = 60_000;
 /** Once an update is known there is nothing urgent left to poll, so the
  * watcher only re-checks occasionally in case an even newer build lands. */
-export const UPDATE_POLL_MS = 300_000;
-export const MAX_POLL_MS = 300_000;
+const UPDATE_POLL_MS = 300_000;
+const MAX_POLL_MS = 300_000;
 /** Event-driven checks (tab refocus, reconnect, …) coalesce inside this. */
 export const EVENT_THROTTLE_MS = 15_000;
 

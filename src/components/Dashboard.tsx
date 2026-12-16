@@ -25,7 +25,7 @@ import { useToast } from "@/components/ui/toast";
 
 import { resolvePortfolioColor } from "@/lib/colors";
 import { usePalette } from "@/lib/palette";
-import { fmtPrice, holdingValueGBP, holdingCostGBP, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import { fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
 import type { HoldingFormData } from "@/components/dashboard/HoldingDialog";
@@ -799,13 +799,13 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   };
 
   const { totalValue, totalCost, totalGain, totalGainPct } = useMemo(() => {
-    const vPort = portfolios.reduce((s, p) => s + p.holdings.reduce((a, h: Holding) => a + holdingValueGBP(h, settings.fxRates), 0), 0);
-    const cPort = portfolios.reduce((s, p) => s + p.holdings.reduce((a, h: Holding) => a + holdingCostGBP(h, settings.fxRates), 0), 0);
-    const vDirect = directHoldings.reduce((s, h: Holding) => s + holdingValueGBP(h, settings.fxRates), 0);
-    const cDirect = directHoldings.reduce((s, h: Holding) => s + holdingCostGBP(h, settings.fxRates), 0);
+    const vPort = portfolios.reduce((s, p) => s + holdingsValueGBP(p.holdings, settings.fxRates), 0);
+    const cPort = portfolios.reduce((s, p) => s + holdingsCostGBP(p.holdings, settings.fxRates), 0);
+    const vDirect = holdingsValueGBP(directHoldings, settings.fxRates);
+    const cDirect = holdingsCostGBP(directHoldings, settings.fxRates);
     const v = vPort + vDirect;
     const c = cPort + cDirect;
-    return { totalValue: v, totalCost: c, totalGain: v - c, totalGainPct: c ? ((v - c) / c) * 100 : 0 };
+    return { totalValue: v, totalCost: c, totalGain: v - c, totalGainPct: pctChange(v - c, c) };
   }, [portfolios, directHoldings, settings.fxRates]);
 
   const overviewPeriodChange = useMemo(
@@ -997,7 +997,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
       cost += holdingCostGBP(holding, settings.fxRates);
     }
     const gain = value - cost;
-    return { value, cost, gain, gainPct: cost ? (gain / cost) * 100 : 0 };
+    return { value, cost, gain, gainPct: pctChange(gain, cost) };
   }, [active, settings.fxRates, totalCost, totalGain, totalGainPct, totalValue]);
   const portfolioChartColor = activeBaseColor ?? palette.at(0)?.value ?? "#60a5fa";
 
@@ -1026,7 +1026,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     if (extra?.symbol && created.id) {
       try {
         let price = 100;
-        try{ const q = await fetch(`/api/quote?symbol=${encodeURIComponent(extra.symbol)}`).then(r=>r.json()); const hit=q[extra.symbol.toUpperCase()] ?? q[`${extra.symbol.toUpperCase()}:`]; if(hit?.price) price=hit.price; } catch{}
+        try{ const q = await fetch(`/api/quote?symbol=${encodeURIComponent(extra.symbol)}`).then(r=>r.json()); const hit=lookupQuote(q, extra.symbol); if(hit?.price) price=hit.price; } catch{}
         await fetch("/api/holdings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

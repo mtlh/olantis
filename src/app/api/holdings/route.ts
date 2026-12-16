@@ -198,7 +198,7 @@ export async function PATCH(req: Request) {
     const upd = updates.get(h.symbol.trim().toUpperCase());
     if (!upd) continue;
     if (h.portfolioId && manualIds.has(h.portfolioId)) { manualSkipped++; continue; }
-    if (/^CASH$/i.test(h.symbol.trim())) { skipped++; continue; }
+    if (isCashSymbol(h.symbol)) { skipped++; continue; }
     if (!force && h.lastRefreshedAt && now - h.lastRefreshedAt < DAY) {
       skipped++;
       const wait = h.lastRefreshedAt + DAY;

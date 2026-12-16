@@ -40,7 +40,7 @@ export type RetirementPlan = {
  */
 export type RetirementAccountKind = "pension" | "isa" | "gia" | "other";
 
-export const RETIREMENT_ACCOUNT_LABELS: Record<RetirementAccountKind, string> = {
+const RETIREMENT_ACCOUNT_LABELS: Record<RetirementAccountKind, string> = {
   pension: "Pension",
   isa: "ISA",
   gia: "GIA (taxable)",
@@ -87,7 +87,7 @@ export function classifyRetirementAccount(names: {
 }
 
 /** Default drawdown share of the pot at retirement withdrawn per year — the classic 4% rule of thumb. */
-export const DEFAULT_WITHDRAWAL_RATE = 0.04;
+const DEFAULT_WITHDRAWAL_RATE = 0.04;
 
 export const DEFAULT_RETIREMENT_PLAN: RetirementPlan = {
   currentAge: 35,
@@ -105,7 +105,7 @@ export const DEFAULT_RETIREMENT_PLAN: RetirementPlan = {
 
 export type RetirementScenarioKey = "cautious" | "expected" | "optimistic";
 
-export const RETIREMENT_SCENARIOS: ReadonlyArray<{ key: RetirementScenarioKey; label: string; growthOffset: number }> = [
+const RETIREMENT_SCENARIOS: ReadonlyArray<{ key: RetirementScenarioKey; label: string; growthOffset: number }> = [
   { key: "cautious", label: "Cautious", growthOffset: -0.015 },
   { key: "expected", label: "Expected", growthOffset: 0 },
   { key: "optimistic", label: "Optimistic", growthOffset: 0.015 },

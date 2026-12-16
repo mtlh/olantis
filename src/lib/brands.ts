@@ -10,8 +10,6 @@
 
 import { isCashSymbol } from "./format.ts";
 
-export { isCashSymbol };
-
 export type BrandKind = "provider" | "issuer" | "both";
 
 export type Brand = {
@@ -193,7 +191,7 @@ export function issuerBrandForHolding(name: string | null | undefined): Brand | 
   return findBrand(name, ["issuer", "both"]);
 }
 
-export function brandFaviconUrl(brand: Brand): string {
+function brandFaviconUrl(brand: Brand): string {
   // sz=256: Google returns the largest favicon it has for the domain (often a
   // 180–256px PNG behind a 128 request), which is the difference between a
   // crisp mark and a blurry 32px smear at tile size.

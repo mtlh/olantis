@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, isNull, notLike, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { holdings, holdingSnapshots, portfolioSnapshots, portfolios, snapshots, transactions } from "@/lib/db/schema";
-import { DEFAULT_FX_RATES, holdingCurrency, holdingValueGBP, isCashSymbol, isListedSymbol, type FxRates } from "@/lib/format";
+import { holdingCurrency, holdingValueGBP, isCashSymbol, isListedSymbol, withDefaultFxRates, type FxRates } from "@/lib/format";
 import { earliestFxDates, getFxRateSeries, getLatestFxRates, importFxHistory } from "@/lib/fx";
 import { loadOwnedHoldings } from "@/lib/ownership";
 import { fetchDailyHistory } from "@/lib/yahoo";
@@ -30,7 +30,7 @@ import {
  * rows carry `origin = 'backfilled'` and are the only ones this module deletes.
  */
 
-export const BACKFILL_MAX_YEARS = 15;
+const BACKFILL_MAX_YEARS = 15;
 const DEFAULT_BATCH = 12;
 const MAX_ATTEMPTS = 3;
 const INSERT_CHUNK = 400;
@@ -207,7 +207,7 @@ export async function backfillUserHistory(userId: string, opts?: { limit?: numbe
     .sort((a, b) => (isoDay(a.purchaseDate) ?? "9999").localeCompare(isoDay(b.purchaseDate) ?? "9999"));
 
   const batch = pending.slice(0, limit);
-  const currentFx: FxRates = { ...DEFAULT_FX_RATES, ...latestFx.rates };
+  const currentFx: FxRates = withDefaultFxRates(latestFx.rates);
   const isConstantHolding = (h: HoldingRow) =>
     (h.portfolioId != null && manualPortfolioIds.has(h.portfolioId)) || isCashSymbol(h.symbol) || !isListedSymbol(h.symbol);
 

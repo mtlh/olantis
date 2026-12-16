@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import { snapshots, portfolioSnapshots, holdingSnapshots, portfolios, holdings, providers, accounts } from "@/lib/db/schema";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
-import { DEFAULT_FX_RATES, holdingValueGBP, todayISODate, rangeCutoff, valueChangeOverRange } from "@/lib/format";
+import { holdingValueGBP, todayISODate, rangeCutoff, valueChangeOverRange, withDefaultFxRates } from "@/lib/format";
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
@@ -102,7 +102,7 @@ export async function GET(req: Request) {
   // Mirror lib/bootstrap.ts: only direct holdings keep a full series, and every
   // holding gets its mover changes precomputed so the client never has to scan
   // a per-holding series for the dashboard movers.
-  const fxRates = { ...DEFAULT_FX_RATES, ...fx.rates };
+  const fxRates = withDefaultFxRates(fx.rates);
   const byHolding: Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }> = {};
   const moverChanges: Record<string, HoldingMoverChanges> = {};
   for (const key of Object.keys(allByHolding)) {

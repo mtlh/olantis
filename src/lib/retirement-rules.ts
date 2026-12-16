@@ -44,7 +44,7 @@ export type RetirementRuleset = {
 };
 
 /** Full new State Pension needs 35 qualifying NI years (minimum 10 for any). */
-export const UK_2026_27: RetirementRuleset = {
+const UK_2026_27: RetirementRuleset = {
   version: "UK-2026-27",
   label: "UK 2026/27 rules",
   statePensionWeekly: 241.3,
@@ -65,7 +65,7 @@ export const UK_2026_27: RetirementRuleset = {
   dividendAllowance: 500,
 };
 
-export const RETIREMENT_RULESETS: Readonly<Record<string, RetirementRuleset>> = {
+const RETIREMENT_RULESETS: Readonly<Record<string, RetirementRuleset>> = {
   [UK_2026_27.version]: UK_2026_27,
 };
 

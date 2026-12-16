@@ -1,4 +1,6 @@
-import { DEFAULT_FX_RATES, type FxRates } from "@/lib/format";
+// Relative import (not the `@/` alias) so the node test runner can load this
+// module directly, as with validation.ts/brands.ts.
+import { DEFAULT_FX_RATES, type FxRates } from "./format.ts";
 
 export type AppSettings = {
   currency: string;

@@ -8,7 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fmtGBP, filterByRange, todayISODate, chartDateLabel, plural } from "@/lib/format";
+import { fmtGBP, fmtSignedGBP, filterByRange, todayISODate, chartDateLabel, pctOf, plural } from "@/lib/format";
+import { signedTone } from "@/components/shared/SignedValue";
 import { usePalette } from "@/lib/palette";
 import { useWorkspaceBootstrap, type Goal, type Snapshot } from "@/lib/store";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
@@ -72,7 +73,7 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
   const goalColor = (index: number) => palette[index % palette.length]?.value ?? FALLBACK_COLOR;
 
   const goalStats = (goal: Goal): GoalStats => {
-    const progress = goal.targetValue > 0 ? currentValue / goal.targetValue * 100 : 0;
+    const progress = pctOf(currentValue, goal.targetValue);
     const remaining = Math.max(0, goal.targetValue - currentValue);
     const daysLeft = Math.max(0, Math.ceil((new Date(`${goal.targetDate}T00:00:00`).getTime() - new Date(`${todayISODate()}T00:00:00`).getTime()) / 86400000));
     const monthsLeft = Math.max(daysLeft / 30.4375, 1 / 30.4375);
@@ -147,7 +148,7 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
   }, [history, currentValue]);
   const chartRows = useMemo(() => filterByRange(allHistory, range).map((row) => {
     const entry: GoalChartRow = { date: row.date, value: row.value };
-    for (const goal of sortedGoals) entry[goal.id] = goal.targetValue > 0 ? row.value / goal.targetValue * 100 : 0;
+    for (const goal of sortedGoals) entry[goal.id] = pctOf(row.value, goal.targetValue);
     return entry;
   }), [allHistory, range, sortedGoals]);
   const chartMax = useMemo(() => {
@@ -164,8 +165,8 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
   const periodChange = startRow && endRow && chartRows.length > 1 ? endRow.value - startRow.value : null;
   const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(dateFormat, { day: "numeric", month: "short", year: "numeric" });
   const rangeLabel = range === "MAX" ? "All" : range;
-  const changeLabel = periodChange === null ? "—" : `${periodChange >= 0 ? "+" : "−"}${fmtGBP(Math.abs(periodChange))}`;
-  const changeTone = periodChange === null ? "text-zinc-400" : periodChange >= 0 ? "text-emerald-400" : "text-red-400";
+  const changeLabel = periodChange === null ? "—" : fmtSignedGBP(periodChange);
+  const changeTone = signedTone(periodChange, "positive");
   const editingNew = draft?.id === null;
   const chartTitle = focusGoal ? "Progress over time" : "Value over time";
 
@@ -177,7 +178,7 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
         <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2">
           {sortedGoals.map((goal, index) => {
             const color = goalColor(index);
-            const progress = goal.targetValue > 0 ? currentValue / goal.targetValue * 100 : 0;
+            const progress = pctOf(currentValue, goal.targetValue);
             return (
               <span key={goal.id} className="inline-flex min-w-0 items-center gap-1.5">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
