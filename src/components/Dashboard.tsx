@@ -23,6 +23,7 @@ import { useToast } from "@/components/ui/toast";
 import { resolvePortfolioColor } from "@/lib/colors";
 import { SIDEBAR_COLLAPSED_WIDTH, useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-layout";
 import { usePalette } from "@/lib/palette";
+import { DEFAULT_RETIREMENT_PLAN, type RetirementPlan } from "@/lib/retirement";
 import { fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
@@ -733,6 +734,22 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   useBrandIconWarmup({ providers, portfolios, holdings: allHoldingsList });
   const { settings } = useSettings();
   const palette = usePalette();
+  const boot = useWorkspaceBootstrap();
+  const [hiddenPerformanceSeries, setHiddenPerformanceSeries] = useState<ReadonlySet<string>>(() => new Set());
+  const togglePerformanceSeries = useCallback((key: string) => {
+    setHiddenPerformanceSeries((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+  const resetPerformanceSeries = useCallback(() => setHiddenPerformanceSeries(new Set()), []);
+  // The sidebar panel and the Retirement page share one controlled plan, so a
+  // slider change on the canvas updates the panel's jump values immediately.
+  const [retirementOverride, setRetirementOverride] = useState<RetirementPlan | null>(null);
+  const retirementPlan = retirementOverride ?? boot?.retirementPlan ?? DEFAULT_RETIREMENT_PLAN;
+  const changeRetirementPlan = useCallback((next: RetirementPlan) => setRetirementOverride(next), []);
   const { dashboards, ready: dashboardsReady, error: dashboardsError, create: createDashboard, update: updateDashboard, remove: removeDashboard } = useDashboards();
   const activeDashboard = useMemo(
     () => (activeDashboardId ? dashboards.find((dashboard) => dashboard.id === activeDashboardId) ?? null : null),
@@ -1145,7 +1162,14 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         onEditDashboard={openEditDashboard}
         onDeleteDashboard={setDashboardToDelete}
         onDeleteAccount={requestDeleteAccount}
-        onDeletePortfolio={requestDeletePortfolio} />
+        onDeletePortfolio={requestDeletePortfolio}
+        performanceSeries={performanceSeries}
+        hiddenSeries={hiddenPerformanceSeries}
+        onTogglePerformanceSeries={togglePerformanceSeries}
+        onResetPerformanceSeries={resetPerformanceSeries}
+        benchmark={benchmark}
+        onBenchmarkChange={setBenchmark}
+        retirementPlan={retirementPlan} />
       ) : (
         <SidebarPlaceholder />
       )}
@@ -1177,17 +1201,17 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
           ) : section === "retirement" ? (
             <section className="space-y-6">
               <PageHeader title="Retirement" />
-              <RetirementPanel currentValue={totalValue} />
+              <RetirementPanel currentValue={totalValue} plan={retirementPlan} onPlanChange={changeRetirementPlan} />
             </section>
           ) : section === "performance" ? (
             <PerformanceChart
               snapshots={snapshots}
               byPortfolio={byPortfolio}
               series={performanceSeries}
-range={range}
+              range={range}
               onRangeChange={pickRange}
               benchmark={benchmark}
-              onBenchmarkChange={setBenchmark}
+              hiddenSeries={hiddenPerformanceSeries}
             />
           ) : section === "dashboards" ? (
             activeDashboard ? (

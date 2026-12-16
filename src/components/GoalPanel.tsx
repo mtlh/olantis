@@ -12,6 +12,8 @@ import { fmtGBP, fmtSignedGBP, filterByRange, todayISODate, chartDateLabel, pctO
 import { signedTone } from "@/components/shared/SignedValue";
 import { usePalette } from "@/lib/palette";
 import { useWorkspaceBootstrap, type Goal, type Snapshot } from "@/lib/store";
+import { setStoredGoals, useStoredGoals } from "@/lib/goals-store";
+import { useGoalFocus } from "@/lib/goal-focus";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { Metric, MetricStrip, METRIC_LABEL } from "@/components/shared/MetricStrip";
 import { ProgressBar } from "@/components/shared/ProgressBar";
@@ -41,10 +43,12 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
   const boot = useWorkspaceBootstrap();
   const serverGoals = boot?.goals;
   const palette = usePalette();
-  const [goalsOverride, setGoalsOverride] = useState<Goal[] | null>(null);
-  // Derived, not copied: a save/remove replaces the bootstrapped list, and the
-  // rest of the page follows it, so there is no state to re-sync.
-  const goals = goalsOverride ?? serverGoals ?? EMPTY_GOALS;
+  const storedGoals = useStoredGoals();
+  const { goalId: pinnedGoalId, focusGoal: setPinnedGoal } = useGoalFocus();
+  // One list shared with the Goals sidebar panel: bootstrap seeds the page,
+  // and every load/save below publishes the next list to the store so both
+  // views stay in step without a syncing effect.
+  const goals = storedGoals ?? serverGoals ?? EMPTY_GOALS;
   const sortedGoals = useMemo(() => sortGoals(goals), [goals]);
   const [draft, setDraft] = useState<GoalDraft | null>(null);
   const [range, setRange] = useState<ChartRange>("MAX");
@@ -55,15 +59,17 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
 
   useEffect(() => {
     // Bootstrap already carried the goals (or proved there aren't any).
-    if (serverGoals !== undefined) return;
+    if (serverGoals !== undefined) {
+      setStoredGoals(serverGoals);
+      return;
+    }
     let cancelled = false;
     void fetch("/api/goals").then(async (response) => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Unable to load goals");
       return (Array.isArray(data) ? data : []) as Goal[];
     }).then((list) => {
-      // Keep any goal saved while the fallback read was in flight.
-      if (!cancelled) setGoalsOverride((current) => current ?? list);
+      if (!cancelled) setStoredGoals(list);
     }).catch((e: unknown) => {
       if (!cancelled) setError(e instanceof Error ? e.message : "Unable to load goals");
     });
@@ -80,9 +86,12 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
     return { progress, remaining, daysLeft, monthlyPace: remaining / monthsLeft, reached: remaining === 0 };
   };
 
-  // The metric band follows the most urgent goal that is still open, so adding
-  // a long-range goal never hides the next milestone.
-  const focusGoal = sortedGoals.find((goal) => currentValue < goal.targetValue) ?? sortedGoals.at(-1) ?? null;
+  // A goal pinned from the sidebar panel focuses the hero and chart. Without a
+  // pin the metric band follows the most urgent goal that is still open, so
+  // adding a long-range goal never hides the next milestone.
+  const pinnedGoal = pinnedGoalId ? sortedGoals.find((goal) => goal.id === pinnedGoalId) ?? null : null;
+  const focusGoal = pinnedGoal ?? sortedGoals.find((goal) => currentValue < goal.targetValue) ?? sortedGoals.at(-1) ?? null;
+  const chartGoals = useMemo(() => pinnedGoal ? [pinnedGoal] : sortedGoals, [pinnedGoal, sortedGoals]);
   const focusStats = focusGoal ? goalStats(focusGoal) : null;
 
   const save = async (event: React.FormEvent) => {
@@ -104,10 +113,7 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
       const data = await response.json() as { id?: string; error?: string };
       if (!response.ok || !data.id) throw new Error(data.error ?? "Could not save goal");
       const saved: Goal = { id: data.id, name: draft.name.trim(), targetValue: Number(draft.targetValue), targetDate: draft.targetDate };
-      setGoalsOverride((current) => {
-        const list = current ?? serverGoals ?? EMPTY_GOALS;
-        return draft.id ? list.map((goal) => goal.id === saved.id ? saved : goal) : [...list, saved];
-      });
+      setStoredGoals(draft.id ? goals.map((goal) => goal.id === saved.id ? saved : goal) : [...goals, saved]);
       setDraft(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -122,7 +128,8 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
     try {
       const response = await fetch(`/api/goals?id=${encodeURIComponent(goal.id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete goal");
-      setGoalsOverride((current) => (current ?? serverGoals ?? EMPTY_GOALS).filter((item) => item.id !== goal.id));
+      setStoredGoals(goals.filter((item) => item.id !== goal.id));
+      if (pinnedGoalId === goal.id) setPinnedGoal(null);
       if (draft?.id === goal.id) setDraft(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -152,14 +159,16 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
     return entry;
   }), [allHistory, range, sortedGoals]);
   const chartMax = useMemo(() => {
-    if (!sortedGoals.length) return 100;
+    if (!chartGoals.length) return 100;
     let max = 100;
     for (const row of chartRows) {
-      for (const goal of sortedGoals) max = Math.max(max, Number(row[goal.id] ?? 0));
+      for (const goal of chartGoals) max = Math.max(max, Number(row[goal.id] ?? 0));
     }
     return Math.ceil(max / 10) * 10;
-  }, [chartRows, sortedGoals]);
+  }, [chartGoals, chartRows]);
 
+  const firstChartGoal = chartGoals.at(0);
+  const primaryChartColor = firstChartGoal ? goalColor(sortedGoals.findIndex((goal) => goal.id === firstChartGoal.id)) : FALLBACK_COLOR;
   const startRow = chartRows.at(0);
   const endRow = chartRows.at(-1);
   const periodChange = startRow && endRow && chartRows.length > 1 ? endRow.value - startRow.value : null;
@@ -176,15 +185,23 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
     <>
       {sortedGoals.length > 0 && (
         <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2">
-          {sortedGoals.map((goal, index) => {
-            const color = goalColor(index);
+          {sortedGoals.map((goal) => {
+            const color = goalColor(sortedGoals.findIndex((entry) => entry.id === goal.id));
             const progress = pctOf(currentValue, goal.targetValue);
+            const pinned = pinnedGoal?.id === goal.id;
             return (
-              <span key={goal.id} className="inline-flex min-w-0 items-center gap-1.5">
+              <button
+                key={goal.id}
+                type="button"
+                onClick={() => setPinnedGoal(pinned ? null : goal.id)}
+                aria-pressed={pinned}
+                title={pinned ? "Show all goals" : `Focus ${goal.name}`}
+                className={`inline-flex min-w-0 items-center gap-1.5 rounded-full px-1.5 py-0.5 transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${pinnedGoal && !pinned ? "opacity-40 hover:opacity-80" : ""}`}
+              >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                 <span className="max-w-[220px] truncate text-[11px] text-zinc-400" title={goal.name}>{goal.name}</span>
                 <span className="text-[11px] tabular-nums text-zinc-400">{progress.toFixed(1)}%</span>
-              </span>
+              </button>
             );
           })}
         </div>
@@ -196,30 +213,30 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
               <AreaChart data={chartRows} margin={{ top: 12, right: 18, left: 4, bottom: 0 }}>
                 <defs>
                   <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={sortedGoals.length ? goalColor(0) : FALLBACK_COLOR} stopOpacity={0.28} />
-                    <stop offset="100%" stopColor={sortedGoals.length ? goalColor(0) : FALLBACK_COLOR} stopOpacity={0.01} />
+                    <stop offset="0%" stopColor={primaryChartColor} stopOpacity={0.28} />
+                    <stop offset="100%" stopColor={primaryChartColor} stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" />
                 <XAxis dataKey="date" tickFormatter={chartDateLabel} minTickGap={28} tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} />
                 <YAxis
-                  domain={sortedGoals.length ? [0, chartMax] : ["auto", "auto"]}
-                  tickFormatter={(value: number) => sortedGoals.length ? `${value}%` : fmtGBP(value)}
+                  domain={chartGoals.length ? [0, chartMax] : ["auto", "auto"]}
+                  tickFormatter={(value: number) => chartGoals.length ? `${value}%` : fmtGBP(value)}
                   tick={{ fontSize: 11, fill: "#8b8b94" }}
                   axisLine={false}
                   tickLine={false}
-                  width={sortedGoals.length ? 48 : 64}
+                  width={chartGoals.length ? 48 : 64}
                 />
                 <Tooltip
                   labelFormatter={(label) => shortDate(label as string)}
-                  formatter={(value, name) => sortedGoals.length
+                  formatter={(value, name) => chartGoals.length
                     ? [`${Number(value).toFixed(1)}%`, String(name)]
                     : [fmtGBP(Number(value)), "Portfolio value"]}
                   contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff" }}
                 />
-                {sortedGoals.length > 0 && <ReferenceLine y={100} stroke="rgba(161,161,170,0.5)" strokeDasharray="5 5" label={{ value: "Target", fill: "#8b8b94", fontSize: 11, position: "insideTopRight" }} />}
-                {sortedGoals.length > 0 ? sortedGoals.map((goal, index) => {
-                  const color = goalColor(index);
+                {chartGoals.length > 0 && <ReferenceLine y={100} stroke="rgba(161,161,170,0.5)" strokeDasharray="5 5" label={{ value: "Target", fill: "#8b8b94", fontSize: 11, position: "insideTopRight" }} />}
+                {chartGoals.length > 0 ? chartGoals.map((goal) => {
+                  const color = goalColor(sortedGoals.findIndex((entry) => entry.id === goal.id));
                   return (
                     <Area
                       key={goal.id}
@@ -227,8 +244,8 @@ export function GoalPanel({ currentValue, history, dateFormat }: { currentValue:
                       dataKey={goal.id}
                       name={goal.name}
                       stroke={color}
-                      fill={sortedGoals.length === 1 ? `url(#${fillId})` : color}
-                      fillOpacity={sortedGoals.length === 1 ? 1 : 0.06}
+                      fill={chartGoals.length === 1 ? `url(#${fillId})` : color}
+                      fillOpacity={chartGoals.length === 1 ? 1 : 0.06}
                       strokeWidth={2}
                       dot={chartRows.length === 1 ? { r: 4, fill: color } : false}
                       activeDot={{ r: 5, fill: color, stroke: "#09090b", strokeWidth: 2 }}

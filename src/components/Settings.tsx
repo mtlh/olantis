@@ -390,7 +390,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
       </MetricStrip>
 
       <div className="divide-y divide-white/[0.06] border-b border-white/[0.06]">
-        <section aria-labelledby="preferences-heading" className="py-6">
+        <section id="settings-preferences" aria-labelledby="preferences-heading" className="py-6">
           <SectionHeading id="preferences-heading" title="Preferences" spacing="none" />
           <div className="mt-4 divide-y divide-white/[0.05]">
             <div className="grid gap-2 py-3.5 first:pt-0 md:grid-cols-[minmax(0,1fr)_15rem] md:items-center md:gap-8">
@@ -452,7 +452,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
           </div>
         </section>
 
-        <details className="group py-6" open>
+        <details id="settings-colour" className="group py-6" open>
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 [&::-webkit-details-marker]:hidden">
             <span className="text-sm font-medium text-white">Colour &amp; icons</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-open:rotate-180" />
@@ -598,7 +598,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
           </div>
         </details>
 
-        <section aria-labelledby="data-heading" className="py-6">
+        <section id="settings-data" aria-labelledby="data-heading" className="py-6">
           <SectionHeading id="data-heading" title="Data & privacy" spacing="none" />
           <div className="mt-4 divide-y divide-white/[0.05]">
             <div className="flex flex-col gap-3 py-3.5 first:pt-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">

@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Contextual sidebar — concept board</title>
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--foreground, #f4f4f5);
+  }
+  .board { display: flex; flex-direction: column; gap: 11px; width: 100%; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; color: var(--foreground, #e4e4e7); }
+
+  /* header */
+  .board-head { padding: 4px 2px 0; }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 10px; font-weight: 650; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--muted-foreground, #a1a1aa);
+  }
+  .kicker i { width: 6px; height: 6px; border-radius: 50%; background: var(--info, #60a5fa); }
+  .board-head h1 {
+    margin: 6px 0 4px; font-size: 24px; line-height: 1.12; letter-spacing: -.025em; font-weight: 680;
+    color: var(--foreground, #fafafa);
+  }
+  .board-head p { margin: 0; max-width: 68ch; font-size: 12.5px; color: var(--muted-foreground, #a1a1aa); }
+
+  /* section cards */
+  .block {
+    background: var(--card, #111113);
+    border: 1px solid var(--border, rgba(255, 255, 255, .09));
+    border-radius: var(--radius, 16px);
+    padding: 14px 16px;
+    min-width: 0;
+  }
+  .sec-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 11px; }
+  .sec-num {
+    flex: none; margin-top: 1px; padding: 2px 6px; border-radius: 6px;
+    border: 1px solid var(--border, rgba(255, 255, 255, .09));
+    font-size: 9.5px; font-weight: 650; letter-spacing: .08em; color: var(--muted-foreground, #a1a1aa);
+    font-variant-numeric: tabular-nums;
+  }
+  .sec-head h2 { margin: 0; font-size: 15px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; color: var(--foreground, #fafafa); }
+  .sec-head p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted-foreground, #a1a1aa); }
+  .sec-head p b { color: var(--foreground, #e4e4e7); font-weight: 550; }
+
+  /* shared icon */
+  .ic { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+  /* ---------------------------------------------------------- */
+  /* 01 · before / after                                        */
+  /* ---------------------------------------------------------- */
+  .shift { display: flex; align-items: stretch; gap: 10px; }
+  .shift-side { flex: 1 1 0; min-width: 0; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px;
+    font-size: 8.5px; font-weight: 650; letter-spacing: .11em; text-transform: uppercase;
+    color: var(--muted-foreground, #a1a1aa);
+  }
+  .tag::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .tag.accent { color: var(--info, #60a5fa); }
+  .minis { display: flex; gap: 7px; }
+  .mini {
+    flex: 1 1 0; min-width: 0; height: 124px; display: flex; flex-direction: column;
+    border-radius: 10px; border: 1px solid rgba(255, 255, 255, .10);
+    background: linear-gradient(180deg, #0d0d10, #09090b);
+    overflow: hidden; color: #d4d4d8;
+  }
+  .mini-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 6px 6px 5px; border-bottom: 1px solid rgba(255, 255, 255, .055);
+  }
+  .mini-title { font-size: 7.5px; font-weight: 650; color: #f4f4f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-head .ic { width: 7px; height: 7px; color: #6c6c75; flex: none; }
+  .mini-body { flex: 1; min-height: 0; padding: 6px 6px 4px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; position: relative; }
+  .mini-body::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: linear-gradient(180deg, transparent, #09090b); }
+  .tree-group { display: flex; flex-direction: column; gap: 3.5px; }
+  .tree-group + .tree-group { margin-top: 2px; }
+  .tree-line { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .11); flex: none; }
+  .tree-line.head { height: 5px; background: rgba(255, 255, 255, .2); width: 62%; }
+  .tree-line.sel { background: rgba(255, 255, 255, .36); box-shadow: inset 2px 0 0 #34d399; }
+  .tree-line.i1 { margin-left: 7px; }
+  .tree-line.i2 { margin-left: 14px; }
+  .tree-line.i3 { margin-left: 21px; }
+  .w20 { width: 20%; } .w28 { width: 28%; } .w34 { width: 34%; } .w40 { width: 40%; } .w46 { width: 46%; } .w52 { width: 52%; } .w60 { width: 60%; } .w66 { width: 66%; } .w72 { width: 72%; } .w78 { width: 78%; } .w84 { width: 84%; } .w90 { width: 90%; } .w100 { width: 100%; }
+  .mini-body.tree .tree-line:not(.head):not(.sel) { background: rgba(255, 255, 255, .09); }
+  .goal-line { display: flex; align-items: center; gap: 5px; padding: 4px 3px; border-radius: 5px; }
+  .goal-line.sel { background: rgba(255, 255, 255, .085); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+  .mini-ring { width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .1); border-top-color: #34d399; border-right-color: #34d399; flex: none; }
+  .mini-ring.blue { border-top-color: #60a5fa; border-right-color: #60a5fa; border-bottom-color: #60a5fa; border-left-color: rgba(255, 255, 255, .1); }
+  .mini-ring.done { border-color: #34d399; background: #34d399; }
+  .goal-line .lines { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .goal-line .tree-line { width: 100%; }
+  .goal-line .tree-line.short { width: 58%; }
+  .cat-line { display: flex; align-items: center; gap: 5px; padding: 3px; }
+  .cat-line.sel { background: rgba(255, 255, 255, .085); border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+  .mini-sq { width: 8px; height: 8px; border-radius: 2.5px; border: 1px solid #62626b; flex: none; }
+  .cat-line.sel .mini-sq { border-color: #d4d4d8; background: rgba(255, 255, 255, .12); }
+  .cat-line .tree-line { flex: 1; }
+  .mini-dock {
+    flex: none; display: flex; align-items: center; gap: 2px;
+    padding: 4px 4px; border-top: 1px solid rgba(143, 227, 192, .24);
+    background: rgba(143, 227, 192, .045);
+  }
+  .mini-dock .mi { width: 9px; height: 9px; padding: 1.5px; border-radius: 2.5px; color: #676770; flex: none; }
+  .mini-dock .mini-gap { flex: 1; }
+  .mini[data-active="0"] .mini-dock .mi:nth-of-type(1),
+  .mini[data-active="1"] .mini-dock .mi:nth-of-type(2),
+  .mini[data-active="2"] .mini-dock .mi:nth-of-type(3),
+  .mini[data-active="3"] .mini-dock .mi:nth-of-type(4),
+  .mini[data-active="4"] .mini-dock .mi:nth-of-type(5),
+  .mini[data-active="5"] .mini-dock .mi:nth-of-type(6) { color: #fff; background: rgba(255, 255, 255, .11); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); }
+  .shift-arrow { flex: none; width: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted-foreground, #a1a1aa); }
+  .shift-arrow .arrow { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border, rgba(255, 255, 255, .12)); font-size: 14px; line-height: 1; color: var(--info, #60a5fa); background: color-mix(in srgb, var(--info, #60a5fa) 8%, transparent); }
+  .shift-arrow small { font-size: 8px; letter-spacing: .02em; text-align: center; color: var(--muted-foreground, #a1a1aa); }
+  .shift-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border, rgba(255, 255, 255, .07)); font-size: 10.5px; color: var(--muted-foreground, #a1a1aa); }
+  .shift-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .lg-stay { width: 14px; height: 9px; border-radius: 3px; border: 1px solid rgba(143, 227, 192, .55); background: rgba(143, 227, 192, .14); }
+  .lg-swap { width: 14px; height: 9px; border-radius: 3px; border: 1px dashed rgba(138, 180, 248, .7); background: rgba(138, 180, 248, .12); }
+
+  /* ---------------------------------------------------------- */
+  /* 02 · six panel mockups                                     */
+  /* ---------------------------------------------------------- */
+  .panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+  .panel-card { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .mock {
+    height: 296px; display: flex; flex-direction: column; overflow: hidden; position: relative;
+    background: linear-gradient(180deg, #0e0e11 0%, #09090b 100%);
+    border: 1px solid rgba(255, 255, 255, .10); border-radius: 15px;
+    box-shadow: 0 24px 42px -32px rgba(0, 0, 0, .95), inset 0 1px 0 rgba(255, 255, 255, .04);
+    font-size: 10px; line-height: 1.28; color: #d4d4d8;
+  }
+  .swap-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 11px 10px 0; overflow: hidden; }
+  .swap-area::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 16px; background: linear-gradient(180deg, transparent, #09090b 90%); pointer-events: none; }
+  .m-top { display: flex; align-items: center; gap: 4px; min-height: 18px; margin-bottom: 6px; }
+  .m-title { font-size: 11.5px; font-weight: 650; letter-spacing: -.01em; color: #f4f4f5; white-space: nowrap; }
+  .m-meta { margin-left: 1px; font-size: 7.5px; color: #777781; white-space: nowrap; }
+  .m-spacer { flex: 1; }
+  .m-iconbtn { width: 17px; height: 17px; display: grid; place-items: center; border-radius: 5px; color: #8d8d97; flex: none; }
+  .m-iconbtn .ic { width: 10px; height: 10px; }
+  .m-search {
+    display: flex; align-items: center; gap: 5px; height: 24px; margin-bottom: 8px; padding: 0 7px;
+    border-radius: 7px; border: 1px solid rgba(255, 255, 255, .08); background: rgba(255, 255, 255, .035);
+    color: #84848e; font-size: 8.8px; white-space: nowrap; overflow: hidden;
+  }
+  .m-search .ic { width: 10px; height: 10px; flex: none; }
+  .m-sec {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin: 7px 0 3px; padding: 0 4px; color: #797983;
+    font-size: 7.3px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap;
+  }
+  .m-sec:first-child { margin-top: 0; }
+  .m-sec em { font-style: normal; font-weight: 500; letter-spacing: .02em; text-transform: none; font-size: 7.8px; color: #5f5f68; }
+  .m-sec .later { padding: 1px 4px; border-radius: 99px; border: 1px solid rgba(138, 180, 248, .3); color: #8ab4f8; font-size: 6.5px; letter-spacing: .09em; }
+  .m-row { display: flex; align-items: center; gap: 5px; min-height: 22px; padding: 2px 5px; border-radius: 6px; position: relative; }
+  .m-row + .m-row { margin-top: 1px; }
+  .m-row.sel { background: rgba(255, 255, 255, .085); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); }
+  .m-row.ind { padding-left: 16px; }
+  .m-row.ind2 { padding-left: 27px; }
+  .m-label { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .m-name { font-size: 9.4px; font-weight: 500; color: #e4e4e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-row.dim .m-name { color: #9c9ca6; font-weight: 400; }
+  .m-row.acct .m-name { font-size: 9.8px; font-weight: 650; color: #f4f4f5; }
+  .m-sub { font-size: 7.9px; color: #7a7a84; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-val { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 8.4px; line-height: 1.25; color: #8f8f99; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .m-val b { font-weight: 500; color: #d4d4d8; }
+  .m-val em { font-style: normal; font-size: 8px; }
+  .m-val .up { color: #6ee7b7; } .m-val .down { color: #fca5a5; }
+  .m-caret { width: 9px; height: 9px; flex: none; color: #686871; }
+  .m-mono { width: 15px; height: 15px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 6.8px; font-weight: 700; color: #f4f4f5; background: rgba(255, 255, 255, .09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
+  .m-mono.sm { width: 13px; height: 13px; border-radius: 4px; font-size: 6px; background: rgba(255, 255, 255, .06); }
+  .m-accent { position: absolute; left: 0; top: 50%; width: 2px; height: 12px; border-radius: 99px; transform: translateY(-50%); background: var(--c, #a1a1aa); }
+  .m-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--c, #a1a1aa); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c, #a1a1aa) 22%, transparent); }
+  .m-switch { width: 17px; height: 10px; border-radius: 99px; flex: none; position: relative; background: #202024; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+  .m-switch::after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 7px; height: 7px; border-radius: 50%; background: #5b5b64; }
+  .m-switch.on { background: rgba(255, 255, 255, .17); }
+  .m-switch.on::after { left: 8.5px; background: #f4f4f5; }
+  .m-radio { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #4b4b54; flex: none; display: grid; place-items: center; }
+  .m-row.sel .m-radio { border-color: #e4e4e7; }
+  .m-row.sel .m-radio::after { content: ""; width: 3.5px; height: 3.5px; border-radius: 50%; background: #f4f4f5; }
+  .m-lock { width: 9px; height: 9px; flex: none; color: #6f6f78; }
+  .m-ring { width: 19px; height: 19px; flex: none; }
+  .m-row.goal { padding-top: 4px; padding-bottom: 4px; min-height: 33px; }
+  .m-row.tight { min-height: 18px; padding-top: 1px; padding-bottom: 1px; }
+  .m-note { margin: 7px 3px 0; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, .06); font-size: 8px; line-height: 1.4; color: #6b6b74; }
+  .m-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 8px; line-height: 1.55; white-space: nowrap; }
+  .m-kv span { color: #6f6f78; overflow: hidden; text-overflow: ellipsis; }
+  .m-kv b { font-weight: 500; color: #b4b4bd; flex: none; }
+  .m-kbd { display: inline-block; padding: 0 3px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .1); font-size: 7px; color: #9c9ca6; }
+
+  .mock-dock {
+    flex: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px 9px; border-top: 1px solid rgba(143, 227, 192, .26);
+    background: rgba(143, 227, 192, .045); border-radius: 0 0 14px 14px;
+  }
+  .dock-tabs, .dock-tools { display: flex; align-items: center; gap: 3px; }
+  .dock-btn { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; color: #71717a; flex: none; }
+  .dock-btn .ic { width: 12px; height: 12px; }
+  .mock[data-active="dashboard"] [data-tab="dashboard"],
+  .mock[data-active="performance"] [data-tab="performance"],
+  .mock[data-active="watchlist"] [data-tab="watchlist"],
+  .mock[data-active="goals"] [data-tab="goals"],
+  .mock[data-active="retirement"] [data-tab="retirement"],
+  .mock[data-active="settings"] [data-tab="settings"] { color: #fff; background: rgba(255, 255, 255, .11); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); }
+  .dock-btn.coach { color: #7f9a90; }
+
+  .cap { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+  .cap-title { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 650; color: var(--foreground, #fafafa); }
+  .cap-title .ic { width: 11px; height: 11px; color: var(--muted-foreground, #a1a1aa); }
+  .cap-title .swap-pill { margin-left: auto; font-size: 7.5px; font-weight: 650; letter-spacing: .09em; color: var(--info, #60a5fa); opacity: .9; }
+  .cap p { margin: 0; font-size: 10px; line-height: 1.4; color: var(--muted-foreground, #a1a1aa); }
+
+  /* ---------------------------------------------------------- */
+  /* 03 · architecture                                          */
+  /* ---------------------------------------------------------- */
+  .arch-wrap { background: #0a0a0c; border: 1px solid rgba(255, 255, 255, .07); border-radius: 12px; padding: 4px 2px 2px; overflow-x: auto; }
+  .arch-wrap svg { display: block; width: 100%; min-width: 600px; height: auto; }
+  .arch-caption { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .arch-caption div { padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border, rgba(255, 255, 255, .07)); background: rgba(255, 255, 255, .018); }
+  .arch-caption b { display: block; margin-bottom: 2px; font-size: 10px; font-weight: 650; color: var(--foreground, #e4e4e7); }
+  .arch-caption span { display: block; font-size: 9.6px; line-height: 1.4; color: var(--muted-foreground, #a1a1aa); }
+  .arch-caption .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+
+  /* ---------------------------------------------------------- */
+  /* 04 · rollout                                               */
+  /* ---------------------------------------------------------- */
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .step { position: relative; padding: 11px 10px 10px; border-radius: 10px; border: 1px solid var(--border, rgba(255, 255, 255, .08)); background: rgba(255, 255, 255, .018); min-width: 0; }
+  .step-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .step-n { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border, rgba(255, 255, 255, .14)); font-size: 8.5px; font-weight: 650; color: var(--muted-foreground, #a1a1aa); flex: none; }
+  .step-k { font-size: 7.5px; font-weight: 650; letter-spacing: .11em; text-transform: uppercase; color: var(--muted-foreground, #8f8f99); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step h3 { margin: 0 0 3px; font-size: 11px; line-height: 1.25; font-weight: 650; letter-spacing: -.005em; color: var(--foreground, #f4f4f5); }
+  .step p { margin: 0; font-size: 9.8px; line-height: 1.42; color: var(--muted-foreground, #a1a1aa); }
+  .step.first .step-n { border-color: color-mix(in srgb, var(--info, #60a5fa) 55%, transparent); color: var(--info, #60a5fa); }
+  .future-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border, rgba(255, 255, 255, .07)); font-size: 10px; color: var(--muted-foreground, #a1a1aa); }
+  .future-line b { color: var(--foreground, #e4e4e7); font-weight: 600; margin-right: 2px; }
+  .future-line span { padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border, rgba(255, 255, 255, .1)); background: rgba(255, 255, 255, .025); font-size: 9.5px; color: var(--foreground, #d4d4d8); white-space: nowrap; }
+
+  @media (max-width: 680px) {
+    .board-head h1 { font-size: 22px; }
+    .panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .arch-caption { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .shift { flex-direction: column; }
+    .shift-arrow { width: auto; flex-direction: row; padding: 2px 0; }
+    .shift-arrow small { display: none; }
+    .mini { height: 124px; }
+  }
+  @media (max-width: 430px) {
+    .panels { grid-template-columns: 1fr; }
+    .mock { height: 318px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.7-1.4-1-2.3-1-1.6 0-2.7.9-2.7 2.1 0 1.3 1 1.8 2.5 2.2 1.5.4 2.8.9 2.8 2.4 0 1.4-1.2 2.4-2.8 2.4-1.1 0-2-.4-2.7-1.2"/><path d="M12 6.2v11.6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h6M14 18h6"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="12" cy="18" r="2"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.2-3.6 2 2 0 0 1 1.2-3.6H18a3 3 0 0 0 3-3c0-4.4-4-7.8-9-7.8z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.2" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+</svg>
+
+<main class="board">
+
+  <header class="board-head">
+    <div class="kicker"><i></i>Concept board · Contextual sidebar</div>
+    <h1>One dock. A specialist panel for every tab.</h1>
+    <p>The dock is the constant. Above it, the active tab’s own workspace.</p>
+  </header>
+
+  <!-- ====================================================== -->
+  <!-- 01 · before / after                                    -->
+  <!-- ====================================================== -->
+  <section class="block" aria-labelledby="sec-shift">
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <div>
+        <h2 id="sec-shift">Today → proposed</h2>
+        <p>Today the portfolio tree follows you into every tab. Proposed: the <b>dock never moves</b>, while the panel above it shows the active tab’s own things — goals on Goals, settings categories on Settings.</p>
+      </div>
+    </div>
+
+    <div class="shift">
+      <div class="shift-side">
+        <span class="tag">Today · one body for every tab</span>
+        <div class="minis">
+          <div class="mini" data-active="0">
+            <div class="mini-head"><span class="mini-title">Dashboard</span><svg class="ic"><use href="#i-pencil"/></svg></div>
+            <div class="mini-body tree">
+              <div class="tree-group"><span class="tree-line head"></span><span class="tree-line i1 sel w84"></span><span class="tree-line i2 w72"></span><span class="tree-line i2 w60"></span><span class="tree-line i2 w66"></span><span class="tree-line i1 w78"></span></div>
+              <div class="tree-group"><span class="tree-line head w46"></span><span class="tree-line i1 w66"></span></div>
+            </div>
+            <div class="mini-dock"><svg class="ic mi"><use href="#i-grid"/></svg><svg class="ic mi"><use href="#i-trend"/></svg><svg class="ic mi"><use href="#i-eye"/></svg><svg class="ic mi"><use href="#i-target"/></svg><svg class="ic mi"><use href="#i-coin"/></svg><svg class="ic mi"><use href="#i-gear"/></svg><span class="mini-gap"></span><svg class="ic mi"><use href="#i-refresh"/></svg><svg class="ic mi"><use href="#i-logout"/></svg></div>
+          </div>
+          <div class="mini" data-active="3">
+            <div class="mini-head"><span class="mini-title">Goals</span><svg class="ic"><use href="#i-pencil"/></svg></div>
+            <div class="mini-body tree">
+              <div class="tree-group"><span class="tree-line head"></span><span class="tree-line i1 sel w84"></span><span class="tree-line i2 w72"></span><span class="tree-line i2 w60"></span><span class="tree-line i2 w66"></span><span class="tree-line i1 w78"></span></div>
+              <div class="tree-group"><span class="tree-line head w46"></span><span class="tree-line i1 w66"></span></div>
+            </div>
+            <div class="mini-dock"><svg class="ic mi"><use href="#i-grid"/></svg><svg class="ic mi"><use href="#i-trend"/></svg><svg class="ic mi"><use href="#i-eye"/></svg><svg class="ic mi"><use href="#i-target"/></svg><svg class="ic mi"><use href="#i-coin"/></svg><svg class="ic mi"><use href="#i-gear"/></svg><span class="mini-gap"></span><svg class="ic mi"><use href="#i-refresh"/></svg><svg class="ic mi"><use href="#i-logout"/></svg></div>
+          </div>
+          <div class="mini" data-active="5">
+            <div class="mini-head"><span class="mini-title">Settings</span><svg class="ic"><use href="#i-pencil"/></svg></div>
+            <div class="mini-body tree">
+              <div class="tree-group"><span class="tree-line head"></span><span class="tree-line i1 sel w84"></span><span class="tree-line i2 w72"></span><span class="tree-line i2 w60"></span><span class="tree-line i2 w66"></span><span class="tree-line i1 w78"></span></div>
+              <div class="tree-group"><span class="tree-line head w46"></span><span class="tree-line i1 w66"></span></div>
+            </div>
+            <div class="mini-dock"><svg class="ic mi"><use href="#i-grid"/></svg><svg class="ic mi"><use href="#i-trend"/></svg><svg class="ic mi"><use href="#i-eye"/></svg><svg class="ic mi"><use href="#i-target"/></svg><svg class="ic mi"><use href="#i-coin"/></svg><svg class="ic mi"><use href="#i-gear"/></svg><span class="mini-gap"></span><svg class="ic mi"><use href="#i-refresh"/></svg><svg class="ic mi"><use href="#i-logout"/></svg></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="shift-arrow" aria-hidden="true"><span class="arrow">→</span><small>specialise<br/>per tab</small></div>
+
+      <div class="shift-side">
+        <span class="tag accent">Proposed · body follows the tab</span>
+        <div class="minis">
+          <div class="mini" data-active="0">
+            <div class="mini-head"><span class="mini-title">Dashboard</span><svg class="ic"><use href="#i-pencil"/></svg></div>
+            <div class="mini-body tree">
+              <div class="tree-group"><span class="tree-line head"></span><span class="tree-line i1 sel w84"></span><span class="tree-line i2 w72"></span><span class="tree-line i2 w60"></span><span class="tree-line i2 w66"></span><span class="tree-line i1 w78"></span></div>
+              <div class="tree-group"><span class="tree-line head w46"></span><span class="tree-line i1 w66"></span></div>
+            </div>
+            <div class="mini-dock"><svg class="ic mi"><use href="#i-grid"/></svg><svg class="ic mi"><use href="#i-trend"/></svg><svg class="ic mi"><use href="#i-eye"/></svg><svg class="ic mi"><use href="#i-target"/></svg><svg class="ic mi"><use href="#i-coin"/></svg><svg class="ic mi"><use href="#i-gear"/></svg><span class="mini-gap"></span><svg class="ic mi"><use href="#i-refresh"/></svg><svg class="ic mi"><use href="#i-logout"/></svg></div>
+          </div>
+          <div class="mini" data-active="3">
+            <div class="mini-head"><span class="mini-title">Goals</span><svg class="ic"><use href="#i-plus"/></svg></div>
+            <div class="mini-body">
+              <div class="goal-line sel"><span class="mini-ring"></span><span class="lines"><span class="tree-line"></span><span class="tree-line short"></span></span></div>
+              <div class="goal-line"><span class="mini-ring blue"></span><span class="lines"><span class="tree-line"></span><span class="tree-line short"></span></span></div>
+              <div class="goal-line"><span class="mini-ring done"></span><span class="lines"><span class="tree-line w78"></span><span class="tree-line short"></span></span></div>
+            </div>
+            <div class="mini-dock"><svg class="ic mi"><use href="#i-grid"/></svg><svg class="ic mi"><use href="#i-trend"/></svg><svg class="ic mi"><use href="#i-eye"/></svg><svg class="ic mi"><use href="#i-target"/></svg><svg class="ic mi"><use href="#i-coin"/></svg><svg class="ic mi"><use href="#i-gear"/></svg><span class="mini-gap"></span><svg class="ic mi"><use href="#i-refresh"/></svg><svg class="ic mi"><use href="#i-logout"/></svg></div>
+          </div>
+          <div class="mini" data-active="5">
+            <div class="mini-head"><span class="mini-title">Settings</span><svg class="ic"><use href="#i-search"/></svg></div>
+            <div class="mini-body">
+              <div class="cat-line sel"><span class="mini-sq"></span><span class="tree-line w72"></span></div>
+              <div class="cat-line"><span class="mini-sq"></span><span class="tree-line w60"></span></div>
+              <div class="cat-line"><span class="mini-sq"></span><span class="tree-line w66"></span></div>
+              <div class="cat-line"><span class="mini-sq"></span><span class="tree-line w52"></span></div>
+            </div>
+            <div class="mini-dock"><svg class="ic mi"><use href="#i-grid"/></svg><svg class="ic mi"><use href="#i-trend"/></svg><svg class="ic mi"><use href="#i-eye"/></svg><svg class="ic mi"><use href="#i-target"/></svg><svg class="ic mi"><use href="#i-coin"/></svg><svg class="ic mi"><use href="#i-gear"/></svg><span class="mini-gap"></span><svg class="ic mi"><use href="#i-refresh"/></svg><svg class="ic mi"><use href="#i-logout"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shift-legend">
+      <span><i class="lg-stay"></i>Stays put — dock, refresh / update, sign out, width &amp; collapse</span>
+      <span><i class="lg-swap"></i>Swaps per tab — header, primary action, scoped search, panel body</span>
+    </div>
+  </section>
+
+  <!-- ====================================================== -->
+  <!-- 02 · six panel mockups                                 -->
+  <!-- ====================================================== -->
+  <section class="block" aria-labelledby="sec-panels">
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <div>
+        <h2 id="sec-panels">Six tabs, six panels</h2>
+        <p>Each panel speaks the tab’s own nouns. The green-tinted dock is <b>identical in every mockup</b> apart from its active tab — only the region above it changes.</p>
+      </div>
+    </div>
+
+    <div class="panels">
+
+      <!-- DASHBOARD -->
+      <figure class="panel-card">
+        <div class="mock" data-active="dashboard">
+          <div class="swap-area">
+            <div class="m-top">
+              <span class="m-title">Portfolios</span>
+              <span class="m-meta">Updated 15h ago</span>
+              <span class="m-spacer"></span>
+              <span class="m-iconbtn"><svg class="ic"><use href="#i-pencil"/></svg></span>
+              <span class="m-iconbtn"><svg class="ic"><use href="#i-plus"/></svg></span>
+            </div>
+            <div class="m-search"><svg class="ic"><use href="#i-search"/></svg>Search portfolios &amp; holdings…</div>
+
+            <div class="m-row acct"><svg class="ic" style="width:11px;height:11px;color:#8b8b95;flex:none"><use href="#i-users"/></svg><span class="m-label"><span class="m-name">Household</span></span><span class="m-val"><b>£32,715</b></span></div>
+            <div class="m-row ind sel" style="--c:#34d399"><span class="m-accent"></span><svg class="ic m-caret"><use href="#i-chevron-down"/></svg><span class="m-mono">V</span><span class="m-label"><span class="m-name">ISA — Global Tracker</span><span class="m-sub">Vanguard</span></span><span class="m-val"><b>£17,875</b></span></div>
+            <div class="m-row ind2"><span class="m-mono sm">V</span><span class="m-label"><span class="m-name">Vanguard FTSE All-World</span><span class="m-sub">VWRL</span></span><span class="m-val"><b>71.4%</b><span>£12,768</span></span></div>
+            <div class="m-row ind2"><span class="m-mono sm" style="background:rgba(118,185,0,.16)">N</span><span class="m-label"><span class="m-name">NVIDIA</span><span class="m-sub">NVDA</span></span><span class="m-val"><b>16.9%</b><span>£3,025</span></span></div>
+            <div class="m-row ind2"><span class="m-mono sm">A</span><span class="m-label"><span class="m-name">Apple Inc</span><span class="m-sub">AAPL</span></span><span class="m-val"><b>11.6%</b><span>£2,082</span></span></div>
+            <div class="m-row ind"><svg class="ic m-caret"><use href="#i-chevron"/></svg><span class="m-mono" style="background:rgba(56,189,248,.14)">T</span><span class="m-label"><span class="m-name">Trading 212 — Growth</span><span class="m-sub">Trading 212</span></span><span class="m-val"><b>£14,840</b></span></div>
+            <div class="m-row acct" style="margin-top:5px"><svg class="ic" style="width:11px;height:11px;color:#8b8b95;flex:none"><use href="#i-users"/></svg><span class="m-label"><span class="m-name">Personal</span></span><span class="m-val"><b>£8,696</b></span></div>
+            <div class="m-row ind"><svg class="ic m-caret"><use href="#i-chevron"/></svg><span class="m-mono" style="background:rgba(167,139,250,.15)">H</span><span class="m-label"><span class="m-name">SIPP — Retirement</span></span><span class="m-val"><b>£8,696</b></span></div>
+          </div>
+          <div class="mock-dock">
+            <div class="dock-tabs">
+              <span class="dock-btn" data-tab="dashboard"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span class="dock-btn" data-tab="performance"><svg class="ic"><use href="#i-trend"/></svg></span>
+              <span class="dock-btn" data-tab="watchlist"><svg class="ic"><use href="#i-eye"/></svg></span>
+              <span class="dock-btn" data-tab="goals"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="dock-btn" data-tab="retirement"><svg class="ic"><use href="#i-coin"/></svg></span>
+              <span class="dock-btn" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg></span>
+            </div>
+            <div class="dock-tools">
+              <span class="dock-btn"><svg class="ic"><use href="#i-refresh"/></svg></span>
+              <span class="dock-btn coach"><svg class="ic"><use href="#i-logout"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <figcaption class="cap">
+          <span class="cap-title"><svg class="ic"><use href="#i-grid"/></svg>Dashboard<span class="swap-pill">PARITY</span></span>
+          <p>Today’s portfolio tree, unchanged: accounts, holdings, custom dashboards.</p>
+        </figcaption>
+      </figure>
+
+      <!-- PERFORMANCE -->
+      <figure class="panel-card">
+        <div class="mock" data-active="performance">
+          <div class="swap-area">
+            <div class="m-top">
+              <span class="m-title">Performance</span>
+              <span class="m-spacer"></span>
+              <span class="m-iconbtn" title="Save view (later)"><svg class="ic"><use href="#i-bookmark"/></svg></span>
+            </div>
+            <div class="m-sec"><span>Scope</span><em>4 of 6 shown</em></div>
+            <div class="m-row sel"><svg class="ic m-lock"><use href="#i-lock"/></svg><span class="m-label"><span class="m-name">Total portfolio</span></span><span class="m-val"><em class="up">+8.4%</em></span><span class="m-switch on" style="opacity:.55"></span></div>
+            <div class="m-row"><span class="m-dot" style="--c:#34d399"></span><span class="m-label"><span class="m-name">Household</span><span class="m-sub">£32,715 · 2 portfolios</span></span><span class="m-val"><em class="up">+9.1%</em></span><span class="m-switch on"></span></div>
+            <div class="m-row"><span class="m-dot" style="--c:#60a5fa"></span><span class="m-label"><span class="m-name">Personal</span><span class="m-sub">£8,696 · SIPP</span></span><span class="m-val"><em class="up">+6.2%</em></span><span class="m-switch on"></span></div>
+            <div class="m-row dim"><span class="m-dot" style="--c:#a78bfa"></span><span class="m-label"><span class="m-name">Trading 212 — Growth</span><span class="m-sub">£14,840</span></span><span class="m-val"><em class="down">−1.3%</em></span><span class="m-switch"></span></div>
+
+            <div class="m-sec"><span>Benchmark</span><em>Price only</em></div>
+            <div class="m-row sel"><span class="m-radio"></span><span class="m-label"><span class="m-name">VWRL</span></span><span class="m-val"><em class="up">+7.8%</em></span></div>
+            <div class="m-row"><span class="m-radio"></span><span class="m-label"><span class="m-name">FTSE 100</span></span><span class="m-val"><em class="up">+5.2%</em></span></div>
+            <div class="m-row"><span class="m-radio"></span><span class="m-label"><span class="m-name">S&amp;P 500</span></span><span class="m-val"><em class="up">+8.0%</em></span></div>
+          </div>
+          <div class="mock-dock">
+            <div class="dock-tabs">
+              <span class="dock-btn" data-tab="dashboard"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span class="dock-btn" data-tab="performance"><svg class="ic"><use href="#i-trend"/></svg></span>
+              <span class="dock-btn" data-tab="watchlist"><svg class="ic"><use href="#i-eye"/></svg></span>
+              <span class="dock-btn" data-tab="goals"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="dock-btn" data-tab="retirement"><svg class="ic"><use href="#i-coin"/></svg></span>
+              <span class="dock-btn" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg></span>
+            </div>
+            <div class="dock-tools">
+              <span class="dock-btn"><svg class="ic"><use href="#i-refresh"/></svg></span>
+              <span class="dock-btn coach"><svg class="ic"><use href="#i-logout"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <figcaption class="cap">
+          <span class="cap-title"><svg class="ic"><use href="#i-trend"/></svg>Performance<span class="swap-pill">SCOPE</span></span>
+          <p>Series and benchmark the chart shows. Range, zoom and the chart stay on the page.</p>
+        </figcaption>
+      </figure>
+
+      <!-- WATCHLIST -->
+      <figure class="panel-card">
+        <div class="mock" data-active="watchlist">
+          <div class="swap-area">
+            <div class="m-top">
+              <span class="m-title">Watchlist</span>
+              <span class="m-spacer"></span>
+              <span class="m-iconbtn"><svg class="ic"><use href="#i-plus"/></svg></span>
+            </div>
+            <div class="m-search"><svg class="ic"><use href="#i-search"/></svg>Filter symbols…</div>
+
+            <div class="m-sec"><span>Semiconductors</span><em>3</em></div>
+            <div class="m-row sel" style="--c:#34d399"><span class="m-dot"></span><span class="m-mono sm">N</span><span class="m-label"><span class="m-name">NVIDIA</span><span class="m-sub">NVDA · NASDAQ</span></span><span class="m-val"><b>$184.20</b><em class="up">+1.8%</em></span></div>
+            <div class="m-row" style="--c:#fbbf24"><span class="m-dot"></span><span class="m-mono sm">A</span><span class="m-label"><span class="m-name">AMD</span><span class="m-sub">AMD · NASDAQ</span></span><span class="m-val"><b>$162.30</b><em class="down">−0.6%</em></span></div>
+            <div class="m-row dim" style="--c:#a1a1aa"><span class="m-dot" style="background:transparent;box-shadow:inset 0 0 0 1px #7a7a84"></span><span class="m-mono sm">T</span><span class="m-label"><span class="m-name">TSMC</span><span class="m-sub">TSM · NYSE</span></span><span class="m-val"><b>$198.10</b><em class="up">+0.9%</em></span></div>
+
+            <div class="m-sec"><span>Dividend income</span><em>2</em></div>
+            <div class="m-row" style="--c:#60a5fa"><span class="m-dot"></span><span class="m-mono sm">V</span><span class="m-label"><span class="m-name">Vanguard FTSE All-World</span><span class="m-sub">VWRL · LSE</span></span><span class="m-val"><b>£112.40</b><em class="up">+0.3%</em></span></div>
+            <div class="m-row" style="--c:#a78bfa"><span class="m-dot"></span><span class="m-mono sm">V</span><span class="m-label"><span class="m-name">Vanguard High Dividend</span><span class="m-sub">VHYL · LSE</span></span><span class="m-val"><b>£54.10</b><em class="up">+0.2%</em></span></div>
+          </div>
+          <div class="mock-dock">
+            <div class="dock-tabs">
+              <span class="dock-btn" data-tab="dashboard"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span class="dock-btn" data-tab="performance"><svg class="ic"><use href="#i-trend"/></svg></span>
+              <span class="dock-btn" data-tab="watchlist"><svg class="ic"><use href="#i-eye"/></svg></span>
+              <span class="dock-btn" data-tab="goals"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="dock-btn" data-tab="retirement"><svg class="ic"><use href="#i-coin"/></svg></span>
+              <span class="dock-btn" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg></span>
+            </div>
+            <div class="dock-tools">
+              <span class="dock-btn"><svg class="ic"><use href="#i-refresh"/></svg></span>
+              <span class="dock-btn coach"><svg class="ic"><use href="#i-logout"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <figcaption class="cap">
+          <span class="cap-title"><svg class="ic"><use href="#i-eye"/></svg>Watchlist<span class="swap-pill">SYMBOLS</span></span>
+          <p>Symbols with price, change and chart visibility. Groups come later.</p>
+        </figcaption>
+      </figure>
+
+      <!-- GOALS -->
+      <figure class="panel-card">
+        <div class="mock" data-active="goals">
+          <div class="swap-area">
+            <div class="m-top">
+              <span class="m-title">Goals</span>
+              <span class="m-spacer"></span>
+              <span class="m-iconbtn"><svg class="ic"><use href="#i-plus"/></svg></span>
+            </div>
+
+            <div class="m-sec"><span>Active</span><em>2</em></div>
+            <div class="m-row goal sel">
+              <svg class="m-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,.09)" stroke-width="4"/><circle cx="18" cy="18" r="14" fill="none" stroke="#34d399" stroke-width="4" stroke-linecap="round" stroke-dasharray="87.96" stroke-dashoffset="33.4" transform="rotate(-90 18 18)"/></svg>
+              <span class="m-label"><span class="m-name">House deposit</span><span class="m-sub">62% · £31,000 of £50,000</span></span>
+              <span class="m-val"><b>Jun 2028</b></span>
+            </div>
+            <div class="m-row goal">
+              <svg class="m-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,.09)" stroke-width="4"/><circle cx="18" cy="18" r="14" fill="none" stroke="#60a5fa" stroke-width="4" stroke-linecap="round" stroke-dasharray="87.96" stroke-dashoffset="72.1" transform="rotate(-90 18 18)"/></svg>
+              <span class="m-label"><span class="m-name">Retirement pot</span><span class="m-sub">18% · £45,000 of £250,000</span></span>
+              <span class="m-val"><b>2045</b></span>
+            </div>
+
+            <div class="m-sec"><span>Achieved</span><em>1</em></div>
+            <div class="m-row goal dim">
+              <svg class="m-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(52,211,153,.25)" stroke-width="4"/><circle cx="18" cy="18" r="14" fill="none" stroke="#34d399" stroke-width="4" stroke-linecap="round" stroke-dasharray="87.96" stroke-dashoffset="0" transform="rotate(-90 18 18)"/></svg>
+              <span class="m-label"><span class="m-name">Emergency fund</span><span class="m-sub">100% · £10,000 · Reached</span></span>
+              <span class="m-val"><b>Done</b></span>
+            </div>
+
+            <div class="m-note">Select a goal to focus the chart and hero metric. Editing stays on the page.</div>
+          </div>
+          <div class="mock-dock">
+            <div class="dock-tabs">
+              <span class="dock-btn" data-tab="dashboard"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span class="dock-btn" data-tab="performance"><svg class="ic"><use href="#i-trend"/></svg></span>
+              <span class="dock-btn" data-tab="watchlist"><svg class="ic"><use href="#i-eye"/></svg></span>
+              <span class="dock-btn" data-tab="goals"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="dock-btn" data-tab="retirement"><svg class="ic"><use href="#i-coin"/></svg></span>
+              <span class="dock-btn" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg></span>
+            </div>
+            <div class="dock-tools">
+              <span class="dock-btn"><svg class="ic"><use href="#i-refresh"/></svg></span>
+              <span class="dock-btn coach"><svg class="ic"><use href="#i-logout"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <figcaption class="cap">
+          <span class="cap-title"><svg class="ic"><use href="#i-target"/></svg>Goals<span class="swap-pill">FOCUS</span></span>
+          <p>A goal list sorted by urgency with progress at a glance. Deep-linkable as <code>/goals?goal=house</code>.</p>
+        </figcaption>
+      </figure>
+
+      <!-- RETIREMENT -->
+      <figure class="panel-card">
+        <div class="mock" data-active="retirement">
+          <div class="swap-area">
+            <div class="m-top">
+              <span class="m-title">Retirement</span>
+              <span class="m-spacer"></span>
+              <span class="m-iconbtn" title="New scenario (later)"><svg class="ic"><use href="#i-plus"/></svg></span>
+            </div>
+
+            <div class="m-sec"><span>Plan</span><em>Base</em></div>
+            <div class="m-row sel">
+              <svg class="ic" style="width:12px;height:12px;color:#8b8b95;flex:none"><use href="#i-coin"/></svg>
+              <span class="m-label"><span class="m-name">Base plan</span><span class="m-sub">Retire at 67 · £1,487/mo</span></span>
+              <span class="m-val"><b>Today’s £</b></span>
+            </div>
+
+            <div class="m-sec"><span>Scenarios</span><span class="later">LATER</span></div>
+            <div class="m-row dim"><span class="m-mono sm">64</span><span class="m-label"><span class="m-name">Retire at 64</span></span><span class="m-val"><b>£1,104/mo</b></span></div>
+
+            <div class="m-sec" style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.06)"><span>Plan inputs</span><em>Jump to</em></div>
+            <div class="m-row tight"><span class="m-label"><span class="m-name">Timeline</span></span><span class="m-val"><b>35 → 67 → 90</b></span><svg class="ic m-caret"><use href="#i-chevron"/></svg></div>
+            <div class="m-row tight"><span class="m-label"><span class="m-name">Contributions</span></span><span class="m-val"><b>£600/mo</b></span><svg class="ic m-caret"><use href="#i-chevron"/></svg></div>
+            <div class="m-row tight"><span class="m-label"><span class="m-name">Assumptions</span></span><span class="m-val"><b>5% · 2.5% · 4%</b></span><svg class="ic m-caret"><use href="#i-chevron"/></svg></div>
+            <div class="m-row tight"><span class="m-label"><span class="m-name">State Pension</span></span><span class="m-val"><b>On</b></span><svg class="ic m-caret"><use href="#i-chevron"/></svg></div>
+            <div class="m-row tight"><span class="m-label"><span class="m-name">Target income</span></span><span class="m-val"><b>£2,500/mo</b></span><svg class="ic m-caret"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="mock-dock">
+            <div class="dock-tabs">
+              <span class="dock-btn" data-tab="dashboard"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span class="dock-btn" data-tab="performance"><svg class="ic"><use href="#i-trend"/></svg></span>
+              <span class="dock-btn" data-tab="watchlist"><svg class="ic"><use href="#i-eye"/></svg></span>
+              <span class="dock-btn" data-tab="goals"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="dock-btn" data-tab="retirement"><svg class="ic"><use href="#i-coin"/></svg></span>
+              <span class="dock-btn" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg></span>
+            </div>
+            <div class="dock-tools">
+              <span class="dock-btn"><svg class="ic"><use href="#i-refresh"/></svg></span>
+              <span class="dock-btn coach"><svg class="ic"><use href="#i-logout"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <figcaption class="cap">
+          <span class="cap-title"><svg class="ic"><use href="#i-coin"/></svg>Retirement<span class="swap-pill">PLAN</span></span>
+          <p>A contents rail with live values — click an input to jump to it. Saved scenarios come later, once the plan model grows.</p>
+        </figcaption>
+      </figure>
+
+      <!-- SETTINGS -->
+      <figure class="panel-card">
+        <div class="mock" data-active="settings">
+          <div class="swap-area">
+            <div class="m-top">
+              <span class="m-title">Settings</span>
+            </div>
+            <div class="m-search"><svg class="ic"><use href="#i-search"/></svg>Find a setting…</div>
+
+            <div class="m-sec"><span>Categories</span><em>3</em></div>
+            <div class="m-row sel" style="padding-top:6px;padding-bottom:6px">
+              <svg class="ic" style="width:12px;height:12px;color:#d4d4d8;flex:none"><use href="#i-sliders"/></svg>
+              <span class="m-label"><span class="m-name">Preferences</span><span class="m-sub">Currency · Date format · Range</span></span>
+              <svg class="ic m-caret"><use href="#i-chevron"/></svg>
+            </div>
+            <div class="m-row" style="padding-top:6px;padding-bottom:6px">
+              <svg class="ic" style="width:12px;height:12px;color:#8b8b95;flex:none"><use href="#i-palette"/></svg>
+              <span class="m-label"><span class="m-name">Colour &amp; icons</span><span class="m-sub">Accounts · Providers · Portfolios</span></span>
+              <svg class="ic m-caret"><use href="#i-chevron"/></svg>
+            </div>
+            <div class="m-row" style="padding-top:6px;padding-bottom:6px">
+              <svg class="ic" style="width:12px;height:12px;color:#8b8b95;flex:none"><use href="#i-db"/></svg>
+              <span class="m-label"><span class="m-name">Data &amp; privacy</span><span class="m-sub">Import · Export · Delete</span></span>
+              <svg class="ic m-caret"><use href="#i-chevron"/></svg>
+            </div>
+
+            <div class="m-note">
+              <div class="m-kv"><span>Preferences</span><b>GBP · 1Y default</b></div>
+              <div class="m-kv"><span>Colour &amp; icons</span><b>12 accounts</b></div>
+              <div class="m-kv"><span>Data &amp; privacy</span><b>Import · Export</b></div>
+            </div>
+          </div>
+          <div class="mock-dock">
+            <div class="dock-tabs">
+              <span class="dock-btn" data-tab="dashboard"><svg class="ic"><use href="#i-grid"/></svg></span>
+              <span class="dock-btn" data-tab="performance"><svg class="ic"><use href="#i-trend"/></svg></span>
+              <span class="dock-btn" data-tab="watchlist"><svg class="ic"><use href="#i-eye"/></svg></span>
+              <span class="dock-btn" data-tab="goals"><svg class="ic"><use href="#i-target"/></svg></span>
+              <span class="dock-btn" data-tab="retirement"><svg class="ic"><use href="#i-coin"/></svg></span>
+              <span class="dock-btn" data-tab="settings"><svg class="ic"><use href="#i-gear"/></svg></span>
+            </div>
+            <div class="dock-tools">
+              <span class="dock-btn"><svg class="ic"><use href="#i-refresh"/></svg></span>
+              <span class="dock-btn coach"><svg class="ic"><use href="#i-logout"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <figcaption class="cap">
+          <span class="cap-title"><svg class="ic"><use href="#i-gear"/></svg>Settings<span class="swap-pill">JUMP LIST</span></span>
+          <p>Categories as a contents rail with values at a glance. Selecting one jumps to that section; the page keeps every control.</p>
+        </figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <!-- ====================================================== -->
+  <!-- 03 · architecture                                      -->
+  <!-- ====================================================== -->
+  <section class="block" aria-labelledby="sec-arch">
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <div>
+        <h2 id="sec-arch">How a tab swap resolves</h2>
+        <p>A route or dock click resolves one <b>space</b> from a registry. The shell keeps the same frame and dock mounted and only swaps the active panel chunk; the registry is the only place a new tab is declared.</p>
+      </div>
+    </div>
+
+    <div class="arch-wrap">
+      <svg viewBox="0 0 720 276" role="img" aria-label="Architecture flow: route or dock click resolves a space in the SPACES registry, the workspace shell renders a stable SidebarFrame with SpaceDock plus a lazy active panel and the main canvas; each panel and the canvas share view state through URL params and shared workspace data.">
+        <defs>
+          <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#8b8b95"/></marker>
+          <marker id="arw-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#8ab4f8"/></marker>
+          <marker id="arw-green" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#8fe3c0"/></marker>
+        </defs>
+        <g font-family="Inter, ui-sans-serif, system-ui, 'Segoe UI', sans-serif">
+          <!-- top flow -->
+          <rect x="24" y="24" width="150" height="48" rx="10" fill="#111114" stroke="#2c2c33"/>
+          <text x="36" y="44" font-size="11.5" font-weight="600" fill="#f4f4f5">Route or dock click</text>
+          <text x="36" y="59" font-size="9" fill="#8f8f99">/goals?goal=house</text>
+          <line x1="176" y1="48" x2="198" y2="48" stroke="#8b8b95" stroke-width="1.4" marker-end="url(#arw)"/>
+
+          <rect x="202" y="24" width="226" height="48" rx="10" fill="#111114" stroke="#2c2c33"/>
+          <text x="214" y="44" font-size="11.5" font-weight="600" fill="#f4f4f5">SPACES registry</text>
+          <text x="214" y="59" font-size="9" fill="#8f8f99">match · label · icon · panel loader</text>
+          <line x1="430" y1="48" x2="452" y2="48" stroke="#8b8b95" stroke-width="1.4" marker-end="url(#arw)"/>
+
+          <rect x="456" y="24" width="190" height="48" rx="10" fill="#111114" stroke="#2c2c33"/>
+          <text x="468" y="44" font-size="11.5" font-weight="600" fill="#f4f4f5">Workspace shell</text>
+          <text x="468" y="59" font-size="9" fill="#8f8f99">Sidebar + canvas + data</text>
+
+          <!-- shell branch -->
+          <path d="M551 72 V88 M190 88 H551 M190 88 V103" fill="none" stroke="#4b4b54" stroke-width="1.3" marker-end="url(#arw)"/>
+          <path d="M551 88 V103" fill="none" stroke="#4b4b54" stroke-width="1.3" marker-end="url(#arw)"/>
+
+          <!-- sidebar frame -->
+          <rect x="24" y="106" width="368" height="124" rx="12" fill="#0f0f12" stroke="#2c2c33"/>
+          <text x="38" y="124" font-size="11.5" font-weight="600" fill="#f4f4f5">SidebarFrame</text>
+          <text x="126" y="124" font-size="8.5" fill="#7f7f89">width · collapse · resize · mobile drawer · scroll memory</text>
+
+          <rect x="38" y="148" width="156" height="68" rx="9" fill="#0d1512" stroke="#2f5a4a"/>
+          <text x="48" y="166" font-size="10.5" font-weight="600" fill="#f4f4f5">SpaceDock</text>
+          <text x="182" y="166" font-size="7.5" font-weight="700" letter-spacing="1" text-anchor="end" fill="#8fe3c0">STAYS</text>
+          <text x="48" y="181" font-size="8.5" fill="#9a9aa4">6 spaces · active pill</text>
+          <text x="48" y="194" font-size="8.5" fill="#9a9aa4">refresh / update · sign out</text>
+
+          <rect x="204" y="148" width="174" height="68" rx="9" fill="#0e1420" stroke="#34527c"/>
+          <text x="214" y="166" font-size="10.5" font-weight="600" fill="#f4f4f5">Active panel</text>
+          <text x="366" y="166" font-size="7.5" font-weight="700" letter-spacing="1" text-anchor="end" fill="#8ab4f8">SWAPS</text>
+          <text x="214" y="181" font-size="8.5" fill="#9a9aa4">GoalsPanel — lazy chunk</text>
+          <text x="214" y="194" font-size="8.5" fill="#9a9aa4">own header · search · body</text>
+
+          <!-- canvas -->
+          <rect x="456" y="106" width="240" height="68" rx="10" fill="#111114" stroke="#2c2c33"/>
+          <text x="468" y="126" font-size="11.5" font-weight="600" fill="#f4f4f5">Main canvas (existing view)</text>
+          <text x="468" y="142" font-size="8.5" fill="#9a9aa4">GoalPanel · PerformanceChart · SettingsView</text>
+          <text x="468" y="155" font-size="8.5" fill="#9a9aa4">keeps what it owns: range, zoom, editing</text>
+
+          <!-- panel <-> canvas -->
+          <text x="424" y="180" font-size="8" font-weight="600" text-anchor="middle" fill="#c9dcff">URL + state</text>
+          <line x1="400" y1="190" x2="448" y2="190" stroke="#8ab4f8" stroke-width="1.3" marker-start="url(#arw-blue)" marker-end="url(#arw-blue)"/>
+
+          <!-- shared data bar -->
+          <line x1="110" y1="230" x2="110" y2="238" stroke="#5d5d66" stroke-width="1.2" stroke-dasharray="2 3"/>
+          <line x1="552" y1="174" x2="552" y2="238" stroke="#5d5d66" stroke-width="1.2" stroke-dasharray="2 3"/>
+          <rect x="24" y="242" width="672" height="26" rx="8" fill="#111114" stroke="#2c2c33"/>
+          <text x="36" y="259" font-size="9" fill="#a1a1aa">Shared data: workspace bootstrap + store hooks   ·   Shared state: URL params + small external store for any panel control that drives the canvas</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="arch-caption">
+      <div><b><i class="dot" style="background:#8fe3c0"></i>Stable by construction</b><span>Frame, dock, refresh and sign out mount once. The panel swaps inside; the dock never moves.</span></div>
+      <div><b><i class="dot" style="background:#8ab4f8"></i>Registered, not hard-coded</b><span>One entry gives route match, icon, label and lazy panel loader. New spaces don’t touch the shell.</span></div>
+      <div><b><i class="dot" style="background:#a1a1aa"></i>One owner per control</b><span>Shared state lives in the URL and is derived. One owner per control; no syncing effects.</span></div>
+    </div>
+  </section>
+
+  <!-- ====================================================== -->
+  <!-- 04 · rollout                                           -->
+  <!-- ====================================================== -->
+  <section class="block" aria-labelledby="sec-rollout">
+    <div class="sec-head">
+      <span class="sec-num">04</span>
+      <div>
+        <h2 id="sec-rollout">Rollout: parity first, then personality</h2>
+        <p>Ship the shell extraction with zero visual change, then specialise one or two tabs per PR. No schema changes are needed until after Retirement.</p>
+      </div>
+    </div>
+
+    <ol class="steps">
+      <li class="step first">
+        <div class="step-top"><span class="step-n">1</span><span class="step-k">Extract</span></div>
+        <h3>Frame, dock, registry</h3>
+        <p>Lift the shell and tree into the new pieces. Pixel parity, no visible change; update the source-scan tests.</p>
+      </li>
+      <li class="step">
+        <div class="step-top"><span class="step-n">2</span><span class="step-k">Easy wins</span></div>
+        <h3>Goals + Settings</h3>
+        <p>Goal list with focus + new; settings categories with jump + search. Existing data only.</p>
+      </li>
+      <li class="step">
+        <div class="step-top"><span class="step-n">3</span><span class="step-k">Scope</span></div>
+        <h3>Performance + Watchlist</h3>
+        <p>Series, benchmark, symbols and visibility move here; the page drops duplicates and keeps charts.</p>
+      </li>
+      <li class="step">
+        <div class="step-top"><span class="step-n">4</span><span class="step-k">Depth</span></div>
+        <h3>Retirement + beyond</h3>
+        <p>Input jumps first, scenarios later. Then Dashboards, dock overflow and new spaces.</p>
+      </li>
+    </ol>
+
+    <div class="future-line">
+      <b>Future spaces, same recipe:</b>
+      <span>Budgets</span>
+      <span>Transactions</span>
+      <span>Documents</span>
+      <span>Tax</span>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>
