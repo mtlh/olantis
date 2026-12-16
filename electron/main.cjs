@@ -3,6 +3,7 @@ const path = require("node:path");
 const { app, BrowserWindow, Menu, WebContentsView, ipcMain, net, session, shell } = require("electron");
 const { isAllowedNavigation, isSafeExternalUrl, isShellDocument } = require("./url-policy.cjs");
 const { resolveEntryUrl } = require("./entry-url.cjs");
+const { applyDevSwitches, devDemoCookie, installDevDemoCookie } = require("./dev-support.cjs");
 const {
   desktopUpdate,
   latestDesktopRelease,
@@ -61,6 +62,13 @@ function trace(event, detail) {
   process.stdout.write(line);
 }
 trace("main:module-loaded", { url: APP_URL, packaged: app.isPackaged, timeOrigin: Date.now() - performance.now() });
+// Dev-only CLI switches must be applied before Electron becomes ready. The
+// dev-support helpers are no-ops in a packaged build.
+const DEV_SWITCHES = applyDevSwitches({
+  commandLine: app.commandLine,
+  isPackaged: app.isPackaged,
+  env: process.env,
+});
 
 // Read the embedded page's own navigation timings. `timeOrigin` lets the bench
 // harness convert page-relative marks onto the app process clock.
@@ -865,8 +873,27 @@ if (!app.requestSingleInstanceLock()) {
     };
   }
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     trace("app:ready");
+    if (DEV_SWITCHES) {
+      trace("dev:switches", DEV_SWITCHES);
+    }
+    // A dev launch with --demo supplies a signed cookie minted by the local
+    // server. Install it before entry resolution so the window opens straight
+    // on /dashboard without going through WorkOS.
+    if (devDemoCookie({ isPackaged: app.isPackaged, env: process.env })) {
+      try {
+        const installed = await installDevDemoCookie({
+          session,
+          appUrl: APP_URL,
+          isPackaged: app.isPackaged,
+          env: process.env,
+        });
+        trace("dev:demo-session", { installed });
+      } catch (error) {
+        console.warn("[main] dev demo session failed:", errorMessage(error));
+      }
+    }
     // Start the entry resolution before any of the synchronous setup below
     // (permission handlers, menu build) so the cookie read overlaps it
     // instead of starting only when the window controls are installed.
