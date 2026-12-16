@@ -29,9 +29,23 @@ test("the deployment banner chunk stays out of the critical bundle", () => {
 
 test("the overview chart waits for idle instead of loading Recharts eagerly", () => {
   const dashboard = read("src/components/Dashboard.tsx");
-  const gate = dashboard.indexOf("idleReady ? (");
-  assert.ok(gate > 0, "the overview chart is gated on the idle flag");
-  const gated = dashboard.slice(gate, gate + 2_000);
-  assert.match(gated, /<ValueTimeChart/, "the chart renders once the browser is idle");
+  // Several sections render a ValueTimeChart; the overview one is the render
+  // that follows an idleReady gate (the sidebar has an earlier gate of its
+  // own, so anchor on the gate whose slice contains the chart).
+  const gates = [...dashboard.matchAll(/idleReady \? \(/g)].map((match) => match.index);
+  const gated = gates.map((gate) => dashboard.slice(gate, gate + 2_000)).find((slice) => slice.includes("<ValueTimeChart"));
+  assert.ok(gated, "the overview chart is gated on the idle flag");
   assert.match(gated, /<ChartFallback \/>/, "its frame shows while the chunk is deferred");
+});
+
+test("the sidebar mounts at idle behind a same-width placeholder", () => {
+  const dashboard = read("src/components/Dashboard.tsx");
+  assert.doesNotMatch(dashboard, /from "\.\/Sidebar"/, "the sidebar is not a static import");
+  assert.match(dashboard, /const Sidebar = dynamic\(/, "the sidebar is a split chunk");
+  assert.match(dashboard, /ssr: false/, "the sidebar chunk stays out of the SSR stream");
+  const sidebar = dashboard.indexOf("<Sidebar accounts={accounts}");
+  assert.ok(sidebar > 0, "the sidebar renders from the Dashboard shell");
+  assert.match(dashboard.slice(sidebar - 300, sidebar), /idleReady \? \(/, "the sidebar waits for idle");
+  assert.match(dashboard, /<SidebarPlaceholder \/>/, "a placeholder holds its frame meanwhile");
+  assert.match(dashboard, /useSidebarWidth\(\)/, "the placeholder reads the stored width");
 });

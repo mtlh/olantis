@@ -5,6 +5,7 @@ import { ownedHoldingsQuery } from "@/lib/ownership";
 import {
   accounts,
   type holdings as holdingsTable,
+  goals as goalsTable,
   portfolios as portfoliosTable,
   providers as providersTable,
   snapshots as snapshotsTable,
@@ -32,10 +33,13 @@ import type {
  * lib/store with the client hooks that consume it), resolved on the server
  * inside a Suspense boundary (see AuthenticatedDashboardLayout) so the shell
  * streams instantly. The payload is trimmed for FCP: accounts/providers/
- * portfolios/holdings, settings, fx, the windowed total series and
+ * portfolios/holdings, settings, fx, goals, the windowed total series and
  * precomputed moverChanges travel in the first HTML. Full per-portfolio /
- * per-holding history, transactions and goals are fetched client-side after
- * paint via the existing /api routes.
+ * per-holding history and transactions are fetched client-side after
+ * paint via the existing /api routes. Goals ride along (a handful of small
+ * rows) because the goals page's metric band changes shape with them: leaving
+ * them to a client fetch painted the empty variant first and shifted the
+ * chart card down when the real one landed (CLS 0.08 on /goals).
  */
 export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceBootstrap> {
   const db = getDb();
@@ -58,7 +62,6 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // - byPortfolio full series -> /api/snapshots (useSnapshots refresh)
   // - byHolding full series -> /api/snapshots or ?holdingId= (on demand)
   // - transactions -> /api/transactions (useTransactions refresh)
-  // - goals -> /api/goals (GoalPanel / DashboardGoalCard fetch)
   const [batchRes, fx] = await Promise.all([
     db.batch([
       db.select().from(accounts).where(eq(accounts.userId, userId)),
@@ -69,6 +72,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       db.select().from(userSettings).where(eq(userSettings.userId, userId)),
       db.select().from(retirementPlans).where(eq(retirementPlans.userId, userId)),
       ownedHoldingsQuery(db, userId),
+      db.select({ id: goalsTable.id, name: goalsTable.name, targetValue: goalsTable.targetValue, targetDate: goalsTable.targetDate }).from(goalsTable).where(eq(goalsTable.userId, userId)),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
   ]);
@@ -81,6 +85,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     SettingsRow[],
     RetirementPlanRow[],
     HoldingRow[],
+    Array<{ id: string; name: string; targetValue: string | number; targetDate: string }>,
   ];
   const accountRows = typed[0];
   const providerRows = typed[1];
@@ -176,7 +181,10 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const today = todayISODate();
   const snapshotsFresh = totalSnapshots.some((row) => row.date === today);
 
+  const goalRows = typed[8];
+
   return {
+    goals: goalRows.map((row) => ({ id: row.id, name: row.name, targetValue: Number(row.targetValue), targetDate: row.targetDate })),
     accounts: accountRows as unknown as Account[],
     providers: providerRows as unknown as Provider[],
     portfolios: portfolioRows.map((p) => ({

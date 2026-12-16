@@ -307,7 +307,7 @@ export async function normalizeLogo(
   input: Buffer,
   options: { size?: number; tint?: string; aggressiveSpecks?: boolean; minSourceSize?: number; allowWideMark?: boolean } = {},
 ): Promise<Buffer | null> {
-  const size = options.size ?? 128;
+  const size = options.size ?? 64;
   const { data, info } = await sharp(input)
     .ensureAlpha()
     .raw()
@@ -371,10 +371,11 @@ export async function normalizeLogo(
 
   const markWidth = bounds.maxX - bounds.minX + 1;
   const markHeight = bounds.maxY - bounds.minY + 1;
-  // Always render at the requested size, upsampling small favicon sources:
-  // serving a 128px lanczos master lets the browser downscale cleanly to the
-  // ~22-44px it actually paints (retina included), instead of upscaling a
-  // 25px sprite with jagged edges.
+  // Always render at the requested size, upsampling small favicon sources.
+  // The default 64px master covers the largest painted size (36px tiles,
+  // retina included) with a clean lanczos downscale, at a quarter of the
+  // bytes of the old 128px master — a 128px PNG cost ~19KB on the wire for a
+  // 22px tile, which added up across every row on a slow connection.
   const outputSize = Math.max(8, size);
   const padding = Math.round(outputSize * 0.04);
   const inner = Math.max(8, outputSize - padding * 2);
@@ -397,7 +398,9 @@ export async function normalizeLogo(
       right: padding,
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
-    .png({ compressionLevel: 9 })
+    // Marks are flat colours: a 256-colour palette keeps the alpha edges
+    // anti-aliased while cutting the PNG to a fraction of the truecolor size.
+    .png({ compressionLevel: 9, palette: true })
     .toBuffer();
 
   // Guard against a source so small that the crop was a single pixel, and

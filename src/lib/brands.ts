@@ -41,7 +41,7 @@ const FMP_BASE = "https://financialmodelingprep.com/image-stock";
 const CMC_BASE = "https://companiesmarketcap.com/img/company-logos/128";
 
 /** Bump when the icon renderer changes so browsers drop cached marks. */
-export const BRAND_ICON_VERSION = "10";
+export const BRAND_ICON_VERSION = "11";
 
 /**
  * Word order matters for aliases: they are matched as whole words against the

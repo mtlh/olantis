@@ -227,7 +227,9 @@ export async function GET(request: Request) {
   return new Response(new Uint8Array(logo), {
     headers: {
       "Content-Type": "image/png",
-      "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+      // The URL carries BRAND_ICON_VERSION, so a resolved mark never changes
+      // under a cached URL: cache it for a year instead of revalidating weekly.
+      "Cache-Control": "public, max-age=31536000, immutable",
     },
   });
 }
