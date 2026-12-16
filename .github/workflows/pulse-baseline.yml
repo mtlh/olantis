@@ -1,0 +1,84 @@
+name: Pulse baseline
+
+# Records the baseline for merged master. This workflow is the ONLY writer of
+# .pulse/baseline.json (uploaded as the pulse-baseline artifact); the PR
+# workflow only ever reads that artifact. Both build the production bundle,
+# serve it locally and audit the same way, so a PR is compared against merged
+# code built in the same environment, never against the deployed site.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-baseline-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  PULSE_VERSION: "0.4.0"
+  PULSE_BASE_URL: http://127.0.0.1:4173
+  # Values used only by the local preview server. The AuthKit proxy requires
+  # a redirect URI, client id and >=32-char cookie password to start; these
+  # placeholders never contact WorkOS and demo sessions sign with the local
+  # secret below. The only real credential is the database (repo secret).
+  WORKOS_COOKIE_PASSWORD: pulse-ci-local-preview-cookie-password-0123456789
+  DEMO_COOKIE_SECRET: pulse-ci-local-demo-cookie-secret
+  WORKOS_CLIENT_ID: client_ci_local_preview_placeholder
+  WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+
+jobs:
+  baseline:
+    name: Record baseline (web build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      # Build THIS branch (master) into its production bundle.
+      - run: npm run build
+
+      # The committed .pulse.json keeps production URLs; the only change here
+      # is dropping the Electron probe, which cannot run on headless ubuntu.
+      # The umbrella Electron check lives in pulse-electron.yml (manual, windows).
+      - name: Prepare web-only CI config
+        run: node scripts/pulse-web-config.mjs
+
+      # Seed the demo tenant from the local production server and capture its
+      # signed session cookie for the audit's authenticated targets.
+      - name: Seed demo session from local preview
+        run: node scripts/pulse-demo-cookie.mjs
+
+      # Capture, do not gate: PRs already passed the gate before merging, so
+      # this job records merged master with --fail-on none. An audit that cannot
+      # run at all still fails the job (exit 2) and no partial baseline is
+      # written, so the previous artifact stays in place.
+      - name: Record the baseline from the master build
+        run: |
+          npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" audit \
+            -c .pulse-web.json \
+            --base-url "$PULSE_BASE_URL" \
+            --start "npm run start -- --hostname 127.0.0.1 --port 4173" \
+            --wait-for "$PULSE_BASE_URL/" \
+            --update-baseline \
+            --fail-on none \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-baseline
+          path: .pulse/baseline.json
+          if-no-files-found: error
+          retention-days: 90

@@ -67,7 +67,7 @@
       "args": ["."],
       "cwd": "${PULSE_OLANTIS_ELECTRON_DIR}",
       "env": {
-        "OLANTIS_ELECTRON_URL": "https://olantis.vercel.app",
+        "OLANTIS_ELECTRON_URL": "${PULSE_BASE_URL}",
         "OLANTIS_STARTUP_TRACE": "1",
         "OLANTIS_STARTUP_TRACE_FILE": "${PULSE_PROBE_TRACE_FILE}",
         "OLANTIS_ELECTRON_PROFILE": "${PULSE_PROBE_PROFILE_DIR}"
