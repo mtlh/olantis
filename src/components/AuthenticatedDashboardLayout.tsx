@@ -18,7 +18,9 @@ export async function AuthenticatedDashboardLayout() {
   let user: { id: string; email?: string; firstName?: string | null } | null = null;
 
   if (demoSession) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
-  else {
+  // Without a WorkOS session cookie there is no user to resolve, so skip the
+  // AuthKit import entirely and fall through to the /login redirect below.
+  else if (jar.get("wos-session")) {
     try {
       const { withAuth } = await import("@workos-inc/authkit-nextjs");
       const auth = await withAuth({ ensureSignedIn: false } as Record<string, unknown>);

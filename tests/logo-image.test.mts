@@ -44,13 +44,14 @@ test("strips the backdrop without leaving a pale halo on the mark", async () => 
 });
 
 test("renders at the requested size even from a small favicon source", async () => {
-  // A 48px source must come back as a 128px master (the default size), so
-  // browsers downscale cleanly at tile size instead of upscaling a sprite.
+  // A 48px source must come back as a 64px master (the default size: 2x the
+  // largest 36px tile), so browsers downscale cleanly at tile size instead of
+  // upscaling a sprite — without paying for a 128px master nobody paints.
   const normalized = await normalizeLogo(await redDiamondOnWhite());
   assert.ok(normalized, "expected a usable mark");
   const meta = await sharp(normalized).metadata();
-  assert.equal(meta.width, 128);
-  assert.equal(meta.height, 128);
+  assert.equal(meta.width, 64);
+  assert.equal(meta.height, 64);
 });
 
 test("the cross-deployment icon cache key carries the renderer version", () => {

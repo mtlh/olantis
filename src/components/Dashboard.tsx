@@ -1,9 +1,8 @@
 "use client";
 import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard } from "@/lib/store";
-import { Sidebar } from "./Sidebar";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Plus, AlertTriangle } from "lucide-react";
+import { Menu, Plus, AlertTriangle } from "lucide-react";
 import dynamic from "next/dynamic";
 import { MainDashboard } from "@/components/dashboard/MainDashboard";
 import { useAccountProviderDashboardData } from "@/components/dashboard/useAccountProviderDashboardData";
@@ -14,9 +13,7 @@ import { useDashboardChartData } from "@/components/dashboard/useDashboardChartD
 import { useAfterFirstPaint } from "@/components/dashboard/useAfterFirstPaint";
 import { useIdleReady } from "@/components/useIdleReady";
 import { DashboardGoalCard } from "@/components/dashboard/DashboardGoalCard";
-import { PortfolioInsightsSection } from "@/components/dashboard/PortfolioInsightsSection";
 import { PriceFreshnessCard } from "@/components/dashboard/PriceFreshnessCard";
-import { PortfolioTradeHistory } from "@/components/dashboard/PortfolioTradeHistory";
 import { usePortfolioAllocation, type AllocationMode } from "@/components/dashboard/usePortfolioAllocation";
 import { useHoldingViewData } from "@/components/dashboard/useHoldingViewData";
 import { EMPTY_SELECTION, useDashboardSelection } from "@/components/dashboard/useDashboardSelection";
@@ -24,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 
 import { resolvePortfolioColor } from "@/lib/colors";
+import { SIDEBAR_COLLAPSED_WIDTH, useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-layout";
 import { usePalette } from "@/lib/palette";
 import { fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
@@ -40,6 +38,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 // their own chunk, so the first paint of a workspace route never parses views it
 // does not show. The placeholders copy each section's stable frame (heading,
 // hairlines, card edges) so a late chunk cannot move what is already on screen.
+// The sidebar ships in its own chunk and only mounts at idle (see the
+// idleReady gate at the render site): its tree, search, dialogs and icon set
+// are the largest single block of hydration work on every workspace route,
+// and none of it is needed for the first paint of the page it frames. The
+// placeholder reserves the exact desktop width (and the mobile menu button's
+// fixed spot) so the late mount cannot shift layout.
+const Sidebar = dynamic(() => import("@/components/Sidebar").then((module) => module.Sidebar), { ssr: false });
+const PortfolioInsightsSection = dynamic(() => import("@/components/dashboard/PortfolioInsightsSection").then((module) => module.PortfolioInsightsSection), { ssr: false, loading: () => <BelowFoldInsightsFallback /> });
+const PortfolioTradeHistory = dynamic(() => import("@/components/dashboard/PortfolioTradeHistory").then((module) => module.PortfolioTradeHistory), { ssr: false, loading: () => <TradeHistoryFallback /> });
 const SettingsView = dynamic(() => import("@/components/Settings").then((module) => module.SettingsView), { loading: () => <SettingsFallback /> });
 // Only one dashboard level renders at a time, so the account, provider and
 // holding trees (and the performance page) are split out of the overview chunk
@@ -130,6 +137,28 @@ function BreakdownFallback() {
         ))}
       </div>
     </section>
+  );
+}
+
+function SidebarPlaceholder() {
+  // Same stored width/collapsed choice the real sidebar will mount with, so
+  // the deferred chunk never pushes the workspace sideways when it lands.
+  const { width } = useSidebarWidth();
+  const { collapsed } = useSidebarCollapsed();
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        className="xl:hidden fixed top-3 left-3 z-40 grid size-11 place-items-center rounded-md border border-white/10 bg-black/70 backdrop-blur"
+      >
+        <Menu className="h-4 w-4" />
+      </div>
+      <div
+        aria-hidden="true"
+        className="hidden h-screen shrink-0 sticky top-0 border-r border-white/[0.07] bg-black xl:block"
+        style={{ width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : width }}
+      />
+    </>
   );
 }
 
@@ -628,6 +657,22 @@ function BelowFoldAccountsFallback() {
   );
 }
 
+function TradeHistoryFallback() {
+  return (
+    <section aria-busy="true" aria-label="Loading trade history">
+      <SectionHeading title="Trade history" spacing="tight" />
+      <div className="border-y border-white/[0.06]">
+        {[1, 2, 3].map((index) => (
+          <div key={index} className="flex items-center justify-between border-b border-white/[0.05] px-1 py-3.5 last:border-b-0">
+            <Skeleton className="h-4 w-40 bg-white/[0.05]" />
+            <Skeleton className="h-4 w-16 bg-white/[0.04]" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function BelowFoldInsightsFallback() {
   return (
     <section aria-busy="true" aria-label="Loading positions">
@@ -1090,6 +1135,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
 
   return (
     <div className="flex min-h-screen">
+      {idleReady ? (
       <Sidebar accounts={accounts} providers={providers} portfolios={portfolios} holdings={directHoldings} activeId={activeId} activeHoldingId={viewHolding?.id ?? null} activeProviderId={activeProvider?.id ?? null} activeAccountId={activeAccount?.id ?? null} onSelect={selectPortfolio} onSelectProvider={selectProvider} onSelectAccount={selectAccount} onSelectHolding={selectHolding} onCreateAccount={handleCreateAccount} onOpenWizard={openWizard} onRefresh={refreshAllHoldings} isDemo={isDemo} accountsReady={accountsReady} portfoliosReady={portfoliosReady} onRenameAccount={handleRenameAccount} onRenameProvider={handleRenameProvider} onRenamePortfolio={handleRenamePortfolio}
         dashboards={dashboards}
         dashboardsReady={dashboardsReady}
@@ -1098,6 +1144,9 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         onDeleteDashboard={setDashboardToDelete}
         onDeleteAccount={requestDeleteAccount}
         onDeletePortfolio={requestDeletePortfolio} />
+      ) : (
+        <SidebarPlaceholder />
+      )}
       <main id="main-content" className="flex-1 min-w-0 pt-12 xl:pt-0">
         <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-6 md:py-8 space-y-6">
           {(portfoliosError ?? holdingsError ?? accountsError) && (

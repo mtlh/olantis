@@ -40,7 +40,11 @@ export default async function Home() {
   const demoSession = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
   let user: { id: string; email?: string; firstName?: string | null } | null = null;
   if (demoSession) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
-  else {
+  // No WorkOS session cookie means no signed-in user to resolve: skip the
+  // AuthKit import (and its cold-start cost on the public landing path) and
+  // render the anonymous page straight away. The redirect check below still
+  // fires for the cookie-bearing requests that take the withAuth path.
+  else if (jar.get("wos-session")) {
     try {
       const { withAuth } = await import("@workos-inc/authkit-nextjs");
       const auth = await withAuth({ ensureSignedIn: false });

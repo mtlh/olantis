@@ -1,6 +1,7 @@
 "use client";
 import { type Portfolio, type Account, type Provider, type Holding, type SavedDashboard, useSettings, applyWorkspaceOrder } from "@/lib/store";
-import { clamp, sortedByOrder } from "@/lib/utils";
+import { sortedByOrder } from "@/lib/utils";
+import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, clampSidebarWidth, useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-layout";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins, PiggyBank } from "lucide-react";
@@ -100,111 +101,6 @@ function TreeToggle({ open, onToggle, label, className = "" }: {
       <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${open ? "" : "-rotate-90"}`} strokeWidth={2.25} />
     </button>
   );
-}
-
-// A collapsed rail keeps navigation one click away without stealing width from
-// the charts. The choice is remembered per device, like the sidebar width.
-const SIDEBAR_WIDTH_KEY = "olantis.sidebar-width";
-const SIDEBAR_COLLAPSED_KEY = "olantis.sidebar-collapsed";
-const SIDEBAR_DEFAULT_WIDTH = 360;
-const SIDEBAR_MIN_WIDTH = 280;
-const SIDEBAR_MAX_WIDTH = 560;
-const SIDEBAR_COLLAPSED_WIDTH = 68;
-
-function clampSidebarWidth(value: number) {
-  return clamp(Math.round(value), SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
-}
-
-// A tiny external store so the stored width can be read during hydration without
-// a mount effect (and so other tabs on the same device stay in sync).
-const sidebarWidthListeners = new Set<() => void>();
-
-function readStoredSidebarWidth() {
-  try {
-    const stored = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
-    if (Number.isFinite(stored) && stored > 0) {
-      // Keep the sidebar from dominating a narrower laptop screen.
-      return clampSidebarWidth(Math.min(stored, Math.round(window.innerWidth * 0.45)));
-    }
-  } catch {
-    // Storage can be unavailable (private mode / blocked cookies).
-  }
-  return SIDEBAR_DEFAULT_WIDTH;
-}
-
-function subscribeSidebarWidth(listener: () => void) {
-  sidebarWidthListeners.add(listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    sidebarWidthListeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-function writeStoredSidebarWidth(width: number) {
-  try {
-    window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clampSidebarWidth(width)));
-  } catch {
-    // Resizing still works for this session when storage is unavailable.
-  }
-  sidebarWidthListeners.forEach((listener) => listener());
-}
-
-function useSidebarWidth() {
-  const storedWidth = useSyncExternalStore(subscribeSidebarWidth, readStoredSidebarWidth, () => SIDEBAR_DEFAULT_WIDTH);
-  const [overrideWidth, setOverrideWidth] = useState<number | null>(null);
-  const width = overrideWidth ?? storedWidth;
-  const widthRef = useRef(width);
-
-  useEffect(() => {
-    widthRef.current = width;
-  }, [width]);
-
-  const applyWidth = useCallback((next: number) => {
-    const clamped = clampSidebarWidth(next);
-    widthRef.current = clamped;
-    setOverrideWidth(clamped);
-  }, []);
-
-  const persistWidth = useCallback(() => {
-    writeStoredSidebarWidth(widthRef.current);
-  }, []);
-
-  return { width, widthRef, applyWidth, persistWidth };
-}
-
-const sidebarCollapsedListeners = new Set<() => void>();
-
-function readStoredSidebarCollapsed() {
-  try {
-    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function subscribeSidebarCollapsed(listener: () => void) {
-  sidebarCollapsedListeners.add(listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    sidebarCollapsedListeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-function writeStoredSidebarCollapsed(collapsed: boolean) {
-  try {
-    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
-  } catch {
-    // The toggle still works for this session when storage is unavailable.
-  }
-  sidebarCollapsedListeners.forEach((listener) => listener());
-}
-
-function useSidebarCollapsed() {
-  const collapsed = useSyncExternalStore(subscribeSidebarCollapsed, readStoredSidebarCollapsed, () => false);
-  const setCollapsed = useCallback((next: boolean) => writeStoredSidebarCollapsed(next), []);
-  return { collapsed, setCollapsed };
 }
 
 // Tailwind's `xl` breakpoint. The account tree is only mounted in the container
