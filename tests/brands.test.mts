@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isCashSymbol } from "../src/lib/format.ts";
 import {
   brandIconSrc,
   holdingLogoSources,
-  isCashSymbol,
   issuerBrandForHolding,
   monogramFor,
   normalizeBrandName,

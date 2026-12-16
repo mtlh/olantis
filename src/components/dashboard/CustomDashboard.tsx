@@ -17,7 +17,7 @@ import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SignedValue, signedTone } from "@/components/shared/SignedValue";
 import { TradeRow } from "@/components/shared/TradeRow";
 import { Button } from "@/components/ui/button";
-import { holdingValueGBP, fmtGBP, fmtPct, percentOf, plural, type FxRates, type ValueChange } from "@/lib/format";
+import { holdingValueGBP, fmtGBP, fmtPct, fmtSignedGBP, percentOf, plural, type FxRates, type ValueChange } from "@/lib/format";
 import { dashboardWidgetDefinition, type DashboardWidget } from "@/lib/dashboards";
 import type { Holding, Portfolio, SavedDashboard, Transaction } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -84,7 +84,7 @@ function OverviewWidget({
         <div className="min-w-0">
           <p className="text-[11px] text-zinc-500">Unrealized gain</p>
           <p className={cn("mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl", signedTone(totalGain))}>
-            {totalGain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(totalGain))}
+            {fmtSignedGBP(totalGain)}
             <span className="ml-1.5 text-[11px] font-normal opacity-70">{fmtPct(totalGainPct)}</span>
           </p>
         </div>
@@ -93,7 +93,7 @@ function OverviewWidget({
           <p className={cn("mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl", periodChange ? signedTone(periodChange.amount) : "text-zinc-400")}>
             {periodChange ? (
               <>
-                {periodChange.amount >= 0 ? "+" : "−"}{fmtGBP(Math.abs(periodChange.amount))}
+                {fmtSignedGBP(periodChange.amount)}
                 <span className="ml-1.5 text-[11px] font-normal opacity-70">{periodChange.percent == null ? "" : fmtPct(periodChange.percent)}</span>
               </>
             ) : "—"}

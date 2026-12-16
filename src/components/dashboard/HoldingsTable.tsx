@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchField } from "@/components/shared/SearchField";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { fmtGBP, fmtPct, fmtPrice, fmtRelative, fmtTimestamp, holdingCostGBP, holdingCurrency, holdingValueGBP, type FxRates } from "@/lib/format";
+import { fmtGBP, fmtPct, fmtPrice, fmtRelative, fmtSignedGBP, fmtTimestamp, holdingCostGBP, holdingCurrency, holdingValueGBP, pctChange, pctOf, type FxRates } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
 import type { Holding, Portfolio } from "@/lib/store";
 
@@ -155,8 +155,8 @@ export function HoldingsTable({
           <TableBody>
             {rows.map(({ holding, value, cost }) => {
               const gain = value - cost;
-              const returnPct = cost ? (gain / cost) * 100 : 0;
-              const weight = totalValue > 0 ? value / totalValue * 100 : 0;
+              const returnPct = pctChange(gain, cost);
+              const weight = pctOf(value, totalValue);
               const stale = staleHoldingIds.has(holding.id);
 
               return (
@@ -182,7 +182,7 @@ export function HoldingsTable({
                   <TableCell className="text-right text-sm font-medium tabular-nums text-white">{fmtGBP(value)}</TableCell>
                   <TableCell className="text-right">
                     <div className={`text-sm font-medium tabular-nums ${gain > 0 ? "text-emerald-300" : gain < 0 ? "text-red-300" : "text-zinc-300"}`}>
-                      {gain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(gain))}
+                      {fmtSignedGBP(gain)}
                     </div>
                     <div className="text-[11px] tabular-nums text-zinc-500">{fmtPct(returnPct)}</div>
                   </TableCell>

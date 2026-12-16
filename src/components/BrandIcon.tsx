@@ -3,8 +3,8 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import { Banknote } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { brandIconSrc, isCashSymbol, monogramFor } from "@/lib/brands";
-import { holdingCurrency } from "@/lib/format";
+import { brandIconSrc, monogramFor } from "@/lib/brands";
+import { holdingCurrency, isCashSymbol } from "@/lib/format";
 import { EntityIcon } from "@/components/EntityIcon";
 
 type BrandIconProps = {

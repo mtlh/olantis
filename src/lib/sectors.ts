@@ -89,14 +89,14 @@ const SYMBOL_SECTORS: Record<string, string> = {
   CASH: "Cash",
 };
 
-function normalizeSymbol(symbol: string): string {
+function symbolWithoutExchangeSuffix(symbol: string): string {
   return symbol.trim().toUpperCase().replace(/\.(L|US|DE|PA|AS)$/i, "");
 }
 
 /** Static classification for a ticker, or `null` when we don't know it. */
 export function sectorForSymbol(symbol: string): string | null {
   if (!symbol) return null;
-  return SYMBOL_SECTORS[normalizeSymbol(symbol)] ?? null;
+  return SYMBOL_SECTORS[symbolWithoutExchangeSuffix(symbol)] ?? null;
 }
 
 /**

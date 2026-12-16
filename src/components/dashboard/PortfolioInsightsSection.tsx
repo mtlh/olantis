@@ -1,4 +1,4 @@
-import { fmtGBP } from "@/lib/format";
+import { fmtGBP, percentOf } from "@/lib/format";
 import type { OverviewPositionInsights, PositionMover } from "@/components/dashboard/usePortfolioOverviewInsights";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { DistributionBar } from "@/components/shared/ProgressBar";
@@ -54,7 +54,7 @@ export function PortfolioInsightsSection({ insights, periodMovers, totalValue, r
             <>
               <p className="mt-1.5 text-lg font-semibold tabular-nums text-white">{fmtGBP(insights.largest.value)}</p>
               <p className="mt-2 truncate text-[11px] text-zinc-400" title={`${insights.largest.holding.symbol} · ${insights.largest.portfolioName}`}>
-                <span className="text-zinc-400">{insights.largest.holding.symbol}</span> · {totalValue > 0 ? `${(insights.largest.value / totalValue * 100).toFixed(1)}% of portfolio` : "0.0% of portfolio"}
+                <span className="text-zinc-400">{insights.largest.holding.symbol}</span> · {percentOf(insights.largest.value, totalValue)} of portfolio
               </p>
               {totalValue > 0 && insights.largest.value / totalValue >= 0.25 && <p className="mt-1 text-[11px] text-amber-300/80">Over 25% in one position</p>}
             </>

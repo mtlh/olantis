@@ -6,8 +6,6 @@ import sharp from "sharp";
  * dark UI means stripping that backdrop and lifting near-black marks so every
  * logo reads at sidebar size.
  */
-export type NormalizedLogo = { data: Buffer; width: number; height: number };
-
 const BACKGROUND_DISTANCE = 24;
 const BACKGROUND_FADE = 56;
 const MIN_CONTENT_SHARE = 0.02;

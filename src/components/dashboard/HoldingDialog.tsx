@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import type { Holding, Portfolio } from "@/lib/store";
-import { fmtPrice, isListedSymbol, todayISODate } from "@/lib/format";
+import { fmtPrice, isListedSymbol, lookupQuote, todayISODate } from "@/lib/format";
 
 type SymbolResult = {
   symbol: string;
@@ -165,7 +165,7 @@ export function HoldingDialog({
       if (!response.ok) throw new Error("Quote lookup failed");
       const data: unknown = await response.json();
       const quote = data && typeof data === "object"
-        ? (data as Record<string, { price?: number; currency?: string }>)[ticker.toUpperCase()]
+        ? lookupQuote(data as Record<string, { price?: number; currency?: string }>, ticker, exchange || undefined)
         : undefined;
 
       if (quote?.price) {

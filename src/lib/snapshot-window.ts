@@ -10,16 +10,8 @@
  *
  * The input is never mutated; a fresh array is returned.
  */
-export type SeriesPoint = { date: string; value: number };
-
-function isoWeekKey(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return date;
-  const day = d.getUTCDay(); // 0..6, Sun=0
-  const mondayOffset = (day + 6) % 7;
-  const monday = new Date(d.getTime() - mondayOffset * 86400000);
-  return monday.toISOString().slice(0, 10);
-}
+import { isoWeekKey } from "./backfill-series.ts";
+import { isoDateOf } from "./format.ts";
 
 export function windowSeries<T extends { date: string; value: number }>(
   rows: readonly T[],
@@ -29,7 +21,7 @@ export function windowSeries<T extends { date: string; value: number }>(
   // Work on a sorted copy so the input is untouched.
   const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
 
-  const cutoff = new Date(Date.now() - 92 * 86400000).toISOString().slice(0, 10);
+  const cutoff = isoDateOf(new Date(Date.now() - 92 * 86400000));
 
   // Older points grouped by ISO week; keep the last (latest) point per week.
   const olderByWeek = new Map<string, T>();

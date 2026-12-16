@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { portfolioTint, resolveAccountColor, resolvePortfolioColor, resolveProviderColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { holdingValueGBP, type FxRates } from "@/lib/format";
+import { holdingValueGBP, holdingsValueGBP, pctOf, type FxRates } from "@/lib/format";
 import { holdingSector } from "@/lib/sectors";
 import type { Account, Holding, Portfolio, Provider } from "@/lib/store";
 import type { AllocationItem } from "@/components/dashboard/shared/AllocationCard";
@@ -52,7 +52,7 @@ export function usePortfolioAllocation({
     }
 
     const holdings = [...uniqueHoldings.values()];
-    const totalValue = holdings.reduce((sum, holding) => sum + holdingValueGBP(holding, fxRates), 0);
+    const totalValue = holdingsValueGBP(holdings, fxRates);
     if (!totalValue) return [];
 
     const accountIds = new Set(accounts.map((account) => account.id));
@@ -81,9 +81,9 @@ export function usePortfolioAllocation({
       for (const account of accounts) {
         const value = valuesByAccount.get(account.id) ?? 0;
         if (value <= 0) continue;
-        allocation.push({ name: account.name, value, color: resolveAccountColor(account, accounts, palette), pct: value / totalValue * 100 });
+        allocation.push({ name: account.name, value, color: resolveAccountColor(account, accounts, palette), pct: pctOf(value, totalValue) });
       }
-      if (unassignedValue > 0) allocation.push({ name: "Unassigned", value: unassignedValue, color: "#71717a", pct: unassignedValue / totalValue * 100 });
+      if (unassignedValue > 0) allocation.push({ name: "Unassigned", value: unassignedValue, color: "#71717a", pct: pctOf(unassignedValue, totalValue) });
       return allocation.sort((a, b) => b.value - a.value);
     }
 
@@ -95,7 +95,7 @@ export function usePortfolioAllocation({
       }
       return [...valuesBySector.entries()]
         .sort((a, b) => b[1] - a[1])
-        .map(([name, value], index) => ({ name, value, color: paletteValues[index % paletteValues.length] ?? "#71717a", pct: value / totalValue * 100 }));
+        .map(([name, value], index) => ({ name, value, color: paletteValues[index % paletteValues.length] ?? "#71717a", pct: pctOf(value, totalValue) }));
     }
 
     const valuesBySymbol = new Map<string, { value: number; colorBase: string | null }>();
@@ -124,7 +124,7 @@ export function usePortfolioAllocation({
         name: symbol,
         value: info.value,
         color: portfolioTint(activePortfolio ? activeColor : info.colorBase, index, palette),
-        pct: info.value / totalValue * 100,
+        pct: pctOf(info.value, totalValue),
       }));
   }, [activeBaseColor, activePortfolio, accounts, directHoldings, fxRates, mode, palette, portfolios, providers]);
 }

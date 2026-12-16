@@ -12,63 +12,31 @@ import {
   retirementPlans,
   userSettings,
 } from "@/lib/db/schema";
-import type { RetirementPlan } from "@/lib/retirement";
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import { isDemoUserId } from "@/lib/auth";
 import { pointsByHolding as countPointsByHolding, rebaseDemoHistory, topUpDemoHistory } from "@/lib/demo-history-store";
-import { DEFAULT_FX_RATES, holdingValueGBP, valueChangeOverRange, todayISODate, type FxRates } from "@/lib/format";
+import { holdingValueGBP, valueChangeOverRange, todayISODate, withDefaultFxRates } from "@/lib/format";
 import type {
   Account,
-  Goal,
   Holding,
   Portfolio,
   Provider,
   SnapResponse,
   Snapshot,
-  Transaction,
+  WorkspaceBootstrap,
 } from "@/lib/store";
 
 /**
- * First-paint workspace data, resolved on the server inside a Suspense
- * boundary (see AuthenticatedDashboardLayout) so the shell streams instantly.
- * The payload is trimmed for FCP: accounts/providers/portfolios/holdings,
- * settings, fx, the windowed total series and precomputed moverChanges travel
- * in the first HTML. Full per-portfolio / per-holding history, transactions
- * and goals are fetched client-side after paint via the existing /api routes.
+ * First-paint workspace data (the `WorkspaceBootstrap` type lives in
+ * lib/store with the client hooks that consume it), resolved on the server
+ * inside a Suspense boundary (see AuthenticatedDashboardLayout) so the shell
+ * streams instantly. The payload is trimmed for FCP: accounts/providers/
+ * portfolios/holdings, settings, fx, the windowed total series and
+ * precomputed moverChanges travel in the first HTML. Full per-portfolio /
+ * per-holding history, transactions and goals are fetched client-side after
+ * paint via the existing /api routes.
  */
-export type WorkspaceBootstrap = {
-  accounts: Account[];
-  providers: Provider[];
-  portfolios: Portfolio[];
-  holdings: Holding[];
-  snapshots: SnapResponse;
-  /**
-   * Deferred to a client fetch after paint (see /api/transactions). Absent from
-   * the first payload so FCP does not wait on the ledger scan; useTransactions
-   * fetches it when undefined.
-   */
-  transactions?: Transaction[];
-  /**
-   * Deferred to a client fetch after paint (see /api/goals). GoalPanel and
-   * DashboardGoalCard fetch when undefined, so the first paint skips this read.
-   */
-  goals?: Goal[];
-  /** The user's retirement plan (single row), null when none saved yet. */
-  retirementPlan: RetirementPlan | null;
-  /** Raw user_settings row; normalised client-side by normalizeSettings(). */
-  settings: Record<string, unknown>;
-  fx: { date: string | null; rates: FxRates };
-  /** True when `snapshots` already holds today's row (see store's type). */
-  snapshotsFresh: boolean;
-  /**
-   * True when `snapshots.byPortfolio` / `byHolding` were omitted from the first
-   * payload. useSnapshots fetches the full series via /api/snapshots after
-   * paint, so charts and account/provider history fill in without blocking FCP.
-   */
-  snapshotsDeferred?: boolean;
-};
-
 export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceBootstrap> {
   const db = getDb();
 
@@ -139,7 +107,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // Demo-only and idempotent: a complete tenant costs one pass over rows we
   // have already loaded to schedule (the writes themselves no-op).
   if (isDemoUserId(userId)) {
-    const demoRates = { ...DEFAULT_FX_RATES, ...fx.rates };
+    const demoRates = withDefaultFxRates(fx.rates);
     const demoHoldings = liveHoldings.map((h) => ({
       id: h.id,
       symbol: h.symbol,
@@ -179,7 +147,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // the series themselves. Full byPortfolio/byHolding history arrives via
   // /api/snapshots after paint (see snapshotsDeferred below).
   const holdingById = new Map(holdingRows.map((h) => [h.id, h]));
-  const fxRates = { ...DEFAULT_FX_RATES, ...fx.rates };
+  const fxRates = withDefaultFxRates(fx.rates);
   const allByHolding: NonNullable<SnapResponse["byHolding"]> = {};
   for (const row of perHoldingSnapshots) {
     const entry = (allByHolding[row.holdingId] ??= { symbol: "", name: "", data: [] });

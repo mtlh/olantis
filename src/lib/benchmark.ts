@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { benchmarkDaily } from "@/lib/db/schema";
 import { fetchHistory } from "@/lib/yahoo";
 import { todayISODate } from "@/lib/format";
+import { addDays } from "@/lib/backfill-series";
 
 /**
  * The benchmarks offered by the performance chart. Keeping this list server-side
@@ -75,7 +76,7 @@ export async function readBenchmarkSeries(symbol: string, from?: string): Promis
 }
 
 /** Upsert daily closes, leaving older rows in place. */
-export async function writeBenchmarkSeries(symbol: string, points: BenchmarkPoint[]): Promise<void> {
+async function writeBenchmarkSeries(symbol: string, points: BenchmarkPoint[]): Promise<void> {
   if (!points.length) return;
   const db = getDb();
   const currency = isBenchmarkSymbol(symbol) ? BENCHMARKS[symbol].currency : null;
@@ -93,23 +94,6 @@ export async function writeBenchmarkSeries(symbol: string, points: BenchmarkPoin
       set: { price: sql`excluded.price`, currency: sql`excluded.currency`, updatedAt: sql`excluded.updated_at` },
     });
   }
-}
-
-/**
- * Full rebuild for one symbol: replace every stored row with a fresh daily
- * series. Used by the backfill script so a bad earlier series cannot survive.
- */
-export async function replaceBenchmarkSeries(symbol: string, points: BenchmarkPoint[]): Promise<void> {
-  const db = getDb();
-  await db.delete(benchmarkDaily).where(eq(benchmarkDaily.symbol, symbol));
-  await writeBenchmarkSeries(symbol, points);
-}
-
-/** Shift an ISO day by whole days (UTC), for widening a Yahoo window. */
-function addDays(iso: string, days: number): string {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 /**

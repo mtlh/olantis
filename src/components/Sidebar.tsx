@@ -1,5 +1,6 @@
 "use client";
 import { type Portfolio, type Account, type Provider, type Holding, type SavedDashboard, useSettings, applyWorkspaceOrder } from "@/lib/store";
+import { clamp, sortedByOrder } from "@/lib/utils";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { LayoutDashboard, LayoutGrid, Eye, Target, Plus, FolderOpen, LogOut, Building2, ChevronDown, ChevronRight, Search, MoreVertical, Pencil, Trash2, X, Menu, Layers, Settings, TrendingUp, RefreshCw, PanelLeftClose, PanelLeftOpen, Wallet, Activity, Coins, PiggyBank } from "lucide-react";
@@ -44,7 +45,7 @@ import { useToast } from "@/components/ui/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolvePortfolioColor } from "@/lib/colors";
 import { usePalette } from "@/lib/palette";
-import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, holdingCurrency } from "@/lib/format";
+import { fmtRelative, holdingValueGBP, fmtPrice, fmtGBP, holdingCurrency, pctOf, plural } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
 import { EmptyState } from "@/components/shared/EmptyState";
 
@@ -111,7 +112,7 @@ const SIDEBAR_MAX_WIDTH = 560;
 const SIDEBAR_COLLAPSED_WIDTH = 68;
 
 function clampSidebarWidth(value: number) {
-  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(value)));
+  return clamp(Math.round(value), SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
 }
 
 // A tiny external store so the stored width can be read during hydration without
@@ -908,10 +909,8 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     };
   }, [mobileOpen]);
 
-  const sortByOrder = <T extends { sortOrder?: number | null }>(list: T[]): T[] => [...list].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999));
-
   const directHoldings = useMemo(() => holdings ?? [], [holdings]);
-  const unassigned = useMemo(()=> sortByOrder(portfolios.filter(p=> !p.accountId && !p.providerId)), [portfolios]);
+  const unassigned = useMemo(()=> sortedByOrder(portfolios.filter(p=> !p.accountId && !p.providerId)), [portfolios]);
 
   const providerById = useMemo(() => new Map(providers.map((provider) => [provider.id, provider])), [providers]);
   const accountById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
@@ -1009,12 +1008,12 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
     (portfolio: Portfolio) => matchesPortfolioContext(portfolio) || portfolio.holdings.some(matchesHolding),
     [matchesHolding, matchesPortfolioContext],
   );
-  const filteredAccounts = useMemo(() => sortByOrder(accounts.filter((account) => {
+  const filteredAccounts = useMemo(() => sortedByOrder(accounts.filter((account) => {
     if (matchesSearch(search, account.name)) return true;
     return portfolios.some((portfolio) => accountIdForPortfolio(portfolio) === account.id && matchesPortfolio(portfolio))
       || directHoldings.some((holding) => accountIdForHolding(holding) === account.id && matchesHolding(holding));
   })), [accountIdForHolding, accountIdForPortfolio, accounts, directHoldings, matchesHolding, matchesPortfolio, portfolios, search]);
-  const filteredPortfolios = (list: Portfolio[], showAll = false) => sortByOrder(list.filter((portfolio) => !searchTerm || showAll || matchesPortfolio(portfolio)));
+  const filteredPortfolios = (list: Portfolio[], showAll = false) => sortedByOrder(list.filter((portfolio) => !searchTerm || showAll || matchesPortfolio(portfolio)));
   const visibleUnassigned = filteredPortfolios(unassigned);
   const noSearchMatches = Boolean(searchTerm) && filteredAccounts.length === 0 && visibleUnassigned.length === 0;
   const accountIndex = useMemo(() => new Map(accounts.map((a, i) => [a.id, i])), [accounts]);
@@ -1217,7 +1216,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
           <div className="ml-[1.375rem] pb-1.5 pl-2 pr-1">
             {visibleHoldings.length ? visibleHoldings.map((holding) => {
               const holdingValue = values.get(holding.id) ?? 0;
-              const allocation = total > 0 ? holdingValue / total * 100 : 0;
+              const allocation = pctOf(holdingValue, total);
               const isHoldingActive = holding.id === activeHoldingId;
               // The expanded tree already shows the numbers inline, so the rail
               // tooltip is only for the collapsed rail — no hover card here.
@@ -1335,7 +1334,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
       );
     }
 
-    const railPortfolios = sortByOrder(filteredPortfolios(portfolios));
+    const railPortfolios = sortedByOrder(filteredPortfolios(portfolios));
     const railDirectHoldings = directHoldings.filter((holding) => !holding.portfolioId && (!searchTerm || matchesHolding(holding)));
     if (railPortfolios.length === 0 && railDirectHoldings.length === 0) {
       if (searchTerm) {
@@ -1574,7 +1573,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
                     key={dashboard.id}
                     icon={<LayoutGrid className="h-[17px] w-[17px]" />}
                     label={dashboard.name}
-                    subtitle={`${dashboard.widgets.length} ${dashboard.widgets.length === 1 ? "widget" : "widgets"}`}
+                    subtitle={plural(dashboard.widgets.length, "widget")}
                     rows={[{ label: "Widgets", value: String(dashboard.widgets.length), icon: <LayoutGrid className="h-3 w-3" /> }]}
                     href={`/dashboards/${dashboard.id}`}
                     active={activeDashboardId === dashboard.id}

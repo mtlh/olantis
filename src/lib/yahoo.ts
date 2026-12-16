@@ -1,6 +1,11 @@
 import YahooFinance from "yahoo-finance2";
+import { isoDateOf, lookupQuote, quoteKey, todayISODate, type QuoteMap } from "@/lib/format";
 import { cached, withRetry, getCachedEntry, setCachedEntry, isFresh } from "@/lib/http-cache";
 import { readQuoteDailyBatch, writeQuoteDailyBatch } from "@/lib/quote-cache";
+
+// lookupQuote/QuoteMap live in the pure format module so client components can
+// share them; re-exported here for the existing server-side importers.
+export { lookupQuote, type QuoteMap };
 
 const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
@@ -21,7 +26,7 @@ interface YahooSearchQuote {
   quotedType?: string;
 }
 
-export function toYahooSymbol(symbol: string, exchange?: string) {
+function toYahooSymbol(symbol: string, exchange?: string) {
   if (symbol.includes(".")) {
     const p = symbol.split(".");
     if (p[p.length - 1].toUpperCase() === "LON") return `${p.slice(0, -1).join(".")}.L`;
@@ -31,11 +36,6 @@ export function toYahooSymbol(symbol: string, exchange?: string) {
   if (ex === "LSE" || ex === "LON") return `${symbol}.L`;
   return symbol;
 }
-
-export type QuoteMap = Record<string, { price: number; currency: string } | undefined>;
-
-const quoteKey = (symbol: string, exchange?: string | null) =>
-  `${symbol.toUpperCase()}:${(exchange ?? "").toUpperCase()}`;
 
 export async function fetchQuotes(
   symbols: Array<{ symbol: string; exchange?: string }>,
@@ -133,15 +133,6 @@ export async function fetchQuotes(
   return out;
 }
 
-export function lookupQuote(
-  quotes: QuoteMap,
-  symbol: string,
-  exchange?: string | null
-): { price: number; currency: string } | undefined {
-  const up = symbol.toUpperCase();
-  return quotes[quoteKey(up, exchange)] ?? quotes[up] ?? quotes[symbol];
-}
-
 export type SectorMap = Record<string, string>;
 
 interface YahooProfileResult {
@@ -195,16 +186,16 @@ export type ChartPoint = { date: string; price: number };
 function chartPointDate(value: unknown): string | null {
   if (value == null) return null;
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+    return Number.isNaN(value.getTime()) ? null : isoDateOf(value);
   }
   if (typeof value === "number") {
     const ms = value < 1e12 ? value * 1000 : value;
     const d = new Date(ms);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+    return Number.isNaN(d.getTime()) ? null : isoDateOf(d);
   }
   if (typeof value !== "string") return null;
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? null : isoDateOf(d);
 }
 
 const CHART_RANGES: Record<string, { days: number; interval: "1d" | "1wk" | "1mo" }> = {
@@ -214,17 +205,15 @@ const CHART_RANGES: Record<string, { days: number; interval: "1d" | "1wk" | "1mo
   MAX: { days: 365 * 40, interval: "1mo" },
 };
 
-export const CHART_RANGE_KEYS = Object.keys(CHART_RANGES);
-
 export async function fetchChart(symbol: string, exchange?: string, range = "1Y"): Promise<ChartPoint[]> {
   const ys = toYahooSymbol(symbol, exchange);
   const cfg = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
-  const period2 = new Date().toISOString().slice(0, 10);
+  const period2 = todayISODate();
   // Bucket the cache key by day so intraday refreshes within a day share the
   // result, but the series still rolls forward tomorrow.
   const cacheKey = `${ys}|${range}|${period2}`;
   return cached("chart", cacheKey, async () => {
-    const period1 = new Date(Date.now() - cfg.days * 86400000).toISOString().slice(0, 10);
+    const period1 = isoDateOf(new Date(Date.now() - cfg.days * 86400000));
     try {
       const res = await yf.chart(ys, { period1, period2, interval: cfg.interval, return: "array" });
       type RawChart = { quotes?: Array<{ date?: string | number; close?: number | null }> };
@@ -233,7 +222,7 @@ export async function fetchChart(symbol: string, exchange?: string, range = "1Y"
       for (const q of quotes) {
         if (q.close == null || q.date == null) continue;
         const d = typeof q.date === "number" ? new Date(q.date * 1000) : new Date(q.date);
-        out.push({ date: d.toISOString().slice(0, 10), price: q.close });
+        out.push({ date: isoDateOf(d), price: q.close });
       }
       return out;
     } catch {
@@ -284,25 +273,9 @@ export async function fetchDailyHistory(
   period1: string,
   period2: string
 ): Promise<ChartPoint[]> {
-  const ys = toYahooSymbol(symbol, exchange ?? undefined);
-  const cacheKey = `${ys}|1d|${period1}|${period2}`;
-  return cached("chart", cacheKey, async () => {
-    try {
-      const res = await yf.chart(ys, { period1, period2, interval: "1d", return: "array" });
-      type RawChart = { quotes?: Array<{ date?: string | number | Date; close?: number | null }> };
-      const quotes = (res as unknown as RawChart).quotes ?? [];
-      const out: ChartPoint[] = [];
-      for (const q of quotes) {
-        if (q.close == null) continue;
-        const date = chartPointDate(q.date);
-        if (!date || !Number.isFinite(q.close) || q.close <= 0) continue;
-        out.push({ date, price: q.close });
-      }
-      return out;
-    } catch {
-      return [];
-    }
-  });
+  // Same fetch and cache key as fetchHistory; only the field name differs.
+  const history = await fetchHistory(symbol, period1, period2, "1d", exchange ?? undefined);
+  return history.map((p) => ({ date: p.date, price: p.close }));
 }
 
 const EXCHANGE_MAP: Record<string, string> = {

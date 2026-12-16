@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fmtGBP } from "@/lib/format";
+import { fmtGBP, pctOf } from "@/lib/format";
 import { useWorkspaceBootstrap, type Goal } from "@/lib/store";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -37,7 +37,7 @@ export function DashboardGoalCard({ currentValue, onViewGoals }: DashboardGoalCa
     return () => { cancelled = true; };
   }, [serverGoals]);
 
-  const progress = goal && goal.targetValue > 0 ? currentValue / goal.targetValue * 100 : 0;
+  const progress = goal ? pctOf(currentValue, goal.targetValue) : 0;
 
   return (
     <section className="pb-4">

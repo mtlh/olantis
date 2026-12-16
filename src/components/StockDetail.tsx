@@ -4,7 +4,7 @@ import { FolderPlus, Minus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
-import { fmtGBP, fmtPrice, fmtRelative, fmtSignedGBP, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, plural } from "@/lib/format";
+import { fmtGBP, fmtPrice, fmtRelative, fmtSignedGBP, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, pctChange, plural } from "@/lib/format";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ValueTimeChart, type ValueTimeChartDot, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
@@ -147,7 +147,7 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   const cost = holdingCostGBP(holding, settings.fxRates);
   const currency = holdingCurrency(holding);
   const gain = val - cost;
-  const pct = cost ? (gain / cost) * 100 : 0;
+  const pct = pctChange(gain, cost);
   const weightPct = portfolioValue > 0 ? (val / portfolioValue) * 100 : null;
   const latestMarketMove = (() => {
     const last = prices?.at(-1);

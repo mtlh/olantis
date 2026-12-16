@@ -12,7 +12,7 @@ import { createDashboardWidget } from "@/lib/dashboards";
 import { buildDemoHistory, demoHistoryIncomplete, weeklyDates, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
 import { loadDemoMarketPath, topUpDemoHistory } from "@/lib/demo-history-store";
 import { getLatestFxRates } from "@/lib/fx";
-import { DEFAULT_FX_RATES } from "@/lib/format";
+import { withDefaultFxRates } from "@/lib/format";
 import { sectorForSymbol } from "@/lib/sectors";
 import { rateLimited } from "@/lib/rate-limit";
 
@@ -197,7 +197,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     if (demoHistoryIncomplete(eligible, points)) {
       repairs.push(() =>
         getLatestFxRates()
-          .then((fx) => topUpDemoHistory(userId, eligible, points, { ...DEFAULT_FX_RATES, ...fx.rates }))
+          .then((fx) => topUpDemoHistory(userId, eligible, points, withDefaultFxRates(fx.rates)))
           .catch(() => false),
       );
     }
@@ -225,7 +225,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     // demo cannot claim +14% over three years while its benchmark gains 50%.
     loadDemoMarketPath(),
   ]);
-  const demoRates = { ...DEFAULT_FX_RATES, ...fx.rates };
+  const demoRates = withDefaultFxRates(fx.rates);
 
   const existingSymbols = new Set(existingWatchlist.map((item) => item.symbol));
   const demoWatchlist = [

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { chartDateLabel, evenAxisTicks, fmtPct, fmtPrice } from "@/lib/format";
+import { chartDateLabel, evenAxisTicks, fmtPct, fmtPrice, lookupQuote, pluralWord } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { useChartAnimation } from "@/lib/use-chart-animation";
@@ -46,12 +46,6 @@ function apiError(data: unknown, fallback: string) {
   return data && typeof data === "object" && "error" in data && typeof data.error === "string"
     ? data.error
     : fallback;
-}
-
-function quoteFor(item: WatchItem, quotes: Partial<Record<string, Quote>>) {
-  return quotes[`${item.symbol.toUpperCase()}:${(item.exchange ?? "").toUpperCase()}`]
-    ?? quotes[item.symbol.toUpperCase()]
-    ?? quotes[item.symbol];
 }
 
 function chartRowsFrom(data: unknown): PricePoint[] {
@@ -379,7 +373,7 @@ export function WatchlistPanel() {
   const averageChange = visibleChanges.length > 0
     ? visibleChanges.reduce((sum, value) => sum + value, 0) / visibleChanges.length
     : null;
-  const pricedCount = items.filter((item) => quoteFor(item, quotes)?.price != null).length;
+  const pricedCount = items.filter((item) => lookupQuote(quotes, item.symbol, item.exchange)?.price != null).length;
 
   const toggleItem = (id: string) => {
     setHiddenIds((current) => {
@@ -493,7 +487,7 @@ export function WatchlistPanel() {
             position="middle"
             label="Tracking"
             value={items.length}
-            sub={`${items.length === 1 ? "Symbol" : "Symbols"} watched`}
+            sub={`${pluralWord(items.length, "Symbol")} watched`}
           />
 
           <Metric
@@ -587,7 +581,7 @@ export function WatchlistPanel() {
               const entry = seriesById.get(item.id);
               if (!entry) return null;
               const isVisible = !hiddenIds.has(item.id);
-              const quote = quoteFor(item, quotes);
+              const quote = lookupQuote(quotes, item.symbol, item.exchange);
               const stat = chartModel.stats[item.id];
               const price = quote?.price ?? stat?.lastPrice ?? null;
               const change = stat?.change ?? null;

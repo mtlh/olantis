@@ -10,6 +10,7 @@
  * caller supplies that trend as real benchmark closes (`marketPath`); without
  * them the module falls back to two fabricated drawdowns.
  */
+import { toGBP } from "./format.ts";
 
 /** How far back the predefined demo history goes. */
 export const DEMO_HISTORY_YEARS = 3;
@@ -79,14 +80,14 @@ export function weeklyDates(years = DEMO_HISTORY_YEARS, now = new Date()): strin
 }
 
 /** Entry price band, as a fraction of today's price, when nothing else sets the trend. */
-export const DEFAULT_ENTRY_RANGE = [0.8, 0.94] as const;
+const DEFAULT_ENTRY_RANGE = [0.8, 0.94] as const;
 
 /**
  * Entry price band used when a real market path supplies the trend: the holding
  * only needs a small deterministic edge (or lag) on top of the market, because
  * the market itself explains almost all of the three-year move.
  */
-export const MARKET_ENTRY_RANGE = [0.97, 1.03] as const;
+const MARKET_ENTRY_RANGE = [0.97, 1.03] as const;
 
 /**
  * Build a predefined weekly price series for a symbol. Deterministic: the same
@@ -183,18 +184,6 @@ export function marketFactor(idx: number, n: number): number {
 }
 
 /**
- * Convert a quoted amount into GBP, mirroring `toGBP` in lib/format (GBX/GBp
- * are pence). Kept local so this module stays importable by the node tests.
- */
-function toGbp(value: number, currency: string | null | undefined, rates: Record<string, number>): number {
-  if (currency === "GBX" || currency === "GBp") return value / 100;
-  const code = currency?.toUpperCase() ?? "GBP";
-  if (code === "GBP") return value;
-  const rate = rates[code];
-  return rate && Number.isFinite(rate) ? value * rate : value;
-}
-
-/**
  * Every snapshot row a demo tenant needs: one series per holding plus the
  * portfolio and total aggregates derived from those series (never computed
  * separately, so the charts always agree).
@@ -222,7 +211,7 @@ export function buildDemoHistory(
     );
   }
   const valueOn = (holding: DemoHistoryHolding, i: number) =>
-    toGbp((seriesById.get(holding.id)?.[i] ?? holding.currentPrice) * holding.shares, holding.currency, rates);
+    toGBP((seriesById.get(holding.id)?.[i] ?? holding.currentPrice) * holding.shares, holding.currency, rates);
 
   const holdingSnapshotRows = dates.flatMap((date, i) =>
     holdingRows.map((holding) => ({

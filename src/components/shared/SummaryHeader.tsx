@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fmtPct } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { clamp, cn } from "@/lib/utils";
 
 /** Signed percent as a quiet pill; colour carries the direction, not the amount. */
 function DeltaPill({ percent }: { percent: number }) {
@@ -65,8 +65,8 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
   // the difference is the gain/loss slice, coloured by direction.
   const barTotal = bar ? Math.max(bar.value, bar.cost) : 0;
   const barGain = bar ? bar.value - bar.cost : 0;
-  const valueShare = barTotal > 0 && bar ? Math.min(100, Math.max(0, (bar.value / barTotal) * 100)) : 0;
-  const costShare = barTotal > 0 && bar ? Math.min(100, Math.max(0, (bar.cost / barTotal) * 100)) : 0;
+  const valueShare = barTotal > 0 && bar ? clamp((bar.value / barTotal) * 100, 0, 100) : 0;
+  const costShare = barTotal > 0 && bar ? clamp((bar.cost / barTotal) * 100, 0, 100) : 0;
   const baseShare = barGain >= 0 ? costShare : valueShare;
   const deltaShare = Math.abs(costShare - valueShare);
 

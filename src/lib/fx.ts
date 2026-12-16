@@ -116,7 +116,7 @@ export async function refreshFxRates() {
 const LATEST_TTL_MS = 5 * 60_000;
 let latestCache: { at: number; value: { date: string | null; rates: FxRates } } | null = null;
 
-export function invalidateLatestFxRates() {
+function invalidateLatestFxRates() {
   latestCache = null;
 }
 

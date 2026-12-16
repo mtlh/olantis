@@ -20,6 +20,9 @@ import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
+import { sortedByOrder } from "@/lib/utils";
+import { pluralWord } from "@/lib/format";
+import { HEX_COLOR } from "@/lib/validation";
 
 interface SettingsState {
   currency: string;
@@ -149,7 +152,7 @@ function PaletteEditor() {
   const [notice, setNotice] = useState<string | null>(null);
   const [wheelOpen, setWheelOpen] = useState(false);
 
-  const validDraft = /^#[0-9a-f]{6}$/i.test(draftHex);
+  const validDraft = HEX_COLOR.test(draftHex);
   const duplicate = validDraft && palette.some((color) => color.value === draftHex.toLowerCase());
   const full = palette.length >= MAX_PALETTE_COLORS;
 
@@ -177,7 +180,7 @@ function PaletteEditor() {
       <SectionHeading
         id="palette-heading"
         title="Palette"
-        meta={`${palette.length} data ${palette.length === 1 ? "colour" : "colours"}`}
+        meta={`${palette.length} data ${pluralWord(palette.length, "colour", "colours")}`}
         spacing="none"
         action={
           <Button
@@ -254,7 +257,7 @@ function PaletteEditor() {
               const value = event.target.value;
               setDraftHex(value);
               setNotice(null);
-              if (/^#[0-9a-f]{6}$/i.test(value)) setPickerHex(value.toLowerCase());
+              if (HEX_COLOR.test(value)) setPickerHex(value.toLowerCase());
             }}
             onFocus={() => setWheelOpen(true)}
           />
@@ -337,9 +340,9 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
     try { await setProviderIcon(id, icon); toast({ title: icon ? "Provider icon updated" : "Brand icon restored", variant: "success" }); } catch (e: unknown){ toast({title:"Failed", description: e instanceof Error ? e.message : String(e), variant:"error"});} finally{ setSaving(null); }
   };
 
-  const sortedAccounts = useMemo(() => [...accounts].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999)), [accounts]);
-  const sortedProviders = useMemo(() => [...providers].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999)), [providers]);
-  const sortedPortfolios = useMemo(() => [...portfolios].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999)), [portfolios]);
+  const sortedAccounts = useMemo(() => sortedByOrder(accounts), [accounts]);
+  const sortedProviders = useMemo(() => sortedByOrder(providers), [providers]);
+  const sortedPortfolios = useMemo(() => sortedByOrder(portfolios), [portfolios]);
 
   const directHoldings = useMemo(() => allHoldings.filter((holding) => !holding.portfolioId), [allHoldings]);
   const holdingCount = useMemo(

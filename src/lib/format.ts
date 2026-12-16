@@ -64,6 +64,42 @@ export function holdingCostGBP(h: MoneyHolding, rates?: FxRates): number {
   return toGBP(h.shares * (h.avgPrice ?? 0), holdingCurrency(h), rates);
 }
 
+/** Sum of holding values in GBP, in list order (same float result as a reduce). */
+export function holdingsValueGBP(holdings: readonly MoneyHolding[], rates?: FxRates): number {
+  return holdings.reduce((sum, h) => sum + holdingValueGBP(h, rates), 0);
+}
+
+/** Sum of holding costs in GBP, in list order (same float result as a reduce). */
+export function holdingsCostGBP(holdings: readonly MoneyHolding[], rates?: FxRates): number {
+  return holdings.reduce((sum, h) => sum + holdingCostGBP(h, rates), 0);
+}
+
+/** Caller rates overlaid on the defaults; spreading null/undefined is a no-op. */
+export function withDefaultFxRates(rates?: FxRates | null): FxRates {
+  return { ...DEFAULT_FX_RATES, ...rates };
+}
+
+export type QuoteMap = Record<string, { price: number; currency: string } | undefined>;
+
+/** Disambiguated quote key (`SYMBOL:EXCHANGE`), as written by the quote fetcher. */
+export function quoteKey(symbol: string, exchange?: string | null): string {
+  return `${symbol.toUpperCase()}:${(exchange ?? "").toUpperCase()}`;
+}
+
+/**
+ * Find a quote by disambiguated key, then uppercase symbol, then raw symbol.
+ * Lives here (not in the server-only Yahoo module) so client components use
+ * exactly the same precedence as the API routes that build the map.
+ */
+export function lookupQuote<T extends { price?: number }>(
+  quotes: Record<string, T | undefined>,
+  symbol: string,
+  exchange?: string | null,
+): T | undefined {
+  const up = symbol.toUpperCase();
+  return quotes[quoteKey(up, exchange)] ?? quotes[up] ?? quotes[symbol];
+}
+
 /** Earliest ISO day ("2026-01-05") included by a range; null for "MAX". */
 export function rangeCutoff(range: string): string | null {
   if (range === "MAX") return null;
@@ -216,15 +252,8 @@ export function fmtSignedGBP(n: number): string {
   return `${n >= 0 ? "+" : "−"}${fmtGBP(Math.abs(n))}`;
 }
 
-/** Format a raw amount in a specific currency (used for per-holding prices). */
-export function fmtMoney(n: number, currency?: string | null): string {
-  if (!Number.isFinite(n)) return "—";
-  return fmtPrice(n, currency ?? "GBP");
-}
-
-/** Default currency for new holdings/trades, from the user's settings. */
+/** Currencies offered for new holdings/trades, from the user's settings. */
 export const SUPPORTED_CURRENCIES = ["GBP", "USD", "EUR"] as const;
-export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
 
 export function fmtPrice(n: number, currency?: string | null): string {
   if (currency === "GBX" || currency === "GBp") return `${numberFormat("en-GB").format(Math.round(n))}p`;
@@ -283,14 +312,33 @@ export function fmtPct(n: number): string {
   return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
 }
 
+/** "portfolio" / "portfolios" for a count — one spelling rule for every label. */
+export function pluralWord(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return count === 1 ? singular : pluralForm;
+}
+
 /** "1 portfolio" / "3 portfolios" — one spelling rule for every count label. */
-export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : pluralForm}`;
+export function plural(count: number, singular: string, pluralForm?: string): string {
+  return `${count} ${pluralWord(count, singular, pluralForm)}`;
+}
+
+/** Share of a total as a percent number, safe when the total is not positive. */
+export function pctOf(value: number, total: number): number {
+  return total > 0 ? (value / total) * 100 : 0;
 }
 
 /** A share of a total as a one-decimal percent, safe when the total is zero. */
 export function percentOf(value: number, total: number): string {
-  return total > 0 ? `${(value / total * 100).toFixed(1)}%` : "0.0%";
+  return `${pctOf(value, total).toFixed(1)}%`;
+}
+
+/**
+ * Percent change of `amount` against `base`, 0 when there is no base. The
+ * truthy (not `> 0`) guard is deliberate: callers with a cost basis keep the
+ * sign a negative basis produces, exactly as the inline expressions did.
+ */
+export function pctChange(amount: number, base: number): number {
+  return base ? (amount / base) * 100 : 0;
 }
 
 export function fmtRelative(ts?: number | null, locale = "en-GB"): string {
@@ -424,6 +472,11 @@ export function priceAxisFormatter(values: number[], currency?: string | null): 
   return (v) => fmtPrice(v, currency);
 }
 
+/** ISO day ("2026-01-05") of a Date, in UTC. */
+export function isoDateOf(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 export function todayISODate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return isoDateOf(new Date());
 }

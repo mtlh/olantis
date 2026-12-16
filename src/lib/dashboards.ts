@@ -4,6 +4,7 @@
  * (types), the creator dialog (labels) and the renderer, so a widget can never
  * exist in one place and be unknown to another.
  */
+import { HEX_COLOR } from "./validation.ts";
 
 export const DASHBOARD_WIDGET_TYPES = [
   "overview",
@@ -53,12 +54,10 @@ const WIDGET_BY_TYPE = new Map(DASHBOARD_WIDGET_TYPES.map((type) => [
   DASHBOARD_WIDGETS.find((definition) => definition.type === type) ?? DASHBOARD_WIDGETS[0],
 ]));
 
-export const DASHBOARD_NAME_MIN = 2;
+const DASHBOARD_NAME_MIN = 2;
 export const DASHBOARD_NAME_MAX = 40;
 /** A dashboard longer than this stops being a dashboard and becomes a page of cards. */
 export const DASHBOARD_WIDGET_LIMIT = 12;
-
-const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 
 export function isDashboardWidgetType(value: unknown): value is DashboardWidgetType {
   return typeof value === "string" && (DASHBOARD_WIDGET_TYPES as readonly string[]).includes(value);
@@ -91,7 +90,7 @@ export function normalizeDashboardName(value: unknown): string | null {
 
 /** Only accepts a plain hex tint, so the value is safe to place in a style attribute. */
 export function normalizeDashboardColor(value: unknown): string | null {
-  return typeof value === "string" && HEX_COLOR_PATTERN.test(value) ? value.toLowerCase() : null;
+  return typeof value === "string" && HEX_COLOR.test(value) ? value.toLowerCase() : null;
 }
 
 /**
