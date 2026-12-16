@@ -4,7 +4,7 @@ import { useDeferredValue, useMemo } from "react";
 import { resolvePortfolioColor, type PaletteColor, PALETTE } from "@/lib/colors";
 import { chartDateLabel, filterByRange, holdingsValueGBP, todayISODate, valueByDate, type FxRates } from "@/lib/format";
 import type { Account, Portfolio, Provider, Snapshot, Transaction } from "@/lib/store";
-import type { PerformanceSeries } from "@/components/dashboard/PerformanceChart";
+import type { PerformanceSeries } from "@/lib/performance";
 import type { ValueTimeChartDot, ValueTimeChartRow, ValueTimeChartSeries } from "@/components/dashboard/ValueTimeChart";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 

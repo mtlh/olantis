@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Maximize2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Maximize2, RefreshCw, Trash2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,19 +14,15 @@ import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shar
 import { BrandIcon } from "@/components/BrandIcon";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Metric, MetricStrip, MetricSkeleton } from "@/components/shared/MetricStrip";
-import { SearchField } from "@/components/shared/SearchField";
 import { signedTone } from "@/components/shared/SignedValue";
+import {
+  loadWatchlist,
+  removeWatchlistItem,
+  useWatchlistState,
+  type WatchItem,
+} from "@/lib/watchlist-store";
 
-type WatchItem = { id: string; symbol: string; name: string; exchange: string | null; currency: string | null };
 type Quote = { price: number; currency?: string | null };
-type SearchResult = {
-  symbol: string;
-  name: string;
-  exchange?: string;
-  type?: string;
-  price?: number | null;
-  currency?: string | null;
-};
 type PricePoint = { date: string; price: number };
 type WatchSeries = { id: string; symbol: string; name: string; color: string };
 type WatchChartRow = {
@@ -40,6 +35,7 @@ type ChartsState = { range: ChartRange; ids: string; rows: Partial<Record<string
 
 const FALLBACK_COLOR = "#60a5fa";
 const EMPTY_CHARTS: Partial<Record<string, PricePoint[]>> = {};
+const EMPTY_ITEMS: WatchItem[] = [];
 const SKELETON_CARDS = [1, 2, 3, 4] as const;
 
 function apiError(data: unknown, fallback: string) {
@@ -131,35 +127,22 @@ function WatchlistChart({ data, series, loading, emptyMessage, heightClassName }
   );
 }
 
-function SeriesLegend({
-  series,
-  hiddenIds,
-  onToggle,
-  onShowAll,
-}: {
-  series: WatchSeries[];
-  hiddenIds: ReadonlySet<string>;
-  onToggle: (id: string) => void;
-  onShowAll: () => void;
-}) {
-  const hiddenCount = series.filter((entry) => hiddenIds.has(entry.id)).length;
-
+// Read-only colour key: showing/hiding series lives in the Watchlist sidebar
+// panel so there is one owner for chart visibility.
+function SeriesLegend({ series, hiddenIds }: { series: WatchSeries[]; hiddenIds: ReadonlySet<string> }) {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
       {series.map((entry) => {
         const visible = !hiddenIds.has(entry.id);
         return (
-          <button
+          <span
             key={entry.id}
-            type="button"
-            onClick={() => onToggle(entry.id)}
-            aria-pressed={visible}
-            title={`${visible ? "Hide" : "Show"} ${entry.symbol} on chart`}
+            title={visible ? undefined : `${entry.symbol} is hidden — use the Watchlist panel to show it`}
             className={cn(
-              "flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors",
+              "flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium transition-opacity",
               visible
-                ? "border-white/[0.1] bg-white/[0.04] text-zinc-200 hover:bg-white/[0.07]"
-                : "border-white/[0.05] text-zinc-500 hover:border-white/[0.09] hover:text-zinc-300",
+                ? "border-white/[0.1] bg-white/[0.04] text-zinc-200"
+                : "border-white/[0.05] text-zinc-500 opacity-60",
             )}
           >
             <span
@@ -168,65 +151,30 @@ function SeriesLegend({
               style={{ backgroundColor: entry.color, opacity: visible ? 1 : 0.3 }}
             />
             {entry.symbol}
-          </button>
+          </span>
         );
       })}
-      {hiddenCount > 0 && (
-        <button
-          type="button"
-          onClick={onShowAll}
-          className="ml-auto rounded-full px-2 py-1 text-[11px] text-zinc-400 transition-colors hover:text-white"
-        >
-          Show all
-        </button>
-      )}
     </div>
   );
 }
 
 export function WatchlistPanel() {
   const palette = usePalette();
-  const [items, setItems] = useState<WatchItem[]>([]);
+  // One watchlist shared with the Watchlist sidebar panel (add, remove and
+  // chart visibility all live there; this page keeps prices, cards and chart).
+  const { items: storedItems, hiddenIds, removingId, error: storeError } = useWatchlistState();
+  const items = storedItems ?? EMPTY_ITEMS;
+  const loading = storedItems === null;
   const [quotes, setQuotes] = useState<Partial<Record<string, Quote>>>({});
-  const [symbol, setSymbol] = useState("");
-  const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
   const [range, setRange] = useState<ChartRange>("1M");
   const [chartsState, setChartsState] = useState<ChartsState | null>(null);
-  const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set());
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [refreshError, setRefreshError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const [removingId, setRemovingId] = useState("");
   const [expanded, setExpanded] = useState(false);
-
-  const load = useCallback(async () => {
-    const response = await fetch("/api/watchlist");
-    const data: unknown = await response.json();
-    if (!response.ok) throw new Error(apiError(data, "Could not load watchlist"));
-    const nextItems = Array.isArray(data) ? (data as WatchItem[]) : [];
-    setItems(nextItems);
-    setLoading(false);
-  }, []);
+  const error = refreshError || storeError;
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/watchlist")
-      .then(async (response) => {
-        const data: unknown = await response.json();
-        if (!response.ok) throw new Error(apiError(data, "Could not load watchlist"));
-        if (!cancelled) {
-          setItems(Array.isArray(data) ? (data as WatchItem[]) : []);
-          setLoading(false);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : "Could not load watchlist");
-          setLoading(false);
-        }
-      });
-    return () => { cancelled = true; };
+    void loadWatchlist();
   }, []);
 
   const refreshQuotes = useCallback(async () => {
@@ -257,27 +205,6 @@ export function WatchlistPanel() {
       .catch(() => { if (!cancelled) setQuotes({}); });
     return () => { cancelled = true; };
   }, [items]);
-
-  useEffect(() => {
-    const query = symbol.trim();
-    if (!query) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(query)}`)
-        .then(async (response) => response.ok ? await response.json() as SearchResult[] : [])
-        .then((data) => {
-          if (!cancelled) {
-            const existing = new Set(items.map((item) => item.symbol.toUpperCase()));
-            setSuggestions(Array.isArray(data) ? data.filter((result) => !existing.has(result.symbol.toUpperCase())) : []);
-          }
-        })
-        .catch(() => { if (!cancelled) setSuggestions([]); });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [items, symbol]);
 
   const itemsKey = items.map((item) => item.id).join("|");
 
@@ -375,88 +302,34 @@ export function WatchlistPanel() {
     : null;
   const pricedCount = items.filter((item) => lookupQuote(quotes, item.symbol, item.exchange)?.price != null).length;
 
-  const toggleItem = (id: string) => {
-    setHiddenIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+  const handleRemove = async (id: string) => {
+    const item = items.find((watchItem) => watchItem.id === id);
+    const ok = await removeWatchlistItem(id);
+    if (!ok) return;
+    if (items.length <= 1) setExpanded(false);
+    if (!item) return;
+    setQuotes((current) => {
+      const next = { ...current };
+      delete next[item.symbol.toUpperCase()];
+      delete next[`${item.symbol.toUpperCase()}:${(item.exchange ?? "").toUpperCase()}`];
       return next;
     });
-  };
-  const showAll = () => setHiddenIds(new Set());
-
-  const add = async (result?: SearchResult) => {
-    const ticker = (result?.symbol ?? symbol).trim().toUpperCase();
-    if (!ticker) return;
-    setSaving(true);
-    setError("");
-    try {
-      const response = await fetch("/api/watchlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          symbol: ticker,
-          name: result?.name,
-          exchange: result?.exchange,
-          currency: result?.currency,
-        }),
-      });
-      const data: unknown = await response.json();
-      if (!response.ok) throw new Error(apiError(data, "Could not add symbol"));
-      setSymbol("");
-      setSuggestions([]);
-      await load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const remove = async (id: string) => {
-    setRemovingId(id);
-    setError("");
-    try {
-      const response = await fetch(`/api/watchlist?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      const data: unknown = response.ok ? null : await response.json();
-      if (!response.ok) throw new Error(apiError(data, "Could not remove symbol"));
-      if (items.length <= 1) setExpanded(false);
-      setItems((current) => current.filter((watchItem) => watchItem.id !== id));
-      setHiddenIds((current) => {
-        if (!current.has(id)) return current;
-        const next = new Set(current);
-        next.delete(id);
-        return next;
-      });
-      setQuotes((current) => {
-        const item = items.find((watchItem) => watchItem.id === id);
-        if (!item) return current;
-        const next = { ...current };
-        delete next[item.symbol.toUpperCase()];
-        delete next[`${item.symbol.toUpperCase()}:${(item.exchange ?? "").toUpperCase()}`];
-        return next;
-      });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setRemovingId("");
-    }
   };
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    setError("");
+    setRefreshError("");
     try {
-      await Promise.all([load(), refreshQuotes()]);
+      await Promise.all([loadWatchlist(true), refreshQuotes()]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not refresh watchlist");
+      setRefreshError(cause instanceof Error ? cause.message : "Could not refresh watchlist");
     } finally {
       setRefreshing(false);
     }
   };
 
   const chartEmptyMessage = visibleCount === 0
-    ? "No symbols shown. Toggle a symbol above to add it to the chart."
+    ? "No symbols shown. Toggle a symbol in the Watchlist panel to add it to the chart."
     : `No price history is available for the selected period.`;
   const heroSub = loading || chartsLoading
     ? "Loading price history…"
@@ -514,33 +387,7 @@ export function WatchlistPanel() {
           </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <form className="relative flex min-w-0 flex-1 gap-2 sm:flex-none" onSubmit={(event) => { event.preventDefault(); void add(suggestions[0]); }}>
-              <SearchField
-                className="min-w-0 flex-1 sm:w-72"
-                label="Search symbols to add"
-                ariaAutocomplete="list"
-                placeholder="Search a company or ticker"
-                value={symbol}
-                onChange={(value) => { setSymbol(value); setSuggestions([]); }}
-                onClear={() => setSuggestions([])}
-                maxLength={50}
-                autoComplete="off"
-              >
-                {suggestions.length > 0 && symbol.trim() && (
-                  <div className="absolute left-0 top-full z-30 mt-2 max-h-72 w-full overflow-auto rounded-xl border border-white/10 bg-zinc-950 p-1 shadow-2xl sm:w-[380px]">
-                    {suggestions.slice(0, 5).map((result) => (
-                      <button key={`${result.symbol}:${result.exchange ?? ""}`} type="button" onClick={() => void add(result)} disabled={saving} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/[0.06] disabled:opacity-50">
-                        <BrandIcon symbol={result.symbol} name={result.name} exchange={result.exchange} currency={result.currency} size={36} />
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-white">{result.name}</span><span className="block truncate text-xs text-zinc-400">{result.symbol}{result.exchange ? ` · ${result.exchange}` : ""}{result.type ? ` · ${result.type}` : ""}</span></span>
-                        {result.price != null && <span className="text-sm tabular-nums text-zinc-300">{fmtPrice(result.price, result.currency)}</span>}
-                        <Plus className="size-4 text-zinc-400" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </SearchField>
-              <Button type="submit" size="icon" disabled={saving || !symbol.trim()} aria-label="Add symbol"><Plus className="size-4" /></Button>
-            </form>
+            <span className="hidden text-[11px] text-zinc-500 sm:inline">Add or show symbols from the menu</span>
             <button
               type="button"
               onClick={() => void handleRefresh()}
@@ -573,7 +420,7 @@ export function WatchlistPanel() {
             bordered="top"
             className="mt-4"
             title="Nothing on your watchlist yet"
-            description="Search above to follow a company’s market price."
+            description="Open the menu and use + to follow a company’s market price."
           />
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -595,17 +442,7 @@ export function WatchlistPanel() {
                       : "border-white/[0.05] bg-transparent hover:border-white/[0.09]",
                   )}
                 >
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isVisible}
-                    aria-label={`${isVisible ? "Hide" : "Show"} ${item.name || item.symbol} on chart`}
-                    onClick={() => toggleItem(item.id)}
-                    className={cn(
-                      "flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 text-left transition-opacity",
-                      !isVisible && "opacity-60 hover:opacity-80",
-                    )}
-                  >
+                  <div className={cn("flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3", !isVisible && "opacity-60")}>
                     <span
                       aria-hidden="true"
                       className="size-2.5 shrink-0 rounded-full border-2"
@@ -624,24 +461,10 @@ export function WatchlistPanel() {
                         {change == null ? `— · ${range}` : `${fmtPct(change)} · ${range}`}
                       </span>
                     </span>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "relative ml-1 h-5 w-9 shrink-0 rounded-full border transition-colors",
-                        isVisible ? "border-white/[0.14] bg-white/[0.12]" : "border-white/10 bg-white/[0.04]",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full shadow-sm transition-all",
-                          isVisible ? "left-[18px] bg-zinc-100" : "left-[3px] bg-zinc-500",
-                        )}
-                      />
-                    </span>
-                  </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void remove(item.id)}
+                    onClick={() => void handleRemove(item.id)}
                     disabled={removingId === item.id}
                     aria-label={`Remove ${item.symbol}`}
                     className="mr-2 shrink-0 rounded-lg p-1.5 text-zinc-500 opacity-70 transition-all hover:bg-white/[0.06] hover:text-red-400 focus-visible:opacity-100 disabled:opacity-30 sm:opacity-0 sm:group-hover:opacity-100"
@@ -680,7 +503,7 @@ export function WatchlistPanel() {
                 emptyMessage={chartEmptyMessage}
                 heightClassName="h-[360px] sm:h-[440px] xl:h-[480px]"
               />
-              <SeriesLegend series={series} hiddenIds={hiddenIds} onToggle={toggleItem} onShowAll={showAll} />
+              <SeriesLegend series={series} hiddenIds={hiddenIds} />
             </CardContent>
           </Card>
         </section>
@@ -710,7 +533,7 @@ export function WatchlistPanel() {
               emptyMessage={chartEmptyMessage}
               heightClassName="h-[64vh]"
             />
-            <SeriesLegend series={series} hiddenIds={hiddenIds} onToggle={toggleItem} onShowAll={showAll} />
+            <SeriesLegend series={series} hiddenIds={hiddenIds} />
           </DialogContent>
         </Dialog>
       )}

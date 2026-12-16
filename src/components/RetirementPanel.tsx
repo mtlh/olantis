@@ -52,10 +52,16 @@ const KIND_COLORS: Record<RetirementIncomeKind, string> = {
   statePension: "#a78bfa",
 };
 
-export function RetirementPanel({ currentValue }: { currentValue: number }) {
+export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChange }: {
+  currentValue: number;
+  /** Shared with the Retirement sidebar panel; falls back to local state when omitted. */
+  plan?: RetirementPlan;
+  onPlanChange?: (plan: RetirementPlan) => void;
+}) {
   const boot = useWorkspaceBootstrap();
   const palette = usePalette();
-  const [draft, setDraft] = useState<RetirementPlan>(() => boot?.retirementPlan ?? DEFAULT_RETIREMENT_PLAN);
+  const [localDraft, setLocalDraft] = useState<RetirementPlan>(() => boot?.retirementPlan ?? DEFAULT_RETIREMENT_PLAN);
+  const draft = controlledPlan ?? localDraft;
   const [moneyMode, setMoneyMode] = useState<MoneyMode>("today");
   const [saveHint, setSaveHint] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -63,12 +69,12 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
 
   const color = (index: number) => palette.at(index)?.value ?? FALLBACK_COLORS[index];
 
-  const savePlan = async (plan: RetirementPlan) => {
+  const savePlan = async (nextPlan: RetirementPlan) => {
     try {
       const response = await fetch("/api/retirement", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(plan),
+        body: JSON.stringify(nextPlan),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null) as { error?: string } | null;
@@ -84,7 +90,8 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
 
   const update = (patch: Partial<RetirementPlan>) => {
     const next = { ...draft, ...patch };
-    setDraft(next);
+    if (onPlanChange) onPlanChange(next);
+    else setLocalDraft(next);
     setSaveHint("");
     if (saveTimer != null) clearTimeout(saveTimer);
     if (retirementPlanError(next) == null) {
@@ -548,26 +555,28 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
             <span className="text-[11px] tabular-nums text-zinc-500">{saveError ? "Not saved" : saveHint || "Autosaves"}</span>
           </div>
           <div className="space-y-5 pt-4">
-            {sliderField("Current age", String(draft.currentAge), draft.currentAge, 18, 90, 1, (value) => update({ currentAge: Math.round(value) }))}
-            {sliderField("Retire at", String(draft.retireAge), draft.retireAge, 30, 90, 1, (value) => update({ retireAge: Math.round(value) }))}
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="retirement-plan-to">Plan to age</Label>
-                <span className="text-sm tabular-nums text-white">{draft.planToAge}</span>
+            <div id="retirement-timeline" className="space-y-5">
+              {sliderField("Current age", String(draft.currentAge), draft.currentAge, 18, 90, 1, (value) => update({ currentAge: Math.round(value) }))}
+              {sliderField("Retire at", String(draft.retireAge), draft.retireAge, 30, 90, 1, (value) => update({ retireAge: Math.round(value) }))}
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="retirement-plan-to">Plan to age</Label>
+                  <span className="text-sm tabular-nums text-white">{draft.planToAge}</span>
+                </div>
+                <input
+                  id="retirement-plan-to"
+                  type="range"
+                  aria-label="Plan to age"
+                  className="mt-2 w-full accent-emerald-400"
+                  min={50}
+                  max={100}
+                  step={1}
+                  value={draft.planToAge}
+                  onChange={(event) => update({ planToAge: Math.round(Number(event.target.value)) })}
+                />
               </div>
-              <input
-                id="retirement-plan-to"
-                type="range"
-                aria-label="Plan to age"
-                className="mt-2 w-full accent-emerald-400"
-                min={50}
-                max={100}
-                step={1}
-                value={draft.planToAge}
-                onChange={(event) => update({ planToAge: Math.round(Number(event.target.value)) })}
-              />
             </div>
-            <div>
+            <div id="retirement-contributions">
               <Label htmlFor="retirement-contribution">Monthly contribution (£)</Label>
               <Input
                 id="retirement-contribution"
@@ -590,6 +599,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                 onChange={(event) => update({ monthlyContribution: Number(event.target.value) })}
               />
             </div>
+            <div id="retirement-assumptions" className="space-y-5">
             <div>
               <Label htmlFor="retirement-growth">Assumed growth (%)</Label>
               <Input
@@ -633,7 +643,8 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                 thumb — higher pays more now but may run out sooner.
               </p>
             </div>
-            <div>
+            </div>
+            <div id="retirement-target-group">
               <Label htmlFor="retirement-target">Target income (£/mo, today’s money)</Label>
               <Input
                 id="retirement-target"
@@ -646,7 +657,7 @@ export function RetirementPanel({ currentValue }: { currentValue: number }) {
                 onChange={(event) => update({ targetIncomeMonthly: event.target.value === "" ? null : Number(event.target.value) })}
               />
             </div>
-            <div>
+            <div id="retirement-state-pension-group">
               <div className="flex items-center justify-between gap-3">
                 <Label>State Pension</Label>
                 <SegmentedControl<"on" | "off">
