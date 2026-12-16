@@ -1,8 +1,6 @@
 "use client";
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Search, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -15,11 +13,10 @@ import { cn } from "@/lib/utils";
 export const PANEL_SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]";
 export const PANEL_ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
 
-export function PanelTop({ title, meta, actions, collapseControl }: {
+export function PanelTop({ title, meta, actions }: {
   title: string;
   meta?: ReactNode;
   actions?: ReactNode;
-  collapseControl?: ReactNode;
 }) {
   return (
     <div className="mb-3 flex min-h-7 items-center gap-2 px-1">
@@ -30,37 +27,6 @@ export function PanelTop({ title, meta, actions, collapseControl }: {
         <span className="flex-1" />
       )}
       {actions != null && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
-      {collapseControl}
-    </div>
-  );
-}
-
-export function PanelSearch({ value, onChange, placeholder, label }: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  label: string;
-}) {
-  return (
-    <div className="relative mb-3 min-w-0">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-      <Input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-label={label}
-        className="h-9 border-white/10 bg-white/[0.04] pl-8 pr-8 text-xs"
-      />
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-label={`Clear ${label.toLowerCase()}`}
-          className="absolute right-1 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-zinc-400 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      )}
     </div>
   );
 }

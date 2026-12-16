@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { Lock, RotateCcw, TrendingUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { BENCHMARK_OPTIONS, NO_BENCHMARK, benchmarkLabel, type PerformanceSeries } from "@/lib/performance";
 import { cn } from "@/lib/utils";
 import {
   PANEL_ROW_HOVER_CLASS,
+  PanelEmpty,
   PanelNote,
   PanelRadio,
   PanelRailButton,
@@ -22,7 +23,8 @@ export function PerformanceSidebarPanel({
   onResetSeries,
   benchmark,
   onBenchmarkChange,
-  collapseControl,
+  query,
+  onClearQuery,
   rail = false,
 }: {
   series: PerformanceSeries[];
@@ -31,11 +33,22 @@ export function PerformanceSidebarPanel({
   onResetSeries: () => void;
   benchmark: string;
   onBenchmarkChange: (benchmark: string) => void;
-  collapseControl?: ReactNode;
+  /** Search text from the shared sidebar search slot. */
+  query: string;
+  onClearQuery: () => void;
   rail?: boolean;
 }) {
   const shownCount = 1 + series.filter((item) => !hiddenSeries.has(item.key)).length;
   const hiddenSeriesCount = series.filter((item) => hiddenSeries.has(item.key)).length;
+  const needle = query.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(needle);
+  const showTotal = needle === "" || matches("Total portfolio");
+  const visibleSeries = needle === "" ? series : series.filter((item) => matches(item.name));
+  const visibleBenchmarks = needle === ""
+    ? BENCHMARK_OPTIONS
+    : BENCHMARK_OPTIONS.filter((option) => matches(option.label) || matches(option.value));
+  const hasScopeMatches = showTotal || visibleSeries.length > 0;
+  const hasMatches = hasScopeMatches || visibleBenchmarks.length > 0;
 
   const cycleBenchmark = () => {
     const current = BENCHMARK_OPTIONS.findIndex((option) => option.value === benchmark);
@@ -85,75 +98,99 @@ export function PerformanceSidebarPanel({
 
   return (
     <div>
-      <PanelTop title="Performance" meta="Scope & benchmark" collapseControl={collapseControl} />
+      <PanelTop title="Performance" meta="Scope & benchmark" />
 
-      <PanelSection first label="Scope" meta={`${shownCount} of ${series.length + 1} shown`} groupRole="group" groupLabel="Chart series">
-        <div className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5", PANEL_ROW_HOVER_CLASS)}>
-          <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">Total portfolio</span>
-          <span className="shrink-0 text-[10px] text-zinc-500">Always on</span>
-        </div>
+      {!hasMatches ? (
+        <PanelEmpty
+          title={`No series or benchmarks match “${query.trim()}”`}
+          description="Try a portfolio name, ticker or benchmark such as VWRL."
+          action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+        />
+      ) : (
+        <>
+          {hasScopeMatches && (
+            <PanelSection first label="Scope" meta={`${shownCount} of ${series.length + 1} shown`} groupRole="group" groupLabel="Chart series">
+              {showTotal && (
+                <div className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5", PANEL_ROW_HOVER_CLASS)}>
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">Total portfolio</span>
+                  <span className="shrink-0 text-[10px] text-zinc-500">Always on</span>
+                </div>
+              )}
 
-        {series.length === 0 ? (
-          <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">
-            Series appear once there is portfolio history to chart.
-          </p>
-        ) : series.map((item) => {
-          const visible = !hiddenSeries.has(item.key);
-          return (
-            <PanelRowButton
-              key={item.key}
-              role="switch"
-              aria-checked={visible}
-              aria-label={`${item.name} on chart`}
-              onClick={() => onToggleSeries(item.key)}
-              className={cn(!visible && "opacity-55 hover:opacity-100")}
+              {visibleSeries.map((item) => {
+                const visible = !hiddenSeries.has(item.key);
+                return (
+                  <PanelRowButton
+                    key={item.key}
+                    role="switch"
+                    aria-checked={visible}
+                    aria-label={`${item.name} on chart`}
+                    onClick={() => onToggleSeries(item.key)}
+                    className={cn(!visible && "opacity-55 hover:opacity-100")}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: item.color, opacity: visible ? 1 : 0.4 }}
+                    />
+                    <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", visible ? "text-zinc-200" : "text-zinc-400")}>
+                      {item.name}
+                    </span>
+                    <PanelSwitch on={visible} />
+                  </PanelRowButton>
+                );
+              })}
+
+              {needle === "" && series.length === 0 && (
+                <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">
+                  Series appear once there is portfolio history to chart.
+                </p>
+              )}
+
+              {hiddenSeriesCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onResetSeries}
+                  className="mt-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  Show all series
+                </button>
+              )}
+            </PanelSection>
+          )}
+
+          {visibleBenchmarks.length > 0 && (
+            <PanelSection
+              first={!hasScopeMatches}
+              label="Benchmark"
+              meta="Price only"
+              groupRole="radiogroup"
+              groupLabel="Benchmark"
             >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: item.color, opacity: visible ? 1 : 0.4 }}
-              />
-              <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", visible ? "text-zinc-200" : "text-zinc-400")}>
-                {item.name}
-              </span>
-              <PanelSwitch on={visible} />
-            </PanelRowButton>
-          );
-        })}
-
-        {hiddenSeriesCount > 0 && (
-          <button
-            type="button"
-            onClick={onResetSeries}
-            className="mt-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-          >
-            <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            Show all series
-          </button>
-        )}
-      </PanelSection>
-
-      <PanelSection label="Benchmark" meta="Price only" groupRole="radiogroup" groupLabel="Benchmark">
-        {BENCHMARK_OPTIONS.map((option) => {
-          const selected = benchmark === option.value;
-          return (
-            <PanelRowButton
-              key={option.value}
-              selected={selected}
-              role="radio"
-              aria-checked={selected}
-              aria-label={`Benchmark ${option.label}`}
-              onClick={() => onBenchmarkChange(option.value)}
-            >
-              <PanelRadio selected={selected} />
-              <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", selected ? "text-white" : "text-zinc-300")}>
-                {option.label}
-              </span>
-            </PanelRowButton>
-          );
-        })}
-      </PanelSection>
+              {visibleBenchmarks.map((option) => {
+                const selected = benchmark === option.value;
+                return (
+                  <PanelRowButton
+                    key={option.value}
+                    selected={selected}
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`Benchmark ${option.label}`}
+                    onClick={() => onBenchmarkChange(option.value)}
+                  >
+                    <PanelRadio selected={selected} />
+                    <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", selected ? "text-white" : "text-zinc-300")}>
+                      {option.label}
+                    </span>
+                  </PanelRowButton>
+                );
+              })}
+            </PanelSection>
+          )}
+        </>
+      )}
 
       <PanelNote>Range, zoom and the chart stay on the page. Hiding a series here removes it from the chart and its summary.</PanelNote>
     </div>
