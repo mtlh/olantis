@@ -1,0 +1,95 @@
+name: Pulse
+
+# PR gate: build the PR's production bundle, serve it locally, and compare it
+# against the pulse-baseline artifact recorded from master by
+# pulse-baseline.yml. Never audits production and never writes a baseline.
+
+on:
+  pull_request:
+
+# The PR job only reads: the checkout, and the baseline artifact from master.
+# It never writes a baseline and needs no write token.
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  PULSE_VERSION: "0.4.0"
+  PULSE_BASE_URL: http://127.0.0.1:4173
+  # Local-preview-only placeholders (see pulse-baseline.yml). The database URL
+  # is the only real repo secret; fork PRs do not receive it and fail the
+  # intended-page guard instead of falling back to auditing production.
+  WORKOS_COOKIE_PASSWORD: pulse-ci-local-preview-cookie-password-0123456789
+  DEMO_COOKIE_SECRET: pulse-ci-local-demo-cookie-secret
+  WORKOS_CLIENT_ID: client_ci_local_preview_placeholder
+  WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+
+jobs:
+  pulse:
+    name: Pulse (local build vs master baseline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Fail fast, before installing or building, when master has no baseline
+      # artifact at all. --require-baseline later checks that the downloaded
+      # file has a comparable entry for every target in the PR's config.
+      - name: Download master's baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow pulse-baseline.yml --branch master \
+            --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId')
+          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+            echo "::error::No successful pulse-baseline run on master. Merge a change to master (or run the Pulse baseline workflow manually) to seed the baseline artifact."
+            exit 1
+          fi
+          gh run download "$run_id" --name pulse-baseline --dir .pulse
+          test -s .pulse/baseline.json
+
+      - run: npm ci --no-audit --no-fund
+
+      # Build THIS branch — the PR head, not master, not production.
+      - run: npm run build
+
+      - name: Prepare web-only CI config
+        run: node scripts/pulse-web-config.mjs
+
+      - name: Seed demo session from local preview
+        run: node scripts/pulse-demo-cookie.mjs
+
+      # No --update-baseline and no --no-fail: this run is compared against
+      # master's baseline and exits non-zero on a regression or new
+      # accessibility debt. --require-baseline fails with exit 2 before Chrome
+      # starts if any target is missing from the baseline or incomparable.
+      - name: Audit the PR build against master's baseline
+        run: |
+          npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" audit \
+            -c .pulse-web.json \
+            --base-url "$PULSE_BASE_URL" \
+            --require-baseline \
+            --start "npm run start -- --hostname 127.0.0.1 --port 4173" \
+            --wait-for "$PULSE_BASE_URL/" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --github-output
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pulse-report
+          path: .pulse/report.html
+          if-no-files-found: warn
