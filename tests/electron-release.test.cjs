@@ -61,3 +61,18 @@ test("the desktop shell does not package a self-updater", () => {
   assert.equal(rootPackage.build.publish, undefined, "nothing publishes an update feed the shell would install from");
   assert.equal(rootPackage.build.beforeBuild, undefined, "electron-builder has to install the desktop dependencies itself");
 });
+
+test("the desktop package excludes the web app's node_modules", () => {
+  // The shell has no runtime dependencies. Without the exclude, electron-builder
+  // falls back to the repository root and packages the whole Next.js dependency
+  // tree (~500 MB unpacked) into the installer.
+  const files = rootPackage.build.files;
+  assert.ok(Array.isArray(files), "the build must set an explicit files list");
+  assert.ok(files.includes("!**/node_modules/**"), "the packaged app must not include node_modules");
+});
+
+test("the desktop package keeps only the locales it ships", () => {
+  assert.deepEqual(rootPackage.build.electronLanguages, ["en-GB", "en-US"]);
+  assert.equal(rootPackage.build.compression, "maximum");
+  assert.equal(rootPackage.build.nsis?.differentialPackage, false, "there is no updater to read a differential blockmap");
+});

@@ -61,6 +61,18 @@
     "appId": "com.olantis.desktop",
     "productName": "Olantis",
     "asar": true,
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-GB",
+      "en-US"
+    ],
+    "files": [
+      "**/*",
+      "!**/node_modules/**"
+    ],
+    "nsis": {
+      "differentialPackage": false
+    },
     "extraResources": [
       {
         "from": "public/brand/mark-512.png",
