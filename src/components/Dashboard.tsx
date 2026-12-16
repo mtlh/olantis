@@ -2,7 +2,7 @@
 import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard } from "@/lib/store";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, Plus, AlertTriangle } from "lucide-react";
+import { Plus, AlertTriangle } from "lucide-react";
 import dynamic from "next/dynamic";
 import { MainDashboard } from "@/components/dashboard/MainDashboard";
 import { useAccountProviderDashboardData } from "@/components/dashboard/useAccountProviderDashboardData";
@@ -21,7 +21,15 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 
 import { resolvePortfolioColor } from "@/lib/colors";
-import { SIDEBAR_COLLAPSED_WIDTH, useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-layout";
+import { useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-layout";
+import {
+  AccountsBreakdownSkeleton,
+  AllocationCardSkeleton,
+  ChartCardSkeleton,
+  InsightsSkeleton,
+  SidebarSkeleton,
+  type BreakdownSkeletonRow,
+} from "@/components/dashboard/OverviewSkeleton";
 import { usePalette } from "@/lib/palette";
 import { fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
@@ -44,7 +52,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 // and none of it is needed for the first paint of the page it frames. The
 // placeholder reserves the exact desktop width (and the mobile menu button's
 // fixed spot) so the late mount cannot shift layout.
-const Sidebar = dynamic(() => import("@/components/Sidebar").then((module) => module.Sidebar), { ssr: false });
+const Sidebar = dynamic(() => import("@/components/Sidebar").then((module) => module.Sidebar), { ssr: false, loading: () => <SidebarPlaceholder /> });
 const PortfolioInsightsSection = dynamic(() => import("@/components/dashboard/PortfolioInsightsSection").then((module) => module.PortfolioInsightsSection), { ssr: false, loading: () => <BelowFoldInsightsFallback /> });
 const PortfolioTradeHistory = dynamic(() => import("@/components/dashboard/PortfolioTradeHistory").then((module) => module.PortfolioTradeHistory), { ssr: false, loading: () => <TradeHistoryFallback /> });
 const SettingsView = dynamic(() => import("@/components/Settings").then((module) => module.SettingsView), { loading: () => <SettingsFallback /> });
@@ -77,7 +85,9 @@ const DeleteConfirmationDialog = dynamic(() => import("@/components/dashboard/sh
 // Recharts pulls ~100KB+ into the critical bundle. The overview and
 // portfolio charts load after first paint; the fallbacks below keep their
 // panel frames stable so nothing shifts when the chunk lands.
-const ValueTimeChart = dynamic(() => import("@/components/dashboard/ValueTimeChart").then((module) => ({ default: module.ValueTimeChart })), { ssr: false, loading: () => <ChartFallback /> });
+const loadValueTimeChart = () => import("@/components/dashboard/ValueTimeChart").then((module) => ({ default: module.ValueTimeChart }));
+const ValueTimeChart = dynamic(loadValueTimeChart, { ssr: false, loading: () => <ChartFallback /> });
+const PortfolioValueTimeChart = dynamic(loadValueTimeChart, { ssr: false, loading: () => <ChartCardSkeleton showSeriesToggle={false} className="lg:col-span-3" /> });
 const AllocationCard = dynamic(() => import("@/components/dashboard/shared/AllocationCard").then((module) => ({ default: module.AllocationCard })), { ssr: false, loading: () => <AllocationFallback /> });
 const AccountBreakdownCard = dynamic(() => import("@/components/dashboard/AccountBreakdownCard").then((module) => ({ default: module.AccountBreakdownCard })), { ssr: false, loading: () => <BreakdownFallback /> });
 
@@ -87,57 +97,42 @@ const AccountBreakdownCard = dynamic(() => import("@/components/dashboard/Accoun
 // MetricStrip band below.
 
 // Overview chart/allocation/breakdown chunks load after first paint. Each
-// fallback mirrors its card's stable frame (hairlines, panel edges, header
-// row) so a late chunk cannot shift what is already on screen.
+// fallback uses the same outer frame and type classes as its real card (see
+// OverviewSkeleton), so a late chunk cannot shift what is already on screen.
 function ChartFallback() {
-  return (
-    <div className="panel p-4" aria-busy="true">
-      <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-        <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
-      </div>
-      <Skeleton className="mt-4 h-[320px] w-full bg-white/[0.04]" />
-    </div>
-  );
+  return <ChartCardSkeleton className="lg:col-span-2" />;
 }
 
-function AllocationFallback() {
-  return (
-    <div className="panel flex flex-col p-4" aria-busy="true">
-      <div className="flex items-center justify-between gap-2">
-        <Skeleton className="h-5 w-24 bg-white/[0.05]" />
-        <Skeleton className="h-7 w-44 rounded-full bg-white/[0.04]" />
-      </div>
-      <Skeleton className="mx-auto mt-4 h-[180px] w-[180px] rounded-full bg-white/[0.04]" />
-      <div className="mt-4 space-y-2">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3">
-            <Skeleton className="h-3.5 w-28 bg-white/[0.04]" />
-            <Skeleton className="h-3.5 w-12 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+function AllocationFallback({ rows }: { rows?: number } = {}) {
+  return <AllocationCardSkeleton rowCount={rows} />;
 }
 
 function BreakdownFallback() {
-  return (
-    <section className="min-w-0 xl:col-span-2 xl:pr-8" aria-busy="true">
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-        <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-      </div>
-      <div className="border-y border-white/[0.06]">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3.5 last:border-b-0">
-            <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-            <Skeleton className="h-4 w-16 bg-white/[0.05]" />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+  return <AccountsBreakdownSkeleton />;
+}
+
+function buildBreakdownSkeletonRows(
+  accounts: Account[],
+  providers: Provider[],
+  portfolios: Portfolio[],
+  directHoldings: Holding[],
+): BreakdownSkeletonRow[] {
+  // Same child rows AccountBreakdownCard will paint: one per provider, one per
+  // provider-less portfolio, plus one for an account's ungrouped direct holdings.
+  const children = new Map(accounts.map((account) => [account.id, [] as string[]]));
+  const pushChild = (accountId: string | null | undefined, childId: string) => {
+    if (!accountId) return;
+    children.get(accountId)?.push(childId);
+  };
+  for (const provider of providers) pushChild(provider.accountId, provider.id);
+  for (const portfolio of portfolios) {
+    if (!portfolio.providerId) pushChild(portfolio.accountId, portfolio.id);
+  }
+  for (const holding of directHoldings) {
+    if (holding.portfolioId || holding.providerId) continue;
+    pushChild(holding.accountId, holding.id);
+  }
+  return accounts.map((account) => ({ id: account.id, childIds: children.get(account.id) ?? [] }));
 }
 
 function SidebarPlaceholder() {
@@ -145,21 +140,7 @@ function SidebarPlaceholder() {
   // the deferred chunk never pushes the workspace sideways when it lands.
   const { width } = useSidebarWidth();
   const { collapsed } = useSidebarCollapsed();
-  return (
-    <>
-      <div
-        aria-hidden="true"
-        className="xl:hidden fixed top-3 left-3 z-40 grid size-11 place-items-center rounded-md border border-white/10 bg-black/70 backdrop-blur"
-      >
-        <Menu className="h-4 w-4" />
-      </div>
-      <div
-        aria-hidden="true"
-        className="hidden h-screen shrink-0 sticky top-0 border-r border-white/[0.07] bg-black xl:block"
-        style={{ width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : width }}
-      />
-    </>
-  );
+  return <SidebarSkeleton width={width} collapsed={collapsed} />;
 }
 
 // Account and provider drill-downs: back link + title/actions, the metric band,
@@ -632,29 +613,11 @@ function WizardFallback() {
   );
 }
 
-// Below-fold placeholders for the deferred overview sections. They copy the
-// stable frame (heading row + hairlines) of AccountBreakdownCard and
+// Below-fold placeholders for the deferred overview sections. They use the
+// same outer frame and type classes as AccountBreakdownCard and
 // PortfolioInsightsSection so the deferred mount cannot move the chart above.
-function BelowFoldAccountsFallback() {
-  return (
-    <section className="min-w-0 xl:col-span-2 xl:pr-8" aria-busy="true" aria-label="Loading accounts">
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <Skeleton className="h-4 w-40 bg-white/[0.05]" />
-        <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-      </div>
-      <div className="border-y border-white/[0.06]">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3.5 last:border-b-0">
-            <div>
-              <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-              <Skeleton className="mt-1 h-3 w-20 bg-white/[0.04]" />
-            </div>
-            <Skeleton className="h-4 w-16 bg-white/[0.05]" />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+function BelowFoldAccountsFallback({ rows }: { rows?: BreakdownSkeletonRow[] }) {
+  return <AccountsBreakdownSkeleton rows={rows} />;
 }
 
 function TradeHistoryFallback() {
@@ -674,23 +637,7 @@ function TradeHistoryFallback() {
 }
 
 function BelowFoldInsightsFallback() {
-  return (
-    <section aria-busy="true" aria-label="Loading positions">
-      <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-        <Skeleton className="h-4 w-20 bg-white/[0.05]" />
-        <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-      </div>
-      <div className="grid grid-cols-1 gap-6 pt-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/[0.06]">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className={index === 1 ? "sm:pr-7" : index === 2 ? "sm:px-7" : "sm:pl-7"}>
-            <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-7 w-24 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-3 w-32 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+  return <InsightsSkeleton />;
 }
 
 type PortfolioUpdateBody = { id: string; name?: string; type?: string; accountId?: string | null; providerId?: string | null };
@@ -920,9 +867,10 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     fxRates: settings.fxRates,
     range,
     historyLoading,
-    // The performance page leads with its series toggle, so only the overview
-    // defers it past first paint.
-    deferSeries: section === "performance" ? false : !showBelowFold,
+    // The performance page leads with its series toggle. The overview defers
+    // that metadata until the chart's own idle slot, so the legend arrives in
+    // the chart's first paint instead of wrapping onto extra rows a beat later.
+    deferSeries: section === "performance" ? false : !idleReady,
     palette,
   });
   const chartLoading = historyLoading && chartData.length === 0;
@@ -1094,6 +1042,10 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   };
 
   const isLoading = !portfoliosReady;
+  const breakdownSkeletonRows = useMemo(
+    () => buildBreakdownSkeletonRows(accounts, providers, portfolios, directHoldings),
+    [accounts, providers, portfolios, directHoldings],
+  );
 
   const selectPortfolio = useCallback((id: string | null) => {
     select(id ? { ...EMPTY_SELECTION, portfolioId: id } : EMPTY_SELECTION);
@@ -1351,7 +1303,7 @@ range={range}
             >
               <>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-                <ValueTimeChart
+                <PortfolioValueTimeChart
                   data={chartData}
                   title="Value over time"
                   range={range}
@@ -1408,37 +1360,44 @@ range={range}
               onNewPortfolio={() => openWizard(null)}
               onCreateFirstPortfolio={() => openWizard(null)}
             >
-              {idleReady ? (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  <ValueTimeChart
-                    data={chartData}
-                    title="Value over time"
-                    range={range}
-                    onRangeChange={pickRange}
-                    series={overviewSeries}
-                    dots={chartDots}
-                    showTradeMarkers={settings.showTradeMarkers}
-                    showSeriesToggle
-                    surface="panel"
-                    className="lg:col-span-2"
-                    loading={chartLoading}
-                  />
-                  <AllocationCard
-                    allocation={allocation}
-                    mode={allocMode}
-                    onModeChange={setAllocMode}
-                    surface="panel"
-                    emptyContent={emptyAllocationContent}
-                  />
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  <div className="lg:col-span-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {idleReady ? (
+                  !historyLoading ? (
+                    <>
+                      <ValueTimeChart
+                        data={chartData}
+                        title="Value over time"
+                        range={range}
+                        onRangeChange={pickRange}
+                        series={overviewSeries}
+                        dots={chartDots}
+                        showTradeMarkers={settings.showTradeMarkers}
+                        showSeriesToggle
+                        surface="panel"
+                        className="lg:col-span-2"
+                        loading={chartLoading}
+                      />
+                      <AllocationCard
+                        allocation={allocation}
+                        mode={allocMode}
+                        onModeChange={setAllocMode}
+                        surface="panel"
+                        emptyContent={emptyAllocationContent}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <ChartFallback />
+                      <AllocationFallback rows={allocation.length} />
+                    </>
+                  )
+                ) : (
+                  <>
                     <ChartFallback />
-                  </div>
-                  <AllocationFallback />
-                </div>
-              )}
+                    <AllocationFallback rows={allocation.length} />
+                  </>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 gap-8 xl:grid-cols-3 xl:gap-0">
                 {showBelowFold ? (
@@ -1450,7 +1409,7 @@ range={range}
                     onOpenPortfolio={selectPortfolio}
                   />
                 ) : (
-                  <BelowFoldAccountsFallback />
+                  <BelowFoldAccountsFallback rows={breakdownSkeletonRows} />
                 )}
 
                 <div className="flex flex-col divide-y divide-white/[0.06] xl:col-span-1 xl:border-l xl:border-white/[0.06] xl:pl-8">

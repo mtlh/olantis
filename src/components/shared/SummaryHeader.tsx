@@ -1,6 +1,8 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { fmtPct } from "@/lib/format";
 import { clamp, cn } from "@/lib/utils";
 
@@ -109,17 +111,39 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
 export function SummaryHeaderSkeleton({ sideCount = 2, className }: { sideCount?: number; className?: string }) {
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-x-12 gap-y-6", className)} aria-busy="true">
-      <div>
-        <Skeleton className="h-3.5 w-20 bg-white/[0.05]" />
-        <Skeleton className="mt-2 h-[40px] w-44 bg-white/[0.09]" />
-        <Skeleton className="mt-3 h-3.5 w-56 bg-white/[0.04]" />
-        <Skeleton className="mt-3.5 h-1 w-full max-w-[300px] bg-white/[0.05]" />
+      <div className="min-w-0">
+        <p className="text-[13px] text-zinc-500">
+          <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
+        </p>
+        <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
+          <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
+        </p>
+        <p className="mt-2.5 text-[13px] text-zinc-500">
+          <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
+        </p>
+        <div className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+          <Skeleton className="h-full w-2/3 bg-white/5" />
+        </div>
       </div>
       <div className="flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 xl:gap-x-12">
         {Array.from({ length: sideCount }, (_, index) => (
-          <div key={`side-${index}`}>
-            <Skeleton className="h-3 w-24 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-6 w-32 bg-white/[0.05]" />
+          <div key={`side-${index}`} className="min-w-0">
+            <p className="text-[13px] text-zinc-500">
+              <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
+            </p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <span className="text-lg font-medium leading-none tracking-tight text-white tabular-nums">
+                <InlineSkeleton className="h-[0.8em] w-16 bg-white/5" />
+              </span>
+              <span className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium">
+                <InlineSkeleton className="h-[0.75em] w-8 bg-white/5" />
+              </span>
+            </div>
+            {index === sideCount - 1 && (
+              <p className="mt-1.5 text-[11px] text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
+              </p>
+            )}
           </div>
         ))}
       </div>
