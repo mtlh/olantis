@@ -1008,8 +1008,8 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
 
   const isLoading = !portfoliosReady;
   // Identity of the active main-content view. Changing tabs, custom dashboards
-  // or drill-down selections swaps this key so the new view replays the same
-  // short entrance the contextual sidebar body uses on a tab switch.
+  // or drill-down selections swaps this key so the new view replays its own
+  // calmer entrance (a sibling of the contextual sidebar swap).
   const activeViewKey = section !== "dashboard"
     ? section === "dashboards"
       ? `dashboards:${activeDashboardId ?? "home"}`
