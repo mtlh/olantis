@@ -23,11 +23,11 @@ import {
   projectRetirement,
   retirementPlanError,
   type RetirementBucketInput,
-  type RetirementIncomeKind,
   type RetirementPlan,
 } from "@/lib/retirement";
 import { statePensionMonthly } from "@/lib/retirement-rules";
 import { useWorkspaceBootstrap } from "@/lib/store";
+import { RetirementIncomeBreakdown, RETIREMENT_KIND_COLORS } from "@/components/RetirementIncomeBreakdown";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 
@@ -42,15 +42,6 @@ function roundMoney(value: number): number {
 function percent(fraction: number): string {
   return `${(fraction * 100).toFixed(1)}%`;
 }
-
-/** One colour per income slice, shared by the hero bar and the breakdown table. */
-const KIND_COLORS: Record<RetirementIncomeKind, string> = {
-  pension: "#34d399",
-  isa: "#38bdf8",
-  gia: "#facc15",
-  other: "#a1a1aa",
-  statePension: "#a78bfa",
-};
 
 export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChange }: {
   currentValue: number;
@@ -223,7 +214,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                         <span
                           key={entry.kind}
                           className="h-full"
-                          style={{ width: `${(entry.grossMonthlyToday / valid.totalMonthlyToday) * 100}%`, backgroundColor: KIND_COLORS[entry.kind] }}
+                          style={{ width: `${(entry.grossMonthlyToday / valid.totalMonthlyToday) * 100}%`, backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }}
                         />
                       ))}
                     </div>
@@ -231,7 +222,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                       {valid.incomeBreakdown.filter((entry) => entry.grossMonthlyToday > 0).map((entry) => (
                         <div key={entry.kind} className="flex items-center justify-between gap-3 text-[11px] [&+&]:mt-1.5">
                           <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: KIND_COLORS[entry.kind] }} />
+                            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
                             {entry.label}{entry.kind === "statePension" ? ` from ${ruleset.statePensionAge}` : ""}
                           </span>
                           <span className="tabular-nums text-zinc-200">{fmtGBP(roundMoney(entry.grossMonthlyToday))}/mo</span>
@@ -250,7 +241,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                         <span className="font-medium tabular-nums text-emerald-400">{fmtGBP(roundMoney(valid.netMonthlyToday))}/mo</span>
                       </div>
                       <p className="mt-2 text-[10px] leading-snug text-zinc-500">
-                        In today’s money — {(draft.withdrawalRate * 100).toFixed(1)}% of the pot at {draft.retireAge} a year, rising with inflation. Full split below.
+                        In today’s money — {(draft.withdrawalRate * 100).toFixed(1)}% of the pot at {draft.retireAge} a year, rising with inflation. Full split below in the visualisations.
                       </p>
                     </div>
                     <p className="mt-2 text-[11px] leading-snug text-zinc-500">
@@ -306,77 +297,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
       </section>
 
       {valid && valid.totalMonthlyToday > 0 && (
-        <section aria-labelledby="retirement-breakdown-heading" className="space-y-4">
-          <SectionHeading
-            id="retirement-breakdown-heading"
-            title="Where the monthly income comes from"
-            spacing="tight"
-            divider
-          />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b border-white/[0.06] text-left text-[11px] font-normal text-zinc-500">
-                  <th className="py-2 pr-4 font-normal">Source</th>
-                  <th className="px-4 py-2 text-right font-normal">You have now</th>
-                  <th className="px-4 py-2 text-right font-normal">Gross/mo</th>
-                  <th className="px-4 py-2 text-right font-normal">Est. tax/mo</th>
-                  <th className="px-4 py-2 text-right font-normal">Net/mo</th>
-                  <th className="py-2 pl-4 text-right font-normal">Effective tax</th>
-                </tr>
-              </thead>
-              <tbody>
-                {valid.incomeBreakdown
-                  .filter((entry) => entry.grossMonthlyToday > 0 || entry.currentValueToday > 0)
-                  .map((entry) => (
-                    <tr key={entry.kind} className="border-b border-white/[0.05]">
-                      <td className="py-2.5 pr-4 text-zinc-300">
-                        <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: KIND_COLORS[entry.kind] }} />
-                        <span className="whitespace-nowrap">{entry.label}</span>
-                        <span className="block text-[11px] text-zinc-500">
-                          {entry.kind === "statePension" ? `From age ${ruleset.statePensionAge} · ${entry.basis}` : entry.basis}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-zinc-400">
-                        {entry.kind === "statePension" ? "—" : fmtGBP(roundMoney(entry.currentValueToday))}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-zinc-200">{fmtGBP(roundMoney(entry.grossMonthlyToday))}</td>
-                      <td className={`px-4 py-2.5 text-right tabular-nums ${entry.estimatedTaxMonthlyToday > 0 ? "text-amber-300" : "text-zinc-500"}`}>
-                        {entry.estimatedTaxMonthlyToday > 0 ? `−${fmtGBP(roundMoney(entry.estimatedTaxMonthlyToday))}` : "£0"}
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-white">{fmtGBP(roundMoney(entry.netMonthlyToday))}</td>
-                      <td className="py-2.5 pl-4 text-right tabular-nums text-zinc-400">{percent(entry.effectiveTaxRate)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-              <tfoot>
-                <tr className="text-zinc-300">
-                  <td className="py-2.5 pr-4 font-medium text-white">Total</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{fmtGBP(roundMoney(Math.max(0, currentValue)))}</td>
-                  <td className="px-4 py-2.5 text-right font-medium tabular-nums text-white">{fmtGBP(roundMoney(valid.totalMonthlyToday))}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-amber-300">−{fmtGBP(roundMoney(valid.estimatedTaxMonthlyToday))}</td>
-                  <td className="px-4 py-2.5 text-right font-medium tabular-nums text-emerald-400">{fmtGBP(roundMoney(valid.netMonthlyToday))}</td>
-                  <td className="py-2.5 pl-4 text-right tabular-nums">{percent(valid.effectiveTaxRate)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <p className="text-[11px] leading-relaxed text-zinc-400">
-            Expected scenario, today’s money. Tax is estimated for a year once State Pension is in payment under {ruleset.label}:{" "}
-            pension withdrawals and State Pension are taxed as income (Personal Allowance {fmtGBP(roundMoney(ruleset.personalAllowance))}, tapered above{" "}
-            {fmtGBP(roundMoney(ruleset.personalAllowanceTaperThreshold))}; 20% to {fmtGBP(roundMoney(ruleset.higherRateThreshold))}, 40% to{" "}
-            {fmtGBP(roundMoney(ruleset.additionalRateThreshold))}, then 45% — the next £1 of pension income is taxed at {percent(valid.marginalIncomeTaxRate)} overall).
-            ISA withdrawals are tax-free. GIA and unclassified holdings are treated as taxable sales: CGT at {percent(ruleset.cgtBasicRate)}/
-            {percent(ruleset.cgtHigherRate)} on the estimated gain share above the {fmtGBP(roundMoney(ruleset.cgtAnnualExemptAmount))} yearly exempt amount.
-            Pension withdrawals are assumed fully taxable (the 25% tax-free cash is not modelled).
-          </p>
-          {valid.incomeBreakdown.every((entry) => entry.kind === "other" || entry.kind === "statePension") && currentValue > 0 && (
-            <p className="text-[11px] leading-relaxed text-zinc-500">
-              Nothing here is recognised as a pension, ISA or GIA yet, so the whole pot sits in “Other / unclassified” and is assumed taxable.
-              It is matched from names — call a portfolio “SIPP — …”, “ISA — …” or “GIA — …” (or name its account/provider that way) and it moves to the right slice.
-            </p>
-          )}
-        </section>
+        <RetirementIncomeBreakdown projection={valid} currentValue={currentValue} />
       )}
 
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
@@ -515,28 +436,31 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
             )}
 
             {valid && (
-              <div className="overflow-x-auto pt-2">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-white/[0.06] text-left text-[11px] font-normal text-zinc-500">
-                      <th className="py-2 pr-4 font-normal">Scenario</th>
-                      <th className="px-4 py-2 text-right font-normal">Pot at {draft.retireAge}</th>
-                      <th className="px-4 py-2 text-right font-normal">Income/mo today</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {valid.scenarios.map((scenario) => (
-                      <tr key={scenario.key} className="border-b border-white/[0.05] last:border-b-0">
-                        <td className="py-2.5 pr-4 text-zinc-300">
-                          {scenario.key === "expected" ? <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: color(0) }} /> : null}
-                          {scenario.label} <span className="text-zinc-500">({(scenario.growthRate * 100).toFixed(1)}%)</span>
-                        </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-300">{fmtGBP(roundMoney(scenario.potAtRetirement))}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-300">{fmtGBP(roundMoney(scenario.withdrawalMonthlyToday))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {valid.scenarios.map((scenario) => (
+                  <div key={scenario.key} className="rounded-xl border border-white/[0.055] bg-white/[0.02] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor:
+                              scenario.key === "expected" ? color(0) : scenario.key === "cautious" ? color(1) : color(2),
+                          }}
+                        />
+                        {scenario.label}
+                      </span>
+                      <span className="text-[11px] tabular-nums text-zinc-500">{(scenario.growthRate * 100).toFixed(1)}% growth</span>
+                    </div>
+                    <p className="mt-3 text-lg font-medium tabular-nums leading-none text-white">
+                      {fmtGBP(roundMoney(scenario.withdrawalMonthlyToday))}
+                      <span className="ml-1 text-[11px] font-normal text-zinc-500">/mo today</span>
+                    </p>
+                    <p className="mt-1.5 text-[11px] tabular-nums text-zinc-500">
+                      {fmtGBP(roundMoney(scenario.potAtRetirement))} pot at {draft.retireAge}
+                    </p>
+                  </div>
+                ))}
               </div>
             )}
             <p className="text-[11px] leading-relaxed text-zinc-400">
