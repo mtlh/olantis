@@ -599,8 +599,6 @@ const RETIREMENT_FOOTER_SLOTS = ["footer-1", "footer-2", "footer-3"] as const;
 const RETIREMENT_LEGEND_SLOTS = ["legend-1", "legend-2", "legend-3"] as const;
 const RETIREMENT_INSIGHT_SLOTS = ["insight-1", "insight-2", "insight-3", "insight-4"] as const;
 const RETIREMENT_SCENARIO_SLOTS = ["scenario-1", "scenario-2", "scenario-3"] as const;
-const RETIREMENT_SLIDER_SLOTS = ["slider-1", "slider-2", "slider-3"] as const;
-const RETIREMENT_ASSUMPTION_SLOTS = ["growth", "inflation", "withdrawal"] as const;
 
 function RetirementFallback() {
   return (
@@ -646,13 +644,16 @@ function RetirementFallback() {
           divider
           action={<SegmentedControlSkeleton width="w-[11.5rem]" />}
         />
-        <Card className="panel [--card-spacing:--spacing(5)]" aria-busy="true">
+        <Card className="panel relative [--card-spacing:--spacing(5)]" aria-busy="true">
+          <div aria-hidden="true" className="absolute right-3 top-3 z-10 grid h-7 w-7 place-items-center rounded-full">
+            <Skeleton className="h-4 w-4 rounded-full bg-white/[0.04]" />
+          </div>
           <CardContent>
             <div className="grid gap-6 md:grid-cols-[minmax(0,230px)_minmax(0,1fr)] md:items-center">
               <div className="relative mx-auto grid h-[190px] w-full max-w-[230px] shrink-0 place-items-center">
                 <Skeleton className="h-[130px] w-[130px] rounded-full bg-white/5" />
               </div>
-              <ul className="min-w-0">
+              <ul className="min-w-0 pr-7">
                 {RETIREMENT_INCOME_ROW_SLOTS.map((slot) => (
                   <li key={slot} className="flex items-center justify-between gap-4 border-b border-white/[0.05] px-1 py-2.5 last:border-b-0">
                     <div className="min-w-0">
@@ -690,16 +691,9 @@ function RetirementFallback() {
             </dl>
           </CardContent>
         </Card>
-        <div className="rounded-xl border border-white/[0.055] bg-white/[0.02] px-4 py-3 text-[11px] text-zinc-400">
-          <div className="flex items-center justify-between gap-3">
-            <span><InlineSkeleton className="h-[0.8em] w-48 bg-white/5" /></span>
-            <Skeleton className="h-3.5 w-3.5 shrink-0 rounded bg-white/[0.04]" />
-          </div>
-        </div>
       </section>
 
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
-        <div className="min-w-0 xl:pr-8">
+      <div className="min-w-0">
           <Card className="panel [--card-spacing:--spacing(5)]" aria-busy="true">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <CardTitle className="min-w-0 truncate text-[15px] font-medium text-white">
@@ -772,85 +766,6 @@ function RetirementFallback() {
               <span className="block"><InlineSkeleton className="h-[0.75em] w-2/3 bg-white/[0.04]" /></span>
             </p>
           </section>
-        </div>
-
-        <aside className="xl:border-l xl:border-white/[0.06] xl:pl-8" aria-hidden="true">
-          <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-            <h2 className="text-[15px] font-medium text-white">
-              <InlineSkeleton className="h-[0.8em] w-36 bg-white/5" />
-            </h2>
-            <span className="text-[11px] tabular-nums text-zinc-500">
-              <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
-            </span>
-          </div>
-          <div className="space-y-5 pt-4">
-            <div className="space-y-5">
-              {RETIREMENT_SLIDER_SLOTS.map((slot) => (
-                <div key={slot}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-sm leading-none font-medium">
-                      <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
-                    </div>
-                    <span className="text-sm tabular-nums text-white">
-                      <InlineSkeleton className="h-[0.8em] w-8 bg-white/5" />
-                    </span>
-                  </div>
-                  <Skeleton className="mt-2 h-4 w-full bg-white/5" />
-                </div>
-              ))}
-            </div>
-            <div>
-              <div className="flex items-center gap-2 text-sm leading-none font-medium">
-                <InlineSkeleton className="h-[0.8em] w-32 bg-white/5" />
-              </div>
-              <Skeleton className="mt-1.5 h-8 w-full rounded-lg bg-white/[0.04]" />
-              <Skeleton className="mt-2 h-4 w-full bg-white/5" />
-            </div>
-            <div className="space-y-5">
-              {RETIREMENT_ASSUMPTION_SLOTS.map((slot) => (
-                <div key={slot}>
-                  <div className="flex items-center gap-2 text-sm leading-none font-medium">
-                    <InlineSkeleton className="h-[0.8em] w-32 bg-white/5" />
-                  </div>
-                  <Skeleton className="mt-1.5 h-8 w-full rounded-lg bg-white/[0.04]" />
-                  {slot === "withdrawal" && (
-                    <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
-                      <span className="block"><InlineSkeleton className="h-[0.75em] w-full bg-white/[0.04]" /></span>
-                      <span className="block"><InlineSkeleton className="h-[0.75em] w-2/3 bg-white/[0.04]" /></span>
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div>
-              <div className="flex items-center gap-2 text-sm leading-none font-medium">
-                <InlineSkeleton className="h-[0.8em] w-36 bg-white/5" />
-              </div>
-              <Skeleton className="mt-1.5 h-8 w-full rounded-lg bg-white/[0.04]" />
-            </div>
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm leading-none font-medium">
-                  <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
-                </div>
-                <SegmentedControlSkeleton width="w-[5.5rem]" />
-              </div>
-              <div className="mt-3">
-                <div className="flex items-center gap-2 text-sm leading-none font-medium">
-                  <InlineSkeleton className="h-[0.8em] w-36 bg-white/5" />
-                </div>
-                <Skeleton className="mt-1.5 h-8 w-full rounded-lg bg-white/[0.04]" />
-                <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
-                  <InlineSkeleton className="h-[0.75em] w-full bg-white/[0.04]" />
-                </p>
-              </div>
-            </div>
-            <p className="text-[11px] leading-relaxed text-zinc-400">
-              <span className="block"><InlineSkeleton className="h-[0.75em] w-full bg-white/[0.04]" /></span>
-              <span className="block"><InlineSkeleton className="h-[0.75em] w-1/2 bg-white/[0.04]" /></span>
-            </p>
-          </div>
-        </aside>
       </div>
     </div>
   );

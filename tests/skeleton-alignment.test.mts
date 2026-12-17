@@ -218,13 +218,21 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assertShared(retirementFallback, retirement, [
     'className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10"',
     "col-span-2 min-w-0 lg:col-span-1",
-    "grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0",
-    "min-w-0 xl:pr-8",
-    "xl:border-l xl:border-white/[0.06] xl:pl-8",
     "h-[320px] w-full sm:h-[400px]",
+    '<div className="min-w-0">',
   ], "retirement panel frame");
+  const incomeBreakdown = read("src/components/RetirementIncomeBreakdown.tsx");
+  assertShared(retirementFallback, incomeBreakdown, [
+    "panel relative [--card-spacing:--spacing(5)]",
+    "min-w-0 pr-7",
+    "grid gap-6 md:grid-cols-[minmax(0,230px)_minmax(0,1fr)] md:items-center",
+    "mt-5 grid grid-cols-3 gap-4 border-t border-white/[0.06] pt-4",
+    "h-7 w-7",
+  ], "retirement income breakdown frame");
   assert.match(retirementFallback, /<SectionHeading/, "retirement fallback includes the income breakdown heading");
   assert.match(retirementFallback, /<CardContent>/, "retirement fallback uses the real panel card content frame");
+  assert.doesNotMatch(retirementFallback, /<aside|xl:grid-cols-\[minmax\(0,1fr\)_340px\]|RETIREMENT_SLIDER_SLOTS/, "plan inputs live in the sidebar; the panel no longer renders an assumptions column");
+  assert.doesNotMatch(retirement, /<aside|xl:grid-cols-\[minmax\(0,1fr\)_340px\]/);
 
   const performanceFallback = sliceBetween(dashboard, "function PerformanceFallback()", "// Individual holding");
   assert.match(performanceFallback, /flex min-h-\[calc\(100vh-6\.5rem\)\] flex-col gap-5/);
