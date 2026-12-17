@@ -16,10 +16,9 @@ import { neon } from "@neondatabase/serverless";
  */
 
 const BENCHMARKS = {
-  "VWRL.L": { currency: "GBP", label: "VWRL" },
-  "^FTSE": { currency: "GBP", label: "FTSE 100" },
   "^GSPC": { currency: "USD", label: "S&P 500" },
-  MSFT: { currency: "USD", label: "Microsoft" },
+  "VWRL.L": { currency: "GBP", label: "FTSE All-World" },
+  "^FTSE": { currency: "GBP", label: "FTSE 100 (UK)" },
 };
 
 const sql = neon(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);

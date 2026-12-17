@@ -11,10 +11,9 @@ import { addDays } from "@/lib/backfill-series";
  * Yahoo proxy, and gives each symbol a stable display name/currency.
  */
 export const BENCHMARKS = {
-  "VWRL.L": { name: "VWRL", currency: "GBP" },
-  "^FTSE": { name: "FTSE 100", currency: "GBP" },
   "^GSPC": { name: "S&P 500", currency: "USD" },
-  MSFT: { name: "Microsoft", currency: "USD" },
+  "VWRL.L": { name: "FTSE All-World", currency: "GBP" },
+  "^FTSE": { name: "FTSE 100 (UK)", currency: "GBP" },
 } as const;
 
 export type BenchmarkSymbol = keyof typeof BENCHMARKS;

@@ -22,14 +22,13 @@ export type BenchmarkOption = {
 // select, so every option needs a human label here.
 export const BENCHMARK_OPTIONS: readonly BenchmarkOption[] = [
   { value: NO_BENCHMARK, label: "None" },
+  { value: "^GSPC", label: "S&P 500", monogram: "S&P" },
   {
     value: "VWRL.L",
-    label: "VWRL",
+    label: "FTSE All-World",
     brand: { symbol: "VWRL", name: "Vanguard FTSE All-World", exchange: "LSE" },
   },
-  { value: "^FTSE", label: "FTSE 100", monogram: "FT" },
-  { value: "^GSPC", label: "S&P 500", monogram: "S&P" },
-  { value: "MSFT", label: "Microsoft", brand: { symbol: "MSFT", name: "Microsoft", exchange: "NASDAQ" } },
+  { value: "^FTSE", label: "FTSE 100 (UK)", monogram: "FT" },
 ];
 
 export function benchmarkLabel(value: string): string {
