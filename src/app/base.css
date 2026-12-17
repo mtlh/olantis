@@ -163,9 +163,11 @@ body {
    remount when the active tab (or drill-down view) changes, entering with a
    short fade + rise. The sidebar's fixed search header stays put while only
    the panel body swaps, and the dock's active pill slides between tabs in
-   Sidebar.tsx, so the eye follows one moving element. Only compositor
-   properties animate; the global prefers-reduced-motion rule below collapses
-   it to an instant swap. */
+   Sidebar.tsx, so the eye follows one moving element. The main workspace
+   view opts into this only after its first swap so initial load stays fully
+   paint-eligible for LCP (opacity 0 on first paint would delay it). Only
+   compositor properties animate; the global prefers-reduced-motion rule below
+   collapses it to an instant swap. */
 @keyframes space-panel-in {
   from { opacity: 0; transform: translate3d(0, 4px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }

@@ -1025,6 +1025,16 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
             : active
               ? `portfolio:${active.id}`
               : "overview";
+  // Only play the entrance after a real view swap: animating opacity from 0
+  // on first load keeps the main content out of LCP until the fade finishes.
+  // Render-time state adjustment (same pattern as StockDetail) flips this on
+  // the first key change without an effect.
+  const [previousViewKey, setPreviousViewKey] = useState(activeViewKey);
+  const [viewHasSwapped, setViewHasSwapped] = useState(false);
+  if (activeViewKey !== previousViewKey) {
+    setPreviousViewKey(activeViewKey);
+    setViewHasSwapped(true);
+  }
   const breakdownSkeletonRows = useMemo(
     () => buildBreakdownSkeletonRows(accounts, providers, portfolios, directHoldings),
     [accounts, providers, portfolios, directHoldings],
@@ -1100,7 +1110,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
               <Button variant="outline" size="sm" className="border-amber-500/30 bg-black/20" onClick={() => void Promise.all([refreshPortfolios(), refreshAllHoldings(), refreshAccounts(), refreshProviders()])}>Retry</Button>
             </div>
           )}
-          <div key={activeViewKey} className="content-panel-enter">
+          <div key={activeViewKey} className={viewHasSwapped ? "content-panel-enter" : undefined}>
           {section === "settings" ? (
             <SettingsView isDemo={isDemo} />
           ) : section === "watchlist" ? (
