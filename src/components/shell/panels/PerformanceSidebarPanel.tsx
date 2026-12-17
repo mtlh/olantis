@@ -3,6 +3,7 @@
 import { Layers, Lock, Minus, TrendingUp } from "lucide-react";
 import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { fmtPct } from "@/lib/format";
 import { signedTone } from "@/components/shared/SignedValue";
 import {
@@ -17,7 +18,6 @@ import {
   PANEL_ROW_HOVER_CLASS,
   PanelEmpty,
   PanelNote,
-  PanelRadio,
   PanelRailButton,
   PanelRowButton,
   PanelSwitch,
@@ -134,8 +134,7 @@ export function PerformanceSidebarPanel({
     ));
   const hasScopeMatches = showTotal || visibleSeries.length > 0;
   const hasMatches = hasScopeMatches || visibleBenchmarks.length > 0;
-  const noneOption = visibleBenchmarks.find((option) => option.value === NO_BENCHMARK);
-  const marketOptions = visibleBenchmarks.filter((option) => option.value !== NO_BENCHMARK);
+  const selectedBenchmark = BENCHMARK_OPTIONS.find((option) => option.value === benchmark) ?? BENCHMARK_OPTIONS[0];
 
   const cycleBenchmark = () => {
     const current = BENCHMARK_OPTIONS.findIndex((option) => option.value === benchmark);
@@ -202,55 +201,32 @@ export function PerformanceSidebarPanel({
                 <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">Price only</span>
               </div>
 
-              <div className="space-y-1" role="radiogroup" aria-label="Benchmark">
-                {noneOption != null && (
-                  <PanelRowButton
-                    selected={benchmark === noneOption.value}
-                    role="radio"
-                    aria-checked={benchmark === noneOption.value}
-                    aria-label={`Benchmark ${noneOption.label}`}
-                    onClick={() => onBenchmarkChange(noneOption.value)}
-                    className="gap-2"
-                  >
-                    <PanelRadio selected={benchmark === noneOption.value} />
-                    <BenchmarkIcon option={noneOption} />
-                    <span className={cn(
-                      "min-w-0 flex-1 truncate text-xs font-medium",
-                      benchmark === noneOption.value ? "text-white" : "text-zinc-300",
-                    )}>
-                      {noneOption.label}
-                    </span>
-                  </PanelRowButton>
-                )}
-
-                {marketOptions.length > 0 && (
-                  <div className="grid grid-cols-2 gap-1">
-                    {marketOptions.map((option) => {
-                      const selected = benchmark === option.value;
-                      return (
-                        <PanelRowButton
-                          key={option.value}
-                          selected={selected}
-                          role="radio"
-                          aria-checked={selected}
-                          aria-label={`Benchmark ${option.label}`}
-                          onClick={() => onBenchmarkChange(option.value)}
-                          className={cn("min-w-0 gap-2", marketOptions.length === 1 && "col-span-2")}
-                        >
-                          <PanelRadio selected={selected} />
-                          <BenchmarkIcon option={option} />
-                          <span className={cn(
-                            "min-w-0 flex-1 truncate text-xs font-medium",
-                            selected ? "text-white" : "text-zinc-300",
-                          )}>
-                            {option.label}
-                          </span>
-                        </PanelRowButton>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <Select
+                value={benchmark}
+                onValueChange={(value) => {
+                  if (value != null) onBenchmarkChange(value);
+                }}
+              >
+                <SelectTrigger
+                  aria-label={`Benchmark: ${benchmarkLabel(benchmark)}`}
+                  className="h-9 w-full justify-start gap-2 rounded-lg border-white/[0.08] bg-white/[0.03] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.06] focus-visible:border-white/25 focus-visible:ring-white/15 data-[popup-open]:border-white/20 data-[popup-open]:bg-white/[0.06]"
+                >
+                  <BenchmarkIcon option={selectedBenchmark} size={20} />
+                  <span className="min-w-0 flex-1 truncate text-left">{selectedBenchmark.label}</span>
+                </SelectTrigger>
+                <SelectContent align="start" className="border border-white/10 bg-zinc-900 text-white">
+                  {visibleBenchmarks.map((option) => (
+                    <SelectItem
+                      key={option.value}
+                      value={option.value}
+                      className="gap-2 py-1.5 pl-2 text-xs focus:bg-white/[0.07] focus:text-white"
+                    >
+                      <BenchmarkIcon option={option} size={20} />
+                      <span className="truncate">{option.label}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </section>
           )}
 
