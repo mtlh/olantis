@@ -201,24 +201,24 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
           income figure leads, the private/State Pension split bar sits under
           it with the numbers on hover, and the supporting stats sit tight
           under their labels. */}
-      <section aria-label="Retirement projection summary" className="border-y border-white/[0.06] py-6">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-7 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10">
+      <section aria-label="Retirement projection summary" className="border-y border-white/[0.06] py-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10">
           <div className="col-span-2 min-w-0 lg:col-span-1">
             <p className="text-[11px] text-zinc-500">Projected monthly income (gross, before tax) · from age {draft.retireAge}</p>
             {valid ? (
               <div
-                className="group relative mt-2.5 w-full max-w-md cursor-help"
+                className="group relative mt-2 w-full max-w-md cursor-help"
                 tabIndex={0}
                 role="img"
                 aria-label={`Total projected gross income ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money (${valid.incomeBreakdown.filter((entry) => entry.grossMonthlyToday > 0).map((entry) => `${entry.label} ${fmtGBP(roundMoney(entry.grossMonthlyToday))}`).join(", ")}), estimated tax ${fmtGBP(roundMoney(valid.estimatedTaxMonthlyToday))} per month, net ${fmtGBP(roundMoney(valid.netMonthlyToday))} per month, at ${(draft.withdrawalRate * 100).toFixed(1)}% of the pot at ${draft.retireAge} a year, rising with inflation`}
               >
-                <p className="text-[38px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[44px]">
+                <p className="text-[28px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[32px]">
                   {fmtGBP(roundMoney(valid.totalMonthlyToday))}
-                  <span className="ml-1 text-base font-normal text-zinc-500">/mo</span>
+                  <span className="ml-1 text-sm font-normal text-zinc-500">/mo</span>
                 </p>
                 {valid.totalMonthlyToday > 0 && (
                   <>
-                    <div className="mt-4 flex h-1.5 w-full min-w-40 overflow-hidden rounded-full bg-white/[0.07]">
+                    <div className="mt-3 flex h-1 w-full min-w-40 overflow-hidden rounded-full bg-white/[0.07]">
                       {valid.incomeBreakdown.filter((entry) => entry.grossMonthlyToday > 0).map((entry) => (
                         <span
                           key={entry.kind}
@@ -253,7 +253,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                         In today’s money — {(draft.withdrawalRate * 100).toFixed(1)}% of the pot at {draft.retireAge} a year, rising with inflation. Full split below.
                       </p>
                     </div>
-                    <p className="mt-2.5 text-[11px] leading-snug text-zinc-500">
+                    <p className="mt-2 text-[11px] leading-snug text-zinc-500">
                       After estimated tax: <span className="text-zinc-300">{fmtGBP(roundMoney(valid.netMonthlyToday))}/mo</span> ({percent(valid.effectiveTaxRate)} effective)
                     </p>
                   </>
@@ -261,28 +261,28 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
               </div>
             ) : (
               <>
-                <p className="mt-2.5 text-[38px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[44px]">—</p>
-                <p className="mt-2.5 max-w-md text-[11px] leading-snug text-zinc-500">Set valid ages to see a projection.</p>
+                <p className="mt-2 text-[28px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[32px]">—</p>
+                <p className="mt-1 max-w-md text-[11px] leading-snug text-zinc-500">Set valid ages to see a projection.</p>
               </>
             )}
           </div>
 
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">Pot at {draft.retireAge}</p>
-            <p className="mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums text-white">
+            <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
               {valid ? fmtGBP(roundMoney(valid.potAtRetirement)) : "—"}
             </p>
-            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+            <p className="mt-1 text-[11px] leading-snug text-zinc-500">
               {valid ? `${fmtGBP(roundMoney(valid.potAtRetirementToday))} in today’s money` : "—"}
             </p>
           </div>
 
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">You have now</p>
-            <p className="mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums text-white">
+            <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
               {fmtGBP(roundMoney(Math.max(0, currentValue)))}
             </p>
-            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+            <p className="mt-1 text-[11px] leading-snug text-zinc-500">
               {draft.monthlyContribution > 0
                 ? `Growing with ${fmtGBP(roundMoney(draft.monthlyContribution))}/mo added`
                 : "No monthly contributions set yet"}
@@ -291,10 +291,10 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
 
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">Lasts to</p>
-            <p className={`mt-2.5 text-[22px] font-medium leading-none tracking-tight tabular-nums ${hasWithdrawal && lastsToAge == null ? "text-emerald-400" : lastsToAge != null ? "text-amber-300" : "text-zinc-400"}`}>
+            <p className={`mt-2 text-lg font-medium leading-none tracking-tight tabular-nums sm:text-xl ${hasWithdrawal && lastsToAge == null ? "text-emerald-400" : lastsToAge != null ? "text-amber-300" : "text-zinc-400"}`}>
               {hasWithdrawal ? (lastsToAge == null ? `${draft.planToAge} ✓` : String(lastsToAge)) : "—"}
             </p>
-            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+            <p className="mt-1 text-[11px] leading-snug text-zinc-500">
               {hasWithdrawal && valid
                 ? lastsToAge == null
                   ? `At ${(draft.withdrawalRate * 100).toFixed(1)}%/yr, ${fmtGBP(roundMoney(valid.potAtPlanAgeToday))} left at ${draft.planToAge}`

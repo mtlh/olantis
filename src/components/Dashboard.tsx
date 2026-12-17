@@ -293,11 +293,11 @@ function SettingsFallback() {
     <section className="space-y-5 pb-16 xl:pb-0" aria-busy="true">
       <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Settings</h1>
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-6 border-y border-white/[0.06] py-6 sm:grid-cols-4 sm:gap-x-0">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-white/[0.06] py-4 sm:grid-cols-4 sm:gap-x-0">
         {[1, 2, 3, 4].map((index) => (
           <div key={index} className={index === 1 ? "sm:pr-8" : "sm:border-l sm:border-white/[0.06] sm:pl-8"}>
             <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-8 w-16 bg-white/[0.07]" />
+            <Skeleton className="mt-2 h-5 w-16 bg-white/[0.07]" />
           </div>
         ))}
       </div>
@@ -369,17 +369,17 @@ function SettingsFallback() {
 function WatchlistFallback() {
   return (
     <div className="space-y-4" aria-busy="true">
-      <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:grid-cols-[1.6fr_1fr_1fr] lg:gap-0 lg:py-7">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-white/[0.06] py-4 sm:gap-x-10 lg:grid-cols-[1.6fr_1fr_1fr] lg:gap-x-0">
         <div className="col-span-2 lg:col-span-1 lg:pr-8">
           <Skeleton className="h-2.5 w-24 bg-white/[0.05]" />
-          <Skeleton className="mt-2 h-[38px] w-28 bg-white/[0.09] sm:h-[42px]" />
-          <Skeleton className="mt-2 h-2.5 w-28 bg-white/[0.04]" />
+          <Skeleton className="mt-2.5 h-2.5 w-24 bg-white/[0.04]" />
+          <Skeleton className="mt-2 h-[28px] w-24 bg-white/[0.09] sm:h-[32px] sm:w-28" />
         </div>
         {[1, 2].map((index) => (
           <div key={index} className="lg:border-l lg:border-white/[0.06] lg:px-8">
             <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-6 w-16 bg-white/[0.07]" />
-            <Skeleton className="mt-2 h-2.5 w-20 bg-white/[0.04]" />
+            <Skeleton className="mt-2.5 h-2.5 w-20 bg-white/[0.04]" />
+            <Skeleton className="mt-2 h-5 w-16 bg-white/[0.07]" />
           </div>
         ))}
       </div>
@@ -407,18 +407,18 @@ function RetirementFallback() {
   return (
     <div className="space-y-8" aria-busy="true">
       {/* Mirrors RetirementPanel's summary: income hero + split bar, then three stats. */}
-      <section className="grid gap-x-10 gap-y-7 border-y border-white/[0.06] py-6 lg:grid-cols-[1.6fr_1fr_1fr_1fr]" aria-hidden="true">
+      <section className="grid gap-x-10 gap-y-5 border-y border-white/[0.06] py-4 lg:grid-cols-[1.6fr_1fr_1fr_1fr]" aria-hidden="true">
         <div>
-          <Skeleton className="h-3 w-44 bg-white/[0.05]" />
-          <Skeleton className="mt-2.5 h-[44px] w-52 bg-white/[0.07]" />
-          <Skeleton className="mt-2.5 h-3 w-64 max-w-full bg-white/[0.04]" />
-          <Skeleton className="mt-4 h-1.5 w-full max-w-md rounded-full bg-white/[0.05]" />
+          <Skeleton className="h-2.5 w-44 bg-white/[0.05]" />
+          <Skeleton className="mt-2 h-[32px] w-44 bg-white/[0.07]" />
+          <Skeleton className="mt-1.5 h-2.5 w-56 max-w-full bg-white/[0.04]" />
+          <Skeleton className="mt-3 h-1 w-full max-w-md rounded-full bg-white/[0.05]" />
         </div>
         {[0, 1, 2].map((index) => (
           <div key={index} className="lg:border-l lg:border-white/[0.06] lg:pl-8">
-            <Skeleton className="h-3 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2.5 h-6 w-28 bg-white/[0.06]" />
-            <Skeleton className="mt-2 h-3 w-24 bg-white/[0.04]" />
+            <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
+            <Skeleton className="mt-2 h-5 w-24 bg-white/[0.06]" />
+            <Skeleton className="mt-1 h-2.5 w-20 bg-white/[0.04]" />
           </div>
         ))}
       </section>
@@ -454,18 +454,18 @@ function GoalsFallback() {
   const hasGoal = Boolean(boot?.goals?.length);
   return (
     <div className="space-y-8" aria-busy="true">
-      <div className={`grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:gap-0 lg:py-7 ${hasGoal ? "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]" : "sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]"}`}>
+      <div className={`grid grid-cols-2 gap-x-6 gap-y-5 border-y border-white/[0.06] py-4 sm:gap-x-10 lg:gap-x-0 ${hasGoal ? "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]" : "sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]"}`}>
         <div className={`col-span-2 min-w-0 lg:col-span-1 lg:pr-8 ${hasGoal ? "sm:col-span-3" : "sm:col-span-2"}`}>
           <Skeleton className="h-2.5 w-28 bg-white/[0.05]" />
-          <Skeleton className="mt-2 h-[38px] w-36 bg-white/[0.05] sm:h-[42px]" />
-          {hasGoal && <Skeleton className="mt-3 h-1 w-full max-w-[220px] bg-white/[0.05]" />}
           <Skeleton className="mt-2 h-2.5 w-24 bg-white/[0.05]" />
+          <Skeleton className="mt-2 h-[28px] w-32 bg-white/[0.05] sm:h-[32px]" />
+          {hasGoal && <Skeleton className="mt-2 h-1 w-full max-w-[220px] bg-white/[0.05]" />}
         </div>
         {Array.from({ length: hasGoal ? 3 : 2 }, (_, index) => (
           <div key={index} className={index === (hasGoal ? 2 : 1) ? "col-span-2 sm:col-span-1 lg:border-l lg:border-white/[0.06] lg:pl-8" : "lg:border-l lg:border-white/[0.06] lg:px-8"}>
             <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-7 w-20 bg-white/[0.05] sm:h-8" />
             <Skeleton className="mt-2 h-2.5 w-16 bg-white/[0.05]" />
+            <Skeleton className="mt-2 h-5 w-20 bg-white/[0.05]" />
           </div>
         ))}
       </div>
