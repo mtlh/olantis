@@ -37,7 +37,12 @@ export async function writeQuoteDailyBatch(entries: Array<{ symbol: string; pric
     const db = getDb();
     const now = Date.now();
     const d = todayISODate();
-    const values = entries.map((e) => sql`(${e.symbol.toUpperCase()}, ${d}, ${e.price}, ${e.currency}, ${now})`);
+    // De-duplicate by symbol before building the VALUES list: Postgres rejects
+    // an ON CONFLICT DO UPDATE that touches the same row twice in one command,
+    // and duplicate request symbols would otherwise drop the whole write.
+    const unique = new Map<string, (typeof entries)[number]>();
+    for (const entry of entries) unique.set(entry.symbol.toUpperCase(), entry);
+    const values = [...unique.values()].map((e) => sql`(${e.symbol.toUpperCase()}, ${d}, ${e.price}, ${e.currency}, ${now})`);
     await db.execute(
       sql`INSERT INTO quote_daily (symbol, date, price, currency, updated_at)
           VALUES ${sql.join(values, sql`, `)}

@@ -41,8 +41,10 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   // frozen made the sidebar's "Tickers updated …" label drift for a day or
   // more. Demo tenants share a small symbol set, which the dedupe below
   // collapses into a handful of Yahoo calls, so the extra work is negligible.
-  const targetHoldings: HoldingRow[] = await db.select().from(holdings);
-  const manualRows = await db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.type, "manual"));
+  const [targetHoldings, manualRows] = await db.batch([
+    db.select().from(holdings),
+    db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.type, "manual")),
+  ]);
   const manualPortfolioIds = new Set(manualRows.map((p) => p.id));
   const refreshableHoldings = targetHoldings.filter((h) => !h.portfolioId || !manualPortfolioIds.has(h.portfolioId));
 
@@ -184,15 +186,19 @@ async function createSnapshots(allHoldings: HoldingRow[], fxRates: Record<string
     }
   }
 
+  // Independent tables: send the three upserts together instead of paying a
+  // round trip for each empty/non-empty step in sequence.
+  const writes: Array<Promise<unknown>> = [];
   if (snapshotRows.length) {
-    await db.insert(snapshots).values(snapshotRows).onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } });
+    writes.push(db.insert(snapshots).values(snapshotRows).onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
   }
   if (portfolioSnapshotRows.length) {
-    await db.insert(portfolioSnapshots).values(portfolioSnapshotRows).onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } });
+    writes.push(db.insert(portfolioSnapshots).values(portfolioSnapshotRows).onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
   }
   if (holdingSnapshotRows.length) {
-    await db.insert(holdingSnapshots).values(holdingSnapshotRows).onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } });
+    writes.push(db.insert(holdingSnapshots).values(holdingSnapshotRows).onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
   }
+  if (writes.length) await Promise.all(writes);
 }
 
 export async function POST(req: Request) {

@@ -6,6 +6,7 @@ export type OwnedHoldingsFilters = {
   portfolioId?: string | null;
   providerId?: string | null;
   accountId?: string | null;
+  symbol?: string | null;
   /** Also return fully-sold positions (`shares = 0`), needed by history backfill. */
   includeEmpty?: boolean;
 };
@@ -53,6 +54,7 @@ export function ownedHoldingsQuery(
   if (filters?.portfolioId) conditions.push(eq(holdings.portfolioId, filters.portfolioId));
   if (filters?.providerId) conditions.push(eq(holdings.providerId, filters.providerId));
   if (filters?.accountId) conditions.push(eq(holdings.accountId, filters.accountId));
+  if (filters?.symbol) conditions.push(eq(holdings.symbol, filters.symbol.toUpperCase()));
 
   return db.select().from(holdings).where(and(...conditions));
 }
@@ -63,4 +65,26 @@ export async function loadOwnedHoldings(
   filters?: OwnedHoldingsFilters
 ): Promise<Array<typeof holdings.$inferSelect>> {
   return ownedHoldingsQuery(db, userId, filters);
+}
+
+/**
+ * One holding, but only when it belongs to the user. The ownership predicate
+ * is evaluated by the same SELECT, replacing the old fetch-then-probe pattern
+ * (which cost up to four sequential round trips for legacy owner paths).
+ */
+export function ownedHoldingQuery(
+  db: ReturnType<typeof getDb>,
+  userId: string,
+  holdingId: string,
+) {
+  return db.select().from(holdings).where(and(eq(holdings.id, holdingId), ownedByUser(db, userId))).limit(1);
+}
+
+export async function loadOwnedHolding(
+  db: ReturnType<typeof getDb>,
+  userId: string,
+  holdingId: string,
+): Promise<(typeof holdings.$inferSelect) | undefined> {
+  const rows = await ownedHoldingQuery(db, userId, holdingId);
+  return rows[0];
 }
