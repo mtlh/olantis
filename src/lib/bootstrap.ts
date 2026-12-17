@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { ownedHoldingsQuery } from "@/lib/ownership";
 import {
@@ -94,8 +95,8 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const accountRows = typed[0];
   const providerRows = typed[1];
   const portfolioRows = typed[2];
-  let totalSnapshots = typed[3];
-  let perHoldingSnapshots = typed[4];
+  const totalSnapshots = typed[3];
+  const perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
   const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
@@ -119,18 +120,15 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       }
     }
     if (demoRows.some((holding) => holding.historyBackfilledAt == null)) {
-      const historyRepair = await ensureDemoMarketHistory(userId, demoRows, { rates: demoRates }).catch(() => null);
-      if (historyRepair?.changed) {
-        demoRows = demoRows.map((holding) => {
-          const patch = historyRepair.patches.get(holding.id);
-          return patch ? { ...holding, ...patch } : holding;
-        });
-        const [nextTotal, nextHolding] = await db.batch([
-          db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
-          db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
-        ]);
-        totalSnapshots = nextTotal;
-        perHoldingSnapshots = nextHolding;
+      // History migration calls Yahoo; never hold the streamed bootstrap open
+      // for it (the /api/demo path migrates before redirecting, and this
+      // background retry heals tenants opened directly on /dashboard).
+      const migrate = () => ensureDemoMarketHistory(userId, demoRows, { rates: demoRates }).catch(() => null);
+      try {
+        after(migrate);
+      } catch {
+        // Outside a request context (no `after`): run unawaited.
+        void migrate();
       }
     }
     resolvedHoldingRows = demoRows;
