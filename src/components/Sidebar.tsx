@@ -625,7 +625,7 @@ function SidebarToolRow({ onSelect, onClose, lastRefreshLabel, isDemo, rail = fa
   );
 }
 
-export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, holdings, dashboards = [], activeId, activeHoldingId, activeProviderId, activeAccountId, onSelect, onSelectProvider, onSelectAccount, onSelectHolding, onCreateAccount, onOpenWizard, onRefresh, isDemo, accountsReady, portfoliosReady, dashboardsReady, onRenameAccount, onRenameProvider, onRenamePortfolio, onDeleteAccount, onDeletePortfolio, onCreateDashboard, onEditDashboard, onDeleteDashboard, performanceSeries = EMPTY_PERFORMANCE_SERIES, hiddenSeries = EMPTY_HIDDEN_SERIES, onTogglePerformanceSeries, onResetPerformanceSeries, benchmark = "__none__", onBenchmarkChange, performanceChanges = EMPTY_PERFORMANCE_CHANGES, retirementPlan = DEFAULT_RETIREMENT_PLAN }: {
+export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, holdings, dashboards = [], activeId, activeHoldingId, activeProviderId, activeAccountId, onSelect, onSelectProvider, onSelectAccount, onSelectHolding, onCreateAccount, onOpenWizard, onRefresh, isDemo, accountsReady, portfoliosReady, dashboardsReady, onRenameAccount, onRenameProvider, onRenamePortfolio, onDeleteAccount, onDeletePortfolio, onCreateDashboard, onEditDashboard, onDeleteDashboard, performanceSeries = EMPTY_PERFORMANCE_SERIES, hiddenSeries = EMPTY_HIDDEN_SERIES, onTogglePerformanceSeries, onResetPerformanceSeries, benchmark = "__none__", onBenchmarkChange, performanceChanges = EMPTY_PERFORMANCE_CHANGES, retirementPlan = DEFAULT_RETIREMENT_PLAN, onRetirementPlanChange, retirementSaveHint = "", retirementSaveError = "" }: {
   accounts: Account[]; providers: Provider[]; portfolios: Portfolio[]; holdings?: Holding[]; dashboards?: SavedDashboard[]; activeId: string | null; activeHoldingId?: string | null; activeProviderId?: string | null; activeAccountId?: string | null; onSelect: (id: string | null) => void; onSelectProvider?: (id: string) => void; onSelectAccount?: (id: string) => void; onSelectHolding?: (h: Holding) => void;
   onCreateAccount: (name: string) => Promise<unknown>;
   onOpenWizard: (accountId: string | null, providerId?: string | null) => void;
@@ -650,6 +650,10 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
   performanceChanges?: Record<string, number | null>;
   /** Controlled retirement plan shared with the Retirement panel. */
   retirementPlan?: RetirementPlan;
+  /** Patch the shared retirement plan from the sidebar inputs. */
+  onRetirementPlanChange?: (patch: Partial<RetirementPlan>) => void;
+  retirementSaveHint?: string;
+  retirementSaveError?: string;
 }) {
   const boot = useWorkspaceBootstrap();
   const bootGoals: Goal[] | undefined = boot?.goals;
@@ -1507,7 +1511,10 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             rail={rail}
             plan={retirementPlan}
             currentValue={workspaceTotal}
-            onJump={jumpToTarget}
+            onPlanChange={(patch) => onRetirementPlanChange?.(patch)}
+            saveHint={retirementSaveHint}
+            saveError={retirementSaveError}
+            onExpand={toggleSidebar}
             {...queryProps}
           />
         );
