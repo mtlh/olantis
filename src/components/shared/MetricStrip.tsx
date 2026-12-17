@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /** Shared type rhythm for the label above a metric value. Sentence case at
@@ -124,50 +124,111 @@ export function Metric({
 
 export function MetricSkeleton({
   emphasis = false,
+  size,
   position = "none",
   wide = false,
+  sub = true,
+  progress = false,
   className,
 }: {
   emphasis?: boolean;
+  /** Explicit value size; defaults to the hero/default pair selected by `emphasis`. */
+  size?: keyof typeof VALUE_CLASSES;
   position?: MetricPosition;
   wide?: boolean;
+  /** Reserve the supporting line under the label. */
+  sub?: boolean;
+  /** Reserve a progress track inside the value block (the Goals hero). */
+  progress?: boolean;
   className?: string;
 }) {
+  const valueSize = size ?? (emphasis ? "hero" : "default");
   return (
     <div className={cn("min-w-0", wide && "col-span-2 lg:col-span-1", POSITION_CLASSES[position], className)}>
       <div className="flex h-full min-w-0 flex-col">
-        <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-        <Skeleton className="mt-1.5 h-2.5 w-16 bg-white/[0.04]" />
-        <div className="mt-auto pt-2.5">
-          <Skeleton className={emphasis ? "h-[28px] w-24 bg-white/[0.09] sm:h-[32px] sm:w-28" : "h-5 w-20 bg-white/[0.05]"} />
+        <div className={METRIC_LABEL}>
+          <InlineSkeleton className="h-[0.75em] w-20 bg-white/[0.05]" />
+        </div>
+        {sub && (
+          <div className={METRIC_SUB}>
+            <InlineSkeleton className="h-[0.75em] w-16 bg-white/[0.04]" />
+          </div>
+        )}
+        <div className={VALUE_CLASSES[valueSize]}>
+          <InlineSkeleton
+            className={cn(
+              "h-[1em]",
+              valueSize === "hero" && "w-24 bg-white/[0.09] sm:w-28",
+              valueSize === "default" && "w-20 bg-white/[0.05]",
+              valueSize === "compact" && "w-16 bg-white/[0.07]",
+            )}
+          />
+          {progress && (
+            <div className="mt-3 h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-white/[0.07]">
+              <Skeleton className="h-full w-2/3 bg-white/[0.05]" />
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
+const SKELETON_CELLS = ["cell-1", "cell-2", "cell-3", "cell-4", "cell-5"] as const;
+
 /** Placeholder that keeps a metric band's exact frame while its chunk loads. */
 export function MetricStripSkeleton({
   variant = "performance",
-  cells = 3,
-  hideLastOnMobile = true,
+  cells,
   className,
+  hideLastOnMobile = false,
 }: {
   variant?: MetricStripVariant;
+  /** Non-hero cells to draw; defaults match each variant's real metric count. */
   cells?: number;
-  hideLastOnMobile?: boolean;
   className?: string;
+  /** @deprecated The real bands show every cell on mobile; kept for callers. */
+  hideLastOnMobile?: boolean;
 }) {
+  if (variant === "settings") {
+    const count = cells ?? 4;
+    return (
+      <MetricStrip variant="settings" className={className} aria-busy="true">
+        {SKELETON_CELLS.slice(0, count).map((slot, index) => (
+          <MetricSkeleton
+            key={slot}
+            size="compact"
+            sub={false}
+            className={index === 0 ? "sm:pr-8" : "sm:border-l sm:border-white/[0.06] sm:pl-8"}
+          />
+        ))}
+      </MetricStrip>
+    );
+  }
+
+  const sideCells = cells ?? 3;
+  const isPerformance = variant === "performance";
   return (
     <MetricStrip variant={variant} className={className} aria-busy="true">
-      <MetricSkeleton emphasis wide position="first" />
-      {Array.from({ length: cells }, (_, index) => (
-        <MetricSkeleton
-          key={index}
-          position={index === cells - 1 ? "last" : "middle"}
-          className={hideLastOnMobile && index === cells - 1 ? "hidden lg:block" : undefined}
-        />
-      ))}
+      <MetricSkeleton
+        emphasis
+        wide
+        position="first"
+        className={isPerformance ? "sm:col-span-3" : undefined}
+      />
+      {SKELETON_CELLS.slice(0, sideCells).map((slot, index) => {
+        const isLast = index === sideCells - 1;
+        return (
+          <MetricSkeleton
+            key={slot}
+            position={isLast ? "last" : "middle"}
+            className={cn(
+              isPerformance && isLast && "col-span-2 sm:col-span-1",
+              hideLastOnMobile && isLast && "hidden lg:block",
+            )}
+          />
+        );
+      })}
     </MetricStrip>
   );
 }

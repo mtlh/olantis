@@ -56,6 +56,6 @@ test("deferred chunks keep their placeholder frame while they load", () => {
   assert.match(dashboard, /const ValueTimeChart = dynamic\([\s\S]*?loading: \(\) => <ChartFallback \/>/, "the overview chart chunk keeps its grid slot");
   const loading = read("src/app/(workspace)/loading.tsx");
   assert.match(loading, /className="space-y-6"/, "the route fallback uses DashboardLevel spacing");
-  assert.match(loading, /<ChartCardSkeleton \/>/, "the route fallback shares the chart frame");
+  assert.match(loading, /<ChartCardSkeleton className="lg:col-span-2" \/>/, "the route fallback shares the chart frame");
   assert.doesNotMatch(loading, /h-\[440px\]/, "no ad-hoc chart heights that drift from the real cards");
 });

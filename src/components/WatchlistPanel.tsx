@@ -6,14 +6,14 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { chartDateLabel, evenAxisTicks, fmtPct, lookupQuote, pluralWord } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { useChartAnimation } from "@/lib/use-chart-animation";
 import { ChartRangeSelector } from "@/components/dashboard/shared/ChartRangeSelector";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Metric, MetricStrip, MetricSkeleton } from "@/components/shared/MetricStrip";
+import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
+import { WatchlistBodySkeleton } from "@/components/dashboard/OverviewSkeleton";
 import {
   loadWatchlist,
   loadWatchlistCharts,
@@ -247,11 +247,7 @@ export function WatchlistPanel() {
       {error && <p role="alert" className="border-l-2 border-amber-500/50 py-0.5 pl-3 text-xs text-amber-300">{error}</p>}
 
       {loading ? (
-        <MetricStrip variant="watchlist" aria-busy="true">
-          <MetricSkeleton emphasis wide position="first" />
-          <MetricSkeleton position="middle" />
-          <MetricSkeleton position="last" />
-        </MetricStrip>
+        <WatchlistBodySkeleton />
       ) : items.length > 0 ? (
         <MetricStrip variant="watchlist">
           <Metric
@@ -284,20 +280,7 @@ export function WatchlistPanel() {
         </MetricStrip>
       ) : null}
 
-      {loading ? (
-        <Card className="panel [--card-spacing:--spacing(5)]" aria-busy="true">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <Skeleton className="h-5 w-32 bg-white/[0.05]" />
-              <Skeleton className="mt-2 h-3 w-48 bg-white/[0.04]" />
-            </div>
-            <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-[360px] w-full rounded-xl bg-white/[0.03] sm:h-[440px] xl:h-[480px]" />
-          </CardContent>
-        </Card>
-      ) : loadFailed ? (
+      {loading ? null : loadFailed ? (
         <EmptyState
           bordered="top"
           title="Watchlist unavailable"

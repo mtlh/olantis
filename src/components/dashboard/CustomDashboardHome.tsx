@@ -33,7 +33,9 @@ export function CustomDashboardHome({ dashboards, ready, error, onCreate, onEdit
 
       {!ready ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[1, 2, 3].map((index) => <Skeleton key={index} className="h-44 rounded-2xl bg-white/[0.04]" />)}
+          {["dashboard-skeleton-1", "dashboard-skeleton-2", "dashboard-skeleton-3"].map((slot) => (
+            <Skeleton key={slot} className="min-h-44 rounded-2xl bg-white/[0.04]" />
+          ))}
         </div>
       ) : dashboards.length === 0 ? (
         <div className="panel grid place-items-center px-6 py-16 text-center">

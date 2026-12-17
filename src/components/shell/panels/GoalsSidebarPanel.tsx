@@ -349,7 +349,7 @@ export function GoalsSidebarPanel({
 
       {goals === null ? (
         <PanelSection first label="Goals">
-          <PanelSkeleton rows={2} tall />
+          <PanelSkeleton rows={2} variant="goal" />
         </PanelSection>
       ) : sorted.length === 0 ? (
         <PanelSection first label="Goals">
