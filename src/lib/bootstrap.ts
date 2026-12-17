@@ -101,38 +101,37 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
   const holdingRows = typed[7];
-  let resolvedHoldingRows = holdingRows;
-  let liveHoldings = holdingRows as unknown as Holding[];
+  const liveHoldings = holdingRows as unknown as Holding[];
 
   // Older demo tenants may carry hardcoded seed prices or synthetic curves
-  // unrelated to each symbol. Repair both before returning so a direct
-  // /dashboard visit cannot paint or cache the stale placeholder/chart.
+  // unrelated to each symbol. Repair them after the response so the streamed
+  // bootstrap never waits on Yahoo; /api/demo awaits the same repair before
+  // redirecting, and this background pass heals direct /dashboard visits.
   if (isDemoUserId(userId)) {
     const demoRates = withDefaultFxRates(fx.rates);
-    let demoRows = holdingRows;
-    if (hasDemoSeedPlaceholders(demoRows)) {
-      const priceRepair = await refreshDemoSeedPrices(demoRows).catch(() => null);
-      if (priceRepair?.patches.size) {
-        demoRows = demoRows.map((holding) => {
-          const patch = priceRepair.patches.get(holding.id);
-          return patch ? { ...holding, ...patch } : holding;
-        });
-      }
-    }
-    if (demoRows.some((holding) => holding.historyBackfilledAt == null)) {
-      // History migration calls Yahoo; never hold the streamed bootstrap open
-      // for it (the /api/demo path migrates before redirecting, and this
-      // background retry heals tenants opened directly on /dashboard).
-      const migrate = () => ensureDemoMarketHistory(userId, demoRows, { rates: demoRates }).catch(() => null);
+    if (hasDemoSeedPlaceholders(holdingRows) || holdingRows.some((holding) => holding.historyBackfilledAt == null)) {
+      const repairDemo = async () => {
+        let rows = holdingRows;
+        if (hasDemoSeedPlaceholders(rows)) {
+          const priceRepair = await refreshDemoSeedPrices(rows).catch(() => null);
+          if (priceRepair?.patches.size) {
+            rows = rows.map((holding) => {
+              const patch = priceRepair.patches.get(holding.id);
+              return patch ? { ...holding, ...patch } : holding;
+            });
+          }
+        }
+        if (rows.some((holding) => holding.historyBackfilledAt == null)) {
+          await ensureDemoMarketHistory(userId, rows, { rates: demoRates }).catch(() => null);
+        }
+      };
       try {
-        after(migrate);
+        after(() => repairDemo());
       } catch {
-        // Outside a request context (no `after`): run unawaited.
-        void migrate();
+        // Outside a request (no `after`): run unawaited.
+        void repairDemo();
       }
     }
-    resolvedHoldingRows = demoRows;
-    liveHoldings = resolvedHoldingRows as unknown as Holding[];
   }
 
   const holdingsByPortfolio = new Map<string, Holding[]>();
@@ -148,7 +147,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // numbers per holding), so reduce every series to moverChanges here and drop
   // the series themselves. Full byPortfolio/byHolding history arrives via
   // /api/snapshots after paint (see snapshotsDeferred below).
-  const holdingById = new Map(resolvedHoldingRows.map((h) => [h.id, h]));
+  const holdingById = new Map(holdingRows.map((h) => [h.id, h]));
   const fxRates = withDefaultFxRates(fx.rates);
   const allByHolding: NonNullable<SnapResponse["byHolding"]> = {};
   for (const row of perHoldingSnapshots) {
