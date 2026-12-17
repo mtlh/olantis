@@ -623,8 +623,14 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   // The sidebar panel and the Retirement page share one controlled plan, with
   // autosave handled here so edits work from either surface.
   const {
-    plan: retirementPlan,
+    plans: retirementPlans,
+    activePlan: retirementPlan,
     updatePlan: changeRetirementPlan,
+    selectPlan: selectRetirementPlan,
+    createPlan: createRetirementPlan,
+    duplicatePlan: duplicateRetirementPlan,
+    renamePlan: renameRetirementPlan,
+    deletePlan: deleteRetirementPlan,
     saveHint: retirementSaveHint,
     saveError: retirementSaveError,
   } = useRetirementPlan();
@@ -1099,8 +1105,13 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         benchmark={benchmark}
         onBenchmarkChange={setBenchmark}
         performanceChanges={performanceChanges}
-        retirementPlan={retirementPlan}
+        retirementPlans={retirementPlans}
         onRetirementPlanChange={changeRetirementPlan}
+        onSelectRetirementPlan={selectRetirementPlan}
+        onCreateRetirementPlan={createRetirementPlan}
+        onDuplicateRetirementPlan={duplicateRetirementPlan}
+        onRenameRetirementPlan={renameRetirementPlan}
+        onDeleteRetirementPlan={deleteRetirementPlan}
         retirementSaveHint={retirementSaveHint}
         retirementSaveError={retirementSaveError} />
       ) : (
@@ -1132,7 +1143,15 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
             </section>
           ) : section === "retirement" ? (
             <section className="space-y-5">
-              <PageHeader title="Retirement" />
+              <PageHeader
+                title="Retirement"
+                titleAdornment={(
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-normal text-zinc-400">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                    {retirementPlan.name}
+                  </span>
+                )}
+              />
               <RetirementPanel currentValue={totalValue} plan={retirementPlan} />
             </section>
           ) : section === "performance" ? (
@@ -1177,6 +1196,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
                 onOpenProvider={selectProvider}
                 onOpenPortfolio={selectPortfolio}
                 onSelectHolding={selectHolding}
+                retirementPlan={retirementPlan}
                 onViewGoals={goToGoals}
                 onViewRetirement={goToRetirement}
                 onEdit={() => openEditDashboard(activeDashboard)}

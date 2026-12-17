@@ -11,6 +11,8 @@ import {
   effectivePersonalAllowance,
   effectiveStatePensionMonthly,
   incomeTaxAnnual,
+  nextRetirementCopyName,
+  normalizeRetirementPlanName,
   parseRetirementPlan,
   projectRetirement,
   retirementPlanError,
@@ -280,4 +282,27 @@ test("parseRetirementPlan normalises strings, empty target and defaults the rule
   assert.ok("error" in nullBody);
   const stringBody = parseRetirementPlan("nope");
   assert.ok("error" in stringBody);
+});
+
+test("retirement plan profile names are trimmed, collapsed and bounded", () => {
+  assert.equal(normalizeRetirementPlanName("  Retire at 64  "), "Retire at 64");
+  assert.equal(normalizeRetirementPlanName("Retire\n\tat  64"), "Retire at 64");
+  assert.equal(normalizeRetirementPlanName("x"), null);
+  assert.equal(normalizeRetirementPlanName("x".repeat(41)), null);
+  assert.equal(normalizeRetirementPlanName(42), null);
+});
+
+test("duplicate plan names pick the next free copy suffix within the limit", () => {
+  assert.equal(nextRetirementCopyName("Base plan", ["Base plan"]), "Base plan copy");
+  assert.equal(nextRetirementCopyName("Base plan", ["Base plan", "Base plan copy"]), "Base plan copy 2");
+  assert.equal(
+    nextRetirementCopyName("Base plan", ["Base plan", "Base plan copy", "Base plan copy 2", "base plan copy 3"]),
+    "Base plan copy 4",
+  );
+  const long = nextRetirementCopyName("x".repeat(40), []);
+  assert.ok(long.length <= 40);
+  assert.match(long, / copy$/);
+  const longAgain = nextRetirementCopyName("x".repeat(40), [long]);
+  assert.ok(longAgain.length <= 40);
+  assert.match(longAgain, / copy 2$/);
 });

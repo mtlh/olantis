@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getDb } from "@/lib/db";
-import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, retirementPlans, watchlistItems, dashboards } from "@/lib/db/schema";
+import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, retirementPlanProfiles, watchlistItems, dashboards } from "@/lib/db/schema";
 import { CURRENT_RULESET_VERSION } from "@/lib/retirement-rules";
 import { eq, sql } from "drizzle-orm";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
@@ -117,9 +117,12 @@ function demoDashboardRows(userId: string, now: number): Array<typeof dashboards
   ];
 }
 
-/** Demo projection inputs: the pot itself comes from the seeded holdings. */
-function demoRetirementPlan(userId: string, now: number): typeof retirementPlans.$inferInsert {
-  return {
+/**
+ * Demo projection inputs: the pot itself comes from the seeded holdings. Three
+ * profiles show the plan switcher with contrasting what-ifs out of the box.
+ */
+function demoRetirementPlans(userId: string, now: number): Array<typeof retirementPlanProfiles.$inferInsert> {
+  const base = {
     userId,
     currentAge: 35,
     retireAge: 67,
@@ -132,8 +135,38 @@ function demoRetirementPlan(userId: string, now: number): typeof retirementPlans
     includeStatePension: 1,
     statePensionMonthly: null,
     rulesetVersion: CURRENT_RULESET_VERSION,
-    updatedAt: now,
   };
+  return [
+    {
+      id: crypto.randomUUID(),
+      ...base,
+      name: "Base plan",
+      isActive: 1,
+      sortOrder: 1,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: crypto.randomUUID(),
+      ...base,
+      name: "Retire at 64",
+      retireAge: 64,
+      isActive: 0,
+      sortOrder: 2,
+      createdAt: now + 1,
+      updatedAt: now,
+    },
+    {
+      id: crypto.randomUUID(),
+      ...base,
+      name: "Save £200 more",
+      monthlyContribution: 800,
+      isActive: 0,
+      sortOrder: 3,
+      createdAt: now + 2,
+      updatedAt: now,
+    },
+  ];
 }
 
 type ExistingHolding = DemoHistoryHolding & { sector?: string | null };
@@ -168,7 +201,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
     db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
     db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
-    db.select({ userId: retirementPlans.userId }).from(retirementPlans).where(eq(retirementPlans.userId, userId)),
+    db.select({ id: retirementPlanProfiles.id }).from(retirementPlanProfiles).where(eq(retirementPlanProfiles.userId, userId)),
   ]);
   const [existing, historyCounts, existingHoldings, existingDashboards, existingGoals, existingWatchlist, existingRetirement] = batch as unknown as [
     Array<{ id: string }>,
@@ -177,7 +210,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     Array<{ id: string }>,
     Array<{ id: string }>,
     Array<{ symbol: string }>,
-    Array<{ userId: string }>,
+    Array<{ id: string }>,
   ];
   if (existing.length > 0) {
     // Repair anything a tenant seeded by an older build is missing: per-holding
@@ -214,7 +247,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       repairs.push(() => db.insert(dashboards).values(demoDashboardRows(userId, now)).catch(() => {}));
     }
     if (existingRetirement.length === 0) {
-      repairs.push(() => db.insert(retirementPlans).values(demoRetirementPlan(userId, now)).catch(() => {}));
+      repairs.push(() => db.insert(retirementPlanProfiles).values(demoRetirementPlans(userId, now)).catch(() => {}));
     }
     if (repairs.length) {
       if (deferRepairs) {
@@ -329,7 +362,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       : []),
     db.insert(dashboards).values(demoDashboardRows(userId, now)),
     ...(demoGoals.length ? [db.insert(goals).values(demoGoals)] : []),
-    db.insert(retirementPlans).values(demoRetirementPlan(userId, now)).onConflictDoNothing(),
+    db.insert(retirementPlanProfiles).values(demoRetirementPlans(userId, now)).onConflictDoNothing(),
     ...(demoWatchlist.length
       ? [db.insert(watchlistItems)
           .values(demoWatchlist.map((item) => ({ id: crypto.randomUUID(), userId, ...item, createdAt: now })))

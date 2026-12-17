@@ -1,6 +1,6 @@
 # Plan: Retirement — projected income calculator
 
-Status: **implemented 15 Dec 2026** (branch `feat/projected-retirement-income`) · Scope: new `/retirement` page + new custom-dashboard widget
+Status: **implemented 15 Dec 2026** (updated 17 Dec 2026: named plan profiles, see `contextual-sidebar.md`) (branch `feat/projected-retirement-income`) · Scope: new `/retirement` page + new custom-dashboard widget
 
 > Decisions (15 Dec 2026): build **A (full page) + B (widget)**; name **Retirement** / widget
 > **Retirement income**; State Pension **toggle, on by default**, at UK 2026/27 rates via a versioned
