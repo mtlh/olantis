@@ -26,7 +26,7 @@ We already hold the two ingredients needed to reconstruct the past:
 - and Yahoo daily history is already reachable (`src/lib/yahoo.ts:189` `fetchHistory`,
   currently only used by the demo seed).
 
-The chart read path already downsamples anything older than 92 days to one point per
+The chart read path already downsamples anything older than ~3 years to one point per
 week (`src/lib/snapshot-window.ts`), so long histories are cheap to ship once stored.
 
 ## 2. What gets generated
@@ -96,10 +96,10 @@ already uses (`src/app/api/transactions/route.ts:175-190`).
 
 ### 3.4 Storage granularity
 
-Write **daily** points for the last ~100 days (the read path keeps daily inside the
-92-day window) and **weekly** (ISO week, last point kept) for everything older. This
-matches `windowSeries`, keeps row counts sane (~50k rows for 20 holdings × 15 years),
-and means no information the UI can display is lost.
+Write **daily** points for the last ~3 years (`DAILY_HISTORY_DAYS = 1200`, so the
+1M/3M/1Y charts plot daily closes) and **weekly** (ISO week, last point kept) for
+everything older. This matches `windowSeries`, keeps row counts bounded on the
+15-year history, and means no information the UI can display is lost.
 
 ### 3.5 Write policy — never clobber real data
 
@@ -163,7 +163,7 @@ existing refresh filter (`src/app/api/cron/refresh/route.ts:34-43`).
 buildSharesTimeline(holding, transactions): Array<{ date: string; shares: number }>
 buildHoldingValueSeries(holding, sharesTimeline, prices, fxAsOf): DatedValue[]
 aggregateSeries(series: DatedValue[][]): DatedValue[]        // union of dates + carry forward
-downsampleForStorage(series): DatedValue[]                   // daily ≤100d, weekly older
+downsampleForStorage(series): DatedValue[]                   // daily ≤1200d, weekly older
 asOfRate(rates: Array<{date,rateToGbp}>, date): number
 backfillHolding(userId, holding): Promise<BackfillResult>    // Yahoo + FX + deletes/inserts
 backfillUserHistory(userId, opts?): Promise<BackfillSummary>
@@ -222,7 +222,7 @@ New `tests/backfill.test.mts` (wired into the `test` script), covering pure logi
 - shares timeline with multiple buys/sells and `date`/`createdAt` ties;
 - constant-shares fallback when no transactions exist;
 - aggregate union + carry-forward across staggered series;
-- downsample boundary (daily ≤ 100 days, weekly older, latest point kept);
+- downsample boundary (daily ≤ 1200 days, weekly older, latest point kept);
 - FX as-of lookup with gaps, and GBP/GBX handling;
 - idempotency: re-running produces the same rows; recorded rows are never deleted.
 

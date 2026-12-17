@@ -7,6 +7,7 @@ import {
   buildConstantValueSeries,
   buildMarketValueSeries,
   buildSharesTimeline,
+  DAILY_HISTORY_DAYS,
   downsampleForStorage,
   isoDay,
   isoWeekKey,
@@ -215,4 +216,17 @@ test("storage downsampling keeps daily points near the end and one per week befo
   ]);
   assert.equal(isoWeekKey("2020-01-02"), "2019-12-30");
   assert.equal(isoWeekKey("2020-01-08"), "2020-01-06");
+});
+
+test("storage downsampling keeps daily points across the ~3-year window by default", () => {
+  const now = Date.parse("2026-12-17T12:00:00Z");
+  assert.equal(DAILY_HISTORY_DAYS, 1200);
+  const series: DatedValue[] = [
+    { date: "2023-11-01", value: 1 },
+    { date: "2023-11-02", value: 2 },
+    { date: "2026-12-16", value: 3 },
+    { date: "2026-12-17", value: 4 },
+  ];
+  const out = downsampleForStorage(series, { now, endDate: "2026-12-17" });
+  assert.deepEqual(out.map((point) => point.date), ["2023-11-01", "2023-11-02", "2026-12-16", "2026-12-17"]);
 });

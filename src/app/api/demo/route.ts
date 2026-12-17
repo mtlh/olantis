@@ -4,12 +4,12 @@ import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, retirementPlanProfiles, watchlistItems, dashboards } from "@/lib/db/schema";
 import { CURRENT_RULESET_VERSION } from "@/lib/retirement-rules";
-import { eq, sql } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { newDemoSessionId, signDemoSessionToken, verifyDemoSessionToken } from "@/lib/demo-session";
 import { clearDemo } from "@/lib/demo-cleanup";
 import { createDashboardWidget } from "@/lib/dashboards";
-import { buildDemoHistory, buildDemoHistoryFromSeries, weeklyDates, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
+import { buildDemoHistory, buildDemoHistoryFromSeries, dailyDates, demoHistoryNeedsDailyRebuild, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
 import { ensureDemoMarketHistory, loadDemoMarketPath, loadDemoMarketSeries } from "@/lib/demo-history-store";
 import { applyDemoSeedQuotes, demoSeedQuoteRequests } from "@/lib/demo-seed";
 import { fetchDemoQuotes, hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
@@ -188,24 +188,29 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
     db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
     db.select({ id: retirementPlanProfiles.id }).from(retirementPlanProfiles).where(eq(retirementPlanProfiles.userId, userId)),
+    db.select({ value: count() }).from(snapshots).where(eq(snapshots.userId, userId)),
   ]);
-  const [existing, existingHoldings, existingDashboards, existingGoals, existingWatchlist, existingRetirement] = batch as unknown as [
+  const [existing, existingHoldings, existingDashboards, existingGoals, existingWatchlist, existingRetirement, snapshotCountRows] = batch as unknown as [
     Array<{ id: string }>,
     ExistingHolding[],
     Array<{ id: string }>,
     Array<{ id: string }>,
     Array<{ symbol: string }>,
     Array<{ id: string }>,
+    Array<{ value: number }>,
   ];
+  const demoSnapshotCount = Number(snapshotCountRows[0]?.value ?? 0);
   if (existing.length > 0) {
     // Repair anything a tenant seeded by an older build is missing: per-holding
-    // history (#67) and the sector used by the Sectors tab (#68). Every repair
-    // is decided from the batch above, so a complete tenant costs nothing
-    // beyond that one round trip. On the plain navigation path the repairs run
-    // after the redirect response (`after`) — the workspace bootstrap repeats
-    // the same idempotent checks in the background — so a legacy tenant never
-    // waits on them to open. The warm-up path awaits them, because its whole
-    // point is to finish seeding before the click.
+    // history (#67), the sector used by the Sectors tab (#68), and daily chart
+    // granularity (a tenant seeded while charts stored weekly/thinned points
+    // has only a couple of hundred total rows instead of ~780). Every repair is decided from the batch
+    // above, so a complete tenant costs nothing beyond that one round trip. On
+    // the plain navigation path the repairs run after the redirect response
+    // (`after`) — the workspace bootstrap repeats the same idempotent checks in
+    // the background — so a legacy tenant never waits on them to open. The
+    // warm-up path awaits them, because its whole point is to finish seeding
+    // before the click.
     // Tenants seeded before live quotes carry hardcoded placeholder prices
     // (e.g. NVDA at $485), and older histories were synthetic curves unrelated
     // to each symbol. Repair both before the redirect so the dashboard's first
@@ -220,8 +225,9 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
         });
       }
     }
-    if (holdingsForRepair.some((holding) => holding.historyBackfilledAt == null)) {
-      const result = await ensureDemoMarketHistory(userId, holdingsForRepair).catch(() => null);
+    const sparseHistory = demoHistoryNeedsDailyRebuild(demoSnapshotCount);
+    if (sparseHistory || holdingsForRepair.some((holding) => holding.historyBackfilledAt == null)) {
+      const result = await ensureDemoMarketHistory(userId, holdingsForRepair, { force: sparseHistory }).catch(() => null);
       if (result?.changed) {
         holdingsForRepair = holdingsForRepair.map((holding) => {
           const patch = result.patches.get(holding.id);
@@ -336,7 +342,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
           portfolioId: h.portfolioId ?? null,
           currency: h.currency,
         })),
-        weeklyDates(DEMO_HISTORY_YEARS),
+        dailyDates(DEMO_HISTORY_YEARS),
         demoRates,
         marketPath,
       );

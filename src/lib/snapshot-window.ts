@@ -2,7 +2,8 @@
  * Window a time series so long histories stay cheap to ship.
  *
  * Policy:
- *  - Keep every point from the last 92 days.
+ *  - Keep every point from the last `DAILY_HISTORY_DAYS` (about three years),
+ *    so the 1M/3M/1Y ranges and the demo's full history plot daily closes.
  *  - Older points are downsampled to one per ISO week (Monday-based), keeping
  *    the last point in that week.
  *  - Ascending date order is preserved.
@@ -10,7 +11,7 @@
  *
  * The input is never mutated; a fresh array is returned.
  */
-import { isoWeekKey } from "./backfill-series.ts";
+import { DAILY_HISTORY_DAYS, isoWeekKey } from "./backfill-series.ts";
 import { isoDateOf } from "./format.ts";
 
 export function windowSeries<T extends { date: string; value: number }>(
@@ -29,7 +30,7 @@ export function windowSeries<T extends { date: string; value: number }>(
   }
   const sorted = ascending ? rows : [...rows].sort((a, b) => a.date.localeCompare(b.date));
 
-  const cutoff = isoDateOf(new Date(Date.now() - 92 * 86400000));
+  const cutoff = isoDateOf(new Date(Date.now() - DAILY_HISTORY_DAYS * 86400000));
 
   // Older points grouped by ISO week; keep the last (latest) point per week.
   const olderByWeek = new Map<string, T>();

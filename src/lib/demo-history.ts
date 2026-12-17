@@ -28,6 +28,15 @@ export const DEMO_HISTORY_YEARS = 3;
  */
 export const DEMO_HISTORY_MIN_POINTS = 24;
 
+/**
+ * Stored total snapshots a daily-granular demo tenant has after seeding its
+ * roughly three-year history (around 780 weekdays). A weekly-thinned seed holds
+ * only a couple of hundred, so anything below this means the tenant still
+ * carries the old sparse series and should be rebuilt with daily closes on the
+ * next visit.
+ */
+export const DEMO_HISTORY_MIN_DAILY_POINTS = 400;
+
 export type DemoHistoryHolding = {
   id: string;
   symbol: string;
@@ -65,20 +74,21 @@ function hashString(s: string): number {
   return h >>> 0;
 }
 
-/** Monday-based weekly points from `years` ago through today (today included). */
-export function weeklyDates(years = DEMO_HISTORY_YEARS, now = new Date()): string[] {
+/**
+ * Weekday points from `years` ago through today (today included), so the
+ * synthetic demo series is as dense as the real market closes it stands in for.
+ */
+export function dailyDates(years = DEMO_HISTORY_YEARS, now = new Date()): string[] {
   const out: string[] = [];
   const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
+  today.setUTCHours(0, 0, 0, 0);
   const start = new Date(today);
-  start.setFullYear(start.getFullYear() - years);
+  start.setUTCFullYear(start.getUTCFullYear() - years);
   const d = new Date(start);
-  const day = d.getDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diffToMonday);
   while (d <= today) {
-    out.push(d.toISOString().slice(0, 10));
-    d.setDate(d.getDate() + 7);
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   const todayKey = today.toISOString().slice(0, 10);
   if (out[out.length - 1] !== todayKey) out.push(todayKey);
@@ -96,7 +106,7 @@ const DEFAULT_ENTRY_RANGE = [0.8, 0.94] as const;
 const MARKET_ENTRY_RANGE = [0.97, 1.03] as const;
 
 /**
- * Build a predefined weekly price series for a symbol. Deterministic: the same
+ * Build a predefined daily price series for a symbol. Deterministic: the same
  * symbol always yields the same curve, starting at a derived entry price and
  * ending exactly at `currentPrice` with no discontinuity.
  *
@@ -118,9 +128,12 @@ export function predefinedSeries(
   const [low, high] = entryRange;
   const start = target * (low + rnd() * (high - low));
 
-  // Cumulative random walk, then detrended so it ends at exactly 0.
+  // Cumulative random walk, then detrended so it ends at exactly 0. Scale the
+  // step by 1/sqrt(n) so a daily curve keeps the same overall volatility as the
+  // old weekly one instead of wandering five times as far between the ends.
   const walk = new Array<number>(n).fill(0);
-  for (let i = 1; i < n; i++) walk[i] = walk[i - 1] + (rnd() - 0.5) * 0.036;
+  const step = 0.036 * Math.sqrt(157 / n);
+  for (let i = 1; i < n; i++) walk[i] = walk[i - 1] + (rnd() - 0.5) * step;
   const endWalk = walk[n - 1];
 
   const path = new Array<number>(n);
@@ -178,9 +191,9 @@ export function buildDemoHistoryFromSeries(
   now: Date = new Date(),
 ): DemoHistoryRows {
   const endDate = now.toISOString().slice(0, 10);
-  // One point per week plus today keeps the demo payload/render cost in line
-  // with the old weekly seed while still preserving the real market curve.
-  const opts = { now: now.getTime(), endDate, dailyDays: 0 };
+  // The whole demo window (~three years) falls inside the daily window, so the
+  // charts keep every real market close instead of collapsing to weekly points.
+  const opts = { now: now.getTime(), endDate };
   const holdingRows: DemoHistoryRows["holdingRows"] = [];
   const totalParts: DatedValue[][] = [];
   const portfolioParts = new Map<string, DatedValue[][]>();
@@ -218,8 +231,8 @@ export function buildDemoHistoryFromSeries(
 }
 
 /**
- * Resample a real market series onto the demo's weekly dates and normalise it so
- * the last point is 1.
+ * Resample a real market series onto the demo's dates and normalise it so the
+ * last point is 1.
  *
  * The demo portfolio has to move like a real portfolio: a fabricated curve made
  * the performance chart contradict the market benchmark it is compared against
@@ -253,14 +266,18 @@ export function marketPathFactor(path: readonly DemoMarketPoint[], dates: readon
 
 /** Two deterministic drawdowns so the demo chart looks like a real market. */
 export function marketFactor(idx: number, n: number): number {
+  // Widths were tuned for 157 weekly points; keep the same calendar span as the
+  // series gets denser (daily) instead of shrinking the drawdowns to days.
+  const scale = Math.max(1, n / 157);
+  const wide = (days: number) => Math.round(days * scale);
   const c1 = Math.floor(n * 0.32);
   const c2 = Math.floor(n * 0.7);
   let f = 1;
-  const s1 = c1 - 7, b1 = c1 + 2, e1 = c1 + 18, d1 = 0.19;
+  const s1 = c1 - wide(7), b1 = c1 + wide(2), e1 = c1 + wide(18), d1 = 0.19;
   if (idx >= s1 && idx <= e1) {
     f = idx <= b1 ? 1 - d1 * ((idx - s1) / (b1 - s1)) : 1 - d1 * (1 - (idx - b1) / (e1 - b1));
   }
-  const s2 = c2 - 8, b2 = c2 + 3, e2 = c2 + 20, d2 = 0.22;
+  const s2 = c2 - wide(8), b2 = c2 + wide(3), e2 = c2 + wide(20), d2 = 0.22;
   if (idx >= s2 && idx <= e2) {
     const f2 = idx <= b2 ? 1 - d2 * ((idx - s2) / (b2 - s2)) : 1 - d2 * (1 - (idx - b2) / (e2 - b2));
     f = Math.min(f, f2);
@@ -339,6 +356,17 @@ export function demoHistoryIncomplete(
   minPoints = DEMO_HISTORY_MIN_POINTS,
 ): boolean {
   return holdingRows.some((holding) => (pointsByHolding.get(holding.id) ?? 0) < minPoints);
+}
+
+/**
+ * True when a demo tenant's stored total series is too sparse to be the daily
+ * seed — i.e. it was written by the old weekly seed and needs a dense rebuild.
+ */
+export function demoHistoryNeedsDailyRebuild(
+  totalPoints: number,
+  minPoints = DEMO_HISTORY_MIN_DAILY_POINTS,
+): boolean {
+  return totalPoints < minPoints;
 }
 
 /** A single week never legitimately moves the demo total by this much. */
