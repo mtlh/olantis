@@ -101,7 +101,7 @@ export function ProviderDashboard({
   return (
     <DashboardLevel label={`${name} provider`}>
       <PageHeader
-        icon={<ProviderIcon provider={{ name, icon }} size={28} />}
+        icon={<ProviderIcon provider={{ name, icon }} size={24} />}
         title={name}
         description={
           <>

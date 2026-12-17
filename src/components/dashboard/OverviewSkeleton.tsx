@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils";
 export function DashboardHeaderSkeleton() {
   return (
     <header>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <h1 className="min-w-0 text-[26px] font-semibold leading-tight tracking-tight text-white">
-          <InlineSkeleton className="h-[0.8em] w-32 bg-white/10" />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="min-w-0 text-[20px] font-semibold leading-tight tracking-tight text-white">
+          <InlineSkeleton className="h-[0.8em] w-28 bg-white/10" />
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-7 items-center rounded-full bg-white/10 px-2.5">
@@ -29,9 +29,9 @@ export function DashboardHeaderSkeleton() {
           </span>
         </div>
       </div>
-      <div className="mt-1.5 text-[13px] leading-relaxed text-zinc-500">
-        <div><InlineSkeleton className="h-[0.75em] w-64 bg-white/5" /></div>
-        <div className="sm:hidden"><InlineSkeleton className="h-[0.75em] w-44 bg-white/5" /></div>
+      <div className="mt-1 text-xs leading-snug text-zinc-500">
+        <div><InlineSkeleton className="h-[0.75em] w-56 bg-white/5" /></div>
+        <div className="sm:hidden"><InlineSkeleton className="h-[0.75em] w-40 bg-white/5" /></div>
       </div>
     </header>
   );
