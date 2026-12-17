@@ -286,3 +286,14 @@ Open questions worth settling before phase 3/4:
   - Mobile drawer at 390×844: Goals panel + dock render in the drawer; Retirement jump closes the drawer and focuses `#retirement-target`.
 - The visual board (`contextual-sidebar-board.html`) remains the design reference; the shipped header uses the app's compact uppercase 10px label + action row rather than the board's mixed-case title.
 - **Follow-up verification (unified search + motion):** with a production-style SPA session across all six tabs, the search input's bounding box stayed identical at `(12, 20, 301×36)`, the same DOM node persisted (`data-persist-check` survived every switch), it sat outside the animated `<nav>`, and the dock pill moved `0 → 32 → 64 → 96 → 128 → 160px`. Typing filtered each panel correctly (portfolio tree, series/benchmarks, symbols, goals, plan inputs, settings categories); per-space text survived switching away and back; empty states cleared via the panel buttons. Rail collapse/expand preserved the pill's vertical position and query memory; the mobile drawer shows the same search row at 390×844.
+
+## 13. Follow-up: single-owner cleanup (17 Dec 2026)
+
+After the contextual panels shipped, the remaining canvas copies of each tab's list were removed so each screen has one list and one owner:
+
+- **Watchlist:** the page's "Symbols" card grid and chart legend are gone. The Watchlist panel is now the full list: colour dot, symbol, live price, range change, visibility switch and remove action (live quotes/chart stats are shared through `src/lib/watchlist-store.ts`), plus the add-symbol search. The page keeps the metric band and performance chart (range/refresh/expand).
+- **Goals:** the page's "Goal targets" list, inline add/edit form and chart legend are gone. Add, edit, remove and focus live in the Goals panel (inline form + pencil/bin row actions); the page keeps the focused metric band and progress chart, driven by the panel's `?goal=…` focus.
+- **Performance:** the page's legend row and "By series" table are gone. Period change per series now sits on the Performance panel rows (computed with the same range base as the chart); the page keeps the metric band and change chart.
+- **Loading fallbacks:** `PerformanceFallback`, `WatchlistFallback` and `GoalsFallback` mirror the trimmed canvases.
+- **Retirement and Settings:** already contents-rail panels (plan input jumps and category jumps), so their pages keep the controls and were left unchanged.
+- **Verification:** `npm run check` and `npm run build` pass; browser pass confirmed watchlist range sync/toggle, goals add/edit/delete/focus, performance series toggle/benchmark/range, and clean desktop + mobile captures of all changed screens.

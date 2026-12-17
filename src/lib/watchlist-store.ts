@@ -10,6 +10,30 @@ export type WatchItem = {
   currency: string | null;
 };
 
+export type WatchlistRange = "1M" | "3M" | "1Y" | "MAX";
+
+export type WatchQuote = {
+  price?: number;
+  currency?: string | null;
+};
+
+export type WatchPricePoint = {
+  date: string;
+  price: number;
+};
+
+export type WatchStat = {
+  change: number | null;
+  lastPrice: number | null;
+};
+
+export type WatchCharts = {
+  range: WatchlistRange;
+  /** Item ids the rows belong to (joined), so a stale response never paints. */
+  ids: string;
+  rows: Partial<Record<string, WatchPricePoint[]>>;
+};
+
 export type WatchlistState = {
   /** Null until the first load lands. */
   items: WatchItem[] | null;
@@ -18,9 +42,16 @@ export type WatchlistState = {
   saving: boolean;
   removingId: string;
   error: string;
+  /** Live quotes and range-chart stats shared by the page and the sidebar panel. */
+  quotes: Record<string, WatchQuote>;
+  range: WatchlistRange;
+  charts: WatchCharts | null;
+  stats: Partial<Record<string, WatchStat>>;
 };
 
 const EMPTY_HIDDEN: ReadonlySet<string> = new Set();
+const EMPTY_QUOTES: Record<string, WatchQuote> = {};
+const EMPTY_STATS: Partial<Record<string, WatchStat>> = {};
 
 const SERVER_SNAPSHOT: WatchlistState = {
   items: null,
@@ -29,11 +60,17 @@ const SERVER_SNAPSHOT: WatchlistState = {
   saving: false,
   removingId: "",
   error: "",
+  quotes: EMPTY_QUOTES,
+  range: "1M",
+  charts: null,
+  stats: EMPTY_STATS,
 };
 
 let snapshot: WatchlistState = SERVER_SNAPSHOT;
 const listeners = new Set<() => void>();
 let inflight: Promise<void> | null = null;
+let quotesToken = 0;
+let chartsToken = 0;
 
 function publish(patch: Partial<WatchlistState>) {
   snapshot = { ...snapshot, ...patch };
@@ -77,6 +114,31 @@ function parseItems(data: unknown): WatchItem[] {
   });
 }
 
+function parseQuotes(data: unknown): Record<string, WatchQuote> {
+  if (!data || typeof data !== "object") return {};
+  const quotes: Record<string, WatchQuote> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!value || typeof value !== "object") continue;
+    const row = value as Record<string, unknown>;
+    if (typeof row.price !== "number" || !Number.isFinite(row.price)) continue;
+    quotes[key] = {
+      price: row.price,
+      currency: typeof row.currency === "string" ? row.currency : null,
+    };
+  }
+  return quotes;
+}
+
+function parsePricePoints(data: unknown): WatchPricePoint[] {
+  if (!data || typeof data !== "object" || !("chart" in data) || !Array.isArray(data.chart)) return [];
+  return data.chart.flatMap((point): WatchPricePoint[] => {
+    if (!point || typeof point !== "object") return [];
+    const row = point as Record<string, unknown>;
+    if (typeof row.date !== "string" || typeof row.price !== "number") return [];
+    return [{ date: row.date, price: row.price }];
+  });
+}
+
 /** Load the watchlist once (or force a refresh). Safe to call from an existing effect. */
 export function loadWatchlist(force = false): Promise<void> {
   if (!force && snapshot.items !== null) return Promise.resolve();
@@ -96,6 +158,82 @@ export function loadWatchlist(force = false): Promise<void> {
     if (inflight === run) inflight = null;
   });
   return run;
+}
+
+/**
+ * Refresh live quotes for the current watchlist. The page triggers the initial
+ * read; an explicit Refresh surfaces the error so the page can show it.
+ */
+export async function loadWatchlistQuotes({ throwOnError = false }: { throwOnError?: boolean } = {}): Promise<void> {
+  const items = snapshot.items ?? [];
+  if (items.length === 0) {
+    publish({ quotes: EMPTY_QUOTES });
+    return;
+  }
+  const token = ++quotesToken;
+  try {
+    const response = await fetch("/api/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbols: items.map((item) => ({ symbol: item.symbol, exchange: item.exchange ?? undefined })) }),
+    });
+    const data: unknown = await response.json();
+    if (!response.ok) {
+      throw new Error(apiError(data, throwOnError ? "Could not refresh prices" : "Could not load prices"));
+    }
+    if (token !== quotesToken) return;
+    publish({ quotes: parseQuotes(data) });
+  } catch (cause: unknown) {
+    if (token !== quotesToken) return;
+    if (throwOnError) throw new Error(messageOf(cause, "Could not refresh prices"));
+    publish({ quotes: EMPTY_QUOTES });
+  }
+}
+
+/**
+ * Fetch price history for every watched symbol at the shared range, then
+ * publish the raw rows plus first-to-last stats for the sidebar rows.
+ */
+export async function loadWatchlistCharts(): Promise<void> {
+  const items = snapshot.items ?? [];
+  const range = snapshot.range;
+  if (items.length === 0) {
+    chartsToken += 1;
+    publish({ charts: { range, ids: "", rows: {} }, stats: EMPTY_STATS });
+    return;
+  }
+  const token = ++chartsToken;
+  const ids = items.map((item) => item.id).join("|");
+  const entries = await Promise.all(items.map(async (item): Promise<[string, WatchPricePoint[]]> => {
+    try {
+      const response = await fetch(`/api/chart?symbol=${encodeURIComponent(item.symbol)}&exchange=${encodeURIComponent(item.exchange ?? "")}&range=${range}`);
+      const data: unknown = response.ok ? await response.json() : null;
+      return [item.id, parsePricePoints(data)];
+    } catch {
+      return [item.id, []];
+    }
+  }));
+  if (token !== chartsToken) return;
+  const rows: Partial<Record<string, WatchPricePoint[]>> = Object.fromEntries(entries);
+  const stats: Partial<Record<string, WatchStat>> = {};
+  for (const [id, points] of entries) {
+    let first: number | null = null;
+    let last: number | null = null;
+    for (const point of points) {
+      if (!Number.isFinite(point.price) || point.price <= 0) continue;
+      first ??= point.price;
+      last = point.price;
+    }
+    stats[id] = first != null && last != null
+      ? { change: ((last / first) - 1) * 100, lastPrice: last }
+      : { change: null, lastPrice: null };
+  }
+  publish({ charts: { range, ids, rows }, stats });
+}
+
+export function setWatchlistRange(range: WatchlistRange) {
+  if (snapshot.range === range) return;
+  publish({ range });
 }
 
 export type AddWatchResult = { ok: true; item: WatchItem } | { ok: false; error: string };
