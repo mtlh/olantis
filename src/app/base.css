@@ -159,21 +159,27 @@ body {
 }
 .rise { animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* Panel swap: the contextual sidebar body and the main workspace view both
-   remount when the active tab (or drill-down view) changes, entering with a
-   short fade + rise. The sidebar's fixed search header stays put while only
-   the panel body swaps, and the dock's active pill slides between tabs in
-   Sidebar.tsx, so the eye follows one moving element. The main workspace
-   view opts into this only after its first swap so initial load stays fully
-   paint-eligible for LCP (opacity 0 on first paint would delay it). Only
-   compositor properties animate; the global prefers-reduced-motion rule below
-   collapses it to an instant swap. */
+/* Contextual sidebar swap: the fixed search header stays put while only the
+   panel body remounts with a quick fade + 4px rise. The dock's active pill
+   slides between tabs in Sidebar.tsx, so the eye follows one moving element.
+   Only compositor properties animate; the global prefers-reduced-motion rule
+   below collapses it to an instant swap. */
 @keyframes space-panel-in {
   from { opacity: 0; transform: translate3d(0, 4px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-.space-panel-enter,
-.content-panel-enter { animation: space-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.space-panel-enter { animation: space-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Main workspace swap: a calmer sibling of the sidebar entrance. The larger
+   canvas settles a touch slower (280ms, long-tail ease-out), travels less
+   (3px), and keeps a soft floor of opacity so a whole page never blinks blank
+   on a tab switch. Dashboard opts in only after the first swap so initial load
+   stays fully paint-eligible for LCP. Compositor properties only. */
+@keyframes content-view-in {
+  from { opacity: 0.5; transform: translate3d(0, 3px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.content-panel-enter { animation: content-view-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 /* Deployment-update panel (DeploymentUpdateBanner). Plain CSS rather than
    utilities because the banner mounts from the root layout: the landing entry
