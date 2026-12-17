@@ -1,8 +1,15 @@
 "use client";
 
-import { Lock, RotateCcw, TrendingUp } from "lucide-react";
+import { Layers, Lock, Minus, TrendingUp } from "lucide-react";
+import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
-import { BENCHMARK_OPTIONS, NO_BENCHMARK, benchmarkLabel, type PerformanceSeries } from "@/lib/performance";
+import {
+  BENCHMARK_OPTIONS,
+  NO_BENCHMARK,
+  benchmarkLabel,
+  type BenchmarkOption,
+  type PerformanceSeries,
+} from "@/lib/performance";
 import { cn } from "@/lib/utils";
 import {
   PANEL_ROW_HOVER_CLASS,
@@ -11,10 +18,75 @@ import {
   PanelRadio,
   PanelRailButton,
   PanelRowButton,
-  PanelSection,
   PanelSwitch,
   PanelTop,
 } from "@/components/shell/panel-ui";
+
+function BenchmarkIcon({ option, size = 24 }: { option: BenchmarkOption; size?: number }) {
+  if (option.value === NO_BENCHMARK) {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid shrink-0 place-items-center rounded-md border border-dashed border-white/10 bg-white/[0.02] text-zinc-600"
+        style={{ width: size, height: size }}
+      >
+        <Minus className="h-3.5 w-3.5" />
+      </span>
+    );
+  }
+  if (option.brand != null) {
+    return (
+      <BrandIcon
+        symbol={option.brand.symbol}
+        name={option.brand.name}
+        exchange={option.brand.exchange}
+        size={size}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-grid shrink-0 place-items-center border border-white/[0.08] bg-white/[0.06] font-semibold uppercase tracking-wide text-zinc-400"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.max(4, Math.round(size * 0.24)),
+        fontSize: 8,
+      }}
+    >
+      {option.monogram ?? option.label.slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+function ProviderMark({ provider }: { provider?: PerformanceSeries["provider"] }) {
+  if (provider != null) {
+    return <ProviderIcon provider={provider} size={28} />;
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-zinc-400"
+    >
+      <Layers className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+function InlineResetButton({ onReset }: { onReset: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onReset}
+      aria-label="Show all series"
+      title="Show all series"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+    >
+      Show all
+    </button>
+  );
+}
 
 export function PerformanceSidebarPanel({
   series,
@@ -38,17 +110,26 @@ export function PerformanceSidebarPanel({
   onClearQuery: () => void;
   rail?: boolean;
 }) {
+  const totalCount = series.length + 1;
   const shownCount = 1 + series.filter((item) => !hiddenSeries.has(item.key)).length;
   const hiddenSeriesCount = series.filter((item) => hiddenSeries.has(item.key)).length;
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
   const showTotal = needle === "" || matches("Total portfolio");
-  const visibleSeries = needle === "" ? series : series.filter((item) => matches(item.name));
+  const visibleSeries = needle === ""
+    ? series
+    : series.filter((item) => matches(item.name) || (item.provider != null && matches(item.provider.name)));
   const visibleBenchmarks = needle === ""
     ? BENCHMARK_OPTIONS
-    : BENCHMARK_OPTIONS.filter((option) => matches(option.label) || matches(option.value));
+    : BENCHMARK_OPTIONS.filter((option) => (
+      matches(option.label)
+      || matches(option.value)
+      || (option.brand != null && matches(option.brand.name))
+    ));
   const hasScopeMatches = showTotal || visibleSeries.length > 0;
   const hasMatches = hasScopeMatches || visibleBenchmarks.length > 0;
+  const noneOption = visibleBenchmarks.find((option) => option.value === NO_BENCHMARK);
+  const marketOptions = visibleBenchmarks.filter((option) => option.value !== NO_BENCHMARK);
 
   const cycleBenchmark = () => {
     const current = BENCHMARK_OPTIONS.findIndex((option) => option.value === benchmark);
@@ -108,86 +189,131 @@ export function PerformanceSidebarPanel({
         />
       ) : (
         <>
-          {hasScopeMatches && (
-            <PanelSection first label="Scope" meta={`${shownCount} of ${series.length + 1} shown`} groupRole="group" groupLabel="Chart series">
-              {showTotal && (
-                <div className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5", PANEL_ROW_HOVER_CLASS)}>
-                  <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">Total portfolio</span>
-                  <span className="shrink-0 text-[10px] text-zinc-500">Always on</span>
-                </div>
-              )}
+          {visibleBenchmarks.length > 0 && (
+            <section className={cn(hasScopeMatches && "mb-5")} aria-label="Benchmark">
+              <div className="mb-1.5 flex min-h-5 items-center gap-2 px-1">
+                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">Benchmark</span>
+                <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">Price only</span>
+              </div>
 
-              {visibleSeries.map((item) => {
-                const visible = !hiddenSeries.has(item.key);
-                return (
+              <div className="space-y-1" role="radiogroup" aria-label="Benchmark">
+                {noneOption != null && (
                   <PanelRowButton
-                    key={item.key}
-                    role="switch"
-                    aria-checked={visible}
-                    aria-label={`${item.name} on chart`}
-                    onClick={() => onToggleSeries(item.key)}
-                    className={cn(!visible && "opacity-55 hover:opacity-100")}
+                    selected={benchmark === noneOption.value}
+                    role="radio"
+                    aria-checked={benchmark === noneOption.value}
+                    aria-label={`Benchmark ${noneOption.label}`}
+                    onClick={() => onBenchmarkChange(noneOption.value)}
+                    className="gap-2"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: item.color, opacity: visible ? 1 : 0.4 }}
-                    />
-                    <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", visible ? "text-zinc-200" : "text-zinc-400")}>
-                      {item.name}
+                    <PanelRadio selected={benchmark === noneOption.value} />
+                    <BenchmarkIcon option={noneOption} />
+                    <span className={cn(
+                      "min-w-0 flex-1 truncate text-xs font-medium",
+                      benchmark === noneOption.value ? "text-white" : "text-zinc-300",
+                    )}>
+                      {noneOption.label}
                     </span>
-                    <PanelSwitch on={visible} />
                   </PanelRowButton>
-                );
-              })}
+                )}
 
-              {needle === "" && series.length === 0 && (
-                <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">
-                  Series appear once there is portfolio history to chart.
-                </p>
-              )}
-
-              {hiddenSeriesCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onResetSeries}
-                  className="mt-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-                >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  Show all series
-                </button>
-              )}
-            </PanelSection>
+                {marketOptions.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1">
+                    {marketOptions.map((option) => {
+                      const selected = benchmark === option.value;
+                      return (
+                        <PanelRowButton
+                          key={option.value}
+                          selected={selected}
+                          role="radio"
+                          aria-checked={selected}
+                          aria-label={`Benchmark ${option.label}`}
+                          onClick={() => onBenchmarkChange(option.value)}
+                          className={cn("min-w-0 gap-2", marketOptions.length === 1 && "col-span-2")}
+                        >
+                          <PanelRadio selected={selected} />
+                          <BenchmarkIcon option={option} />
+                          <span className={cn(
+                            "min-w-0 flex-1 truncate text-xs font-medium",
+                            selected ? "text-white" : "text-zinc-300",
+                          )}>
+                            {option.label}
+                          </span>
+                        </PanelRowButton>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
           )}
 
-          {visibleBenchmarks.length > 0 && (
-            <PanelSection
-              first={!hasScopeMatches}
-              label="Benchmark"
-              meta="Price only"
-              groupRole="radiogroup"
-              groupLabel="Benchmark"
-            >
-              {visibleBenchmarks.map((option) => {
-                const selected = benchmark === option.value;
-                return (
-                  <PanelRowButton
-                    key={option.value}
-                    selected={selected}
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={`Benchmark ${option.label}`}
-                    onClick={() => onBenchmarkChange(option.value)}
-                  >
-                    <PanelRadio selected={selected} />
-                    <span className={cn("min-w-0 flex-1 truncate text-xs font-medium", selected ? "text-white" : "text-zinc-300")}>
-                      {option.label}
+          {hasScopeMatches && (
+            <section aria-label="Chart series">
+              <div className="mb-2 flex min-h-5 items-center gap-2 px-1">
+                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-200">Scope</span>
+                <span className="min-w-0 flex-1 truncate text-right text-[11px] tabular-nums text-zinc-500">
+                  {shownCount} of {totalCount} shown
+                </span>
+                {hiddenSeriesCount > 0 && <InlineResetButton onReset={onResetSeries} />}
+              </div>
+
+              <div className="space-y-1" role="group" aria-label="Chart series">
+                {showTotal && (
+                  <div className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2.5", PANEL_ROW_HOVER_CLASS)}>
+                    <span
+                      aria-hidden="true"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.05] text-zinc-300"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
                     </span>
-                  </PanelRowButton>
-                );
-              })}
-            </PanelSection>
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-100">Total portfolio</span>
+                    <span className="shrink-0 text-[10px] text-zinc-500">Always on</span>
+                  </div>
+                )}
+
+                {visibleSeries.map((item) => {
+                  const visible = !hiddenSeries.has(item.key);
+                  return (
+                    <PanelRowButton
+                      key={item.key}
+                      role="switch"
+                      aria-checked={visible}
+                      aria-label={`${item.name} on chart`}
+                      onClick={() => onToggleSeries(item.key)}
+                      className={cn("gap-2.5 px-2.5 py-2.5", !visible && "opacity-55 hover:opacity-100")}
+                    >
+                      <ProviderMark provider={item.provider} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: item.color, opacity: visible ? 1 : 0.4 }}
+                          />
+                          <span className={cn(
+                            "min-w-0 flex-1 truncate text-[13px] font-medium",
+                            visible ? "text-zinc-100" : "text-zinc-400",
+                          )}>
+                            {item.name}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block truncate pl-4 text-[10px] leading-tight text-zinc-500">
+                          {item.provider?.name ?? "Portfolio"}
+                        </span>
+                      </span>
+                      <PanelSwitch on={visible} />
+                    </PanelRowButton>
+                  );
+                })}
+
+                {series.length === 0 && needle === "" && (
+                  <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">
+                    Series appear once there is portfolio history to chart.
+                  </p>
+                )}
+              </div>
+            </section>
           )}
         </>
       )}

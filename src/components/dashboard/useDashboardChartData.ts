@@ -136,7 +136,19 @@ export function useDashboardChartData({
     });
   }, [deferSeries, deferredAccounts, deferredByPortfolio, deferredPortfolios, deferredProviders, palette]);
 
-  const performanceSeries = useMemo<PerformanceSeries[]>(() => overviewSeries.map(({ key, name, color }) => ({ key, name, color })), [overviewSeries]);
+  const performanceSeries = useMemo<PerformanceSeries[]>(
+    () => overviewSeries.map(({ key, name, color }) => {
+      const portfolio = deferredPortfolios.find((item) => item.id === key);
+      const provider = portfolio?.providerId ? deferredProviders.find((item) => item.id === portfolio.providerId) : undefined;
+      return {
+        key,
+        name,
+        color,
+        provider: provider ? { name: provider.name, icon: provider.icon } : null,
+      };
+    }),
+    [deferredPortfolios, deferredProviders, overviewSeries],
+  );
 
   return { chartData, chartDots, overviewSeries, performanceSeries };
 }
