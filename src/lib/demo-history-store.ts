@@ -97,6 +97,41 @@ export async function topUpDemoHistory(
   return true;
 }
 
+async function rewriteDemoHistory(
+  userId: string,
+  holdingRows: readonly DemoHistoryHolding[],
+  rates: Record<string, number>,
+): Promise<void> {
+  const marketPath = await loadDemoMarketPath();
+  const history = buildDemoHistory(userId, holdingRows, weeklyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  const db = getDb();
+  // One transaction: a tenant must never be left with its old rows deleted and
+  // no replacement series.
+  await db.batch([
+    db.delete(snapshots).where(eq(snapshots.userId, userId)),
+    db.delete(portfolioSnapshots).where(eq(portfolioSnapshots.userId, userId)),
+    db.delete(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+    db.insert(snapshots).values(history.snapshotRows),
+    db.insert(holdingSnapshots).values(history.holdingRows),
+    ...(history.portfolioRows.length ? [db.insert(portfolioSnapshots).values(history.portfolioRows)] : []),
+  ]);
+}
+
+/**
+ * Rebuild a demo tenant's synthetic series from its current holdings (used
+ * when placeholder prices are repaired before the rebase threshold would
+ * notice a step).
+ */
+export async function replaceDemoHistory(
+  userId: string,
+  holdingRows: readonly DemoHistoryHolding[],
+  rates: Record<string, number> = {},
+): Promise<boolean> {
+  if (!holdingRows.length) return false;
+  await rewriteDemoHistory(userId, holdingRows, rates);
+  return true;
+}
+
 /**
  * Rebuild a demo tenant's series when the stored one no longer describes it.
  *
@@ -117,18 +152,7 @@ export async function rebaseDemoHistory(
   const marketPath = await loadDemoMarketPath();
   if (!demoHistoryNeedsRebuild(totalSnapshots, marketPath)) return false;
 
-  const history = buildDemoHistory(userId, holdingRows, weeklyDates(DEMO_HISTORY_YEARS), rates, marketPath);
-  const db = getDb();
-  // One transaction: a tenant must never be left with its old rows deleted and
-  // no replacement series.
-  await db.batch([
-    db.delete(snapshots).where(eq(snapshots.userId, userId)),
-    db.delete(portfolioSnapshots).where(eq(portfolioSnapshots.userId, userId)),
-    db.delete(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
-    db.insert(snapshots).values(history.snapshotRows),
-    db.insert(holdingSnapshots).values(history.holdingRows),
-    ...(history.portfolioRows.length ? [db.insert(portfolioSnapshots).values(history.portfolioRows)] : []),
-  ]);
+  await rewriteDemoHistory(userId, holdingRows, rates);
   return true;
 }
 

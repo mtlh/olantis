@@ -11,11 +11,13 @@ import { backfillPending } from "@/lib/backfill";
 /** The daily refresh now also runs a bounded history-backfill sweep. */
 export const maxDuration = 60;
 
-// A daily cron must always get past this guard. 23h skipped any holding that
-// happened to be seeded or refreshed shortly after 06:00 the day before, which
-// left demo sessions reporting "Updated 1d ago" for almost two days. 12h still
-// suppresses duplicate runs of the same job without skipping a day.
-const REFRESH_GUARD_SECONDS = 12 * 60 * 60;
+// A daily 06:00 UTC run must pick up anything not yet refreshed that UTC day.
+// An elapsed-seconds guard (23h, then 12h) skipped holdings seeded or edited
+// late the previous day, leaving freshly refreshed prices frozen for almost
+// two days. Same-day duplicate cron runs are still suppressed.
+function refreshedOnUTCDay(ts: number, day: string): boolean {
+  return new Date(ts * 1000).toISOString().slice(0, 10) === day;
+}
 
 type HoldingRow = typeof holdings.$inferSelect;
 
@@ -73,6 +75,7 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   } catch {}
 
   const unixNow = Math.floor(Date.now() / 1000);
+  const today = todayISODate();
   const applied = new Map<string, { price: number; currency: string }>();
   let updated = 0;
   let skipped = 0;
@@ -83,7 +86,7 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
     if (isCashSymbol(h.symbol)) { skipped++; continue; }
     const q = lookupQuote(quotes, h.symbol, h.exchange);
     if (!q) continue;
-    if (!body.force && h.lastRefreshedAt && unixNow - h.lastRefreshedAt < REFRESH_GUARD_SECONDS) { skipped++; continue; }
+    if (!body.force && h.lastRefreshedAt && refreshedOnUTCDay(h.lastRefreshedAt, today)) { skipped++; continue; }
     toUpdate.push({ id: h.id, price: q.price, currency: q.currency, ts: unixNow });
     applied.set(h.id, { price: q.price, currency: q.currency });
     updated++;
