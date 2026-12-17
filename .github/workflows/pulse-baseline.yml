@@ -5,9 +5,11 @@ name: Pulse baseline
 # workflow only ever reads that artifact. Both build the production bundle,
 # serve it locally against the ephemeral Postgres container and audit the same
 # way, so a PR is compared against merged code built in the same environment,
-# never against the deployed site. Each run downloads the previous master
-# baseline first so the summary tracks the benchmark delta across merges
-# (capture only, never a gate: --fail-on none).
+# never against the deployed site. The derived .pulse-web.json points every web
+# target at the local preview origin, so logs, reports and baseline keys all
+# describe the local stack. Each run downloads the previous master baseline
+# first so the summary tracks the benchmark delta across merges (capture only,
+# never a gate: --fail-on none).
 
 on:
   push:
@@ -73,10 +75,11 @@ jobs:
       # Build THIS branch (master) into its production bundle.
       - run: npm run build
 
-      # The committed .pulse.json keeps production URLs; the only change here
-      # is dropping the Electron probe, which cannot run on headless ubuntu.
-      # The umbrella Electron check lives in pulse-electron.yml (manual, windows).
-      - name: Prepare web-only CI config
+      # Keep .pulse.json canonical for production smoke checks, but rewrite the
+      # derived CI config's web targets to the local preview origin and drop
+      # the Electron probe, which cannot run on headless ubuntu (the umbrella
+      # Electron check lives in pulse-electron.yml, manual on windows).
+      - name: Prepare web-only local CI config
         run: node scripts/pulse-web-config.mjs
 
       # Download the previous master baseline so the audit compares the merged
@@ -98,6 +101,11 @@ jobs:
           else
             echo "No previous successful pulse-baseline run on master; seeding the first baseline."
           fi
+
+      # Older artifacts were keyed by the canonical production URLs; rewrite
+      # them to the local preview origin before comparing or merging.
+      - name: Localize previous baseline to the local preview
+        run: node scripts/pulse-localize-baseline.mjs
 
       # Seed the demo tenant from the local production server and capture its
       # signed session cookie for the audit's authenticated targets.
