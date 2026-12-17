@@ -178,7 +178,9 @@ export function buildDemoHistoryFromSeries(
   now: Date = new Date(),
 ): DemoHistoryRows {
   const endDate = now.toISOString().slice(0, 10);
-  const opts = { now: now.getTime(), endDate };
+  // One point per week plus today keeps the demo payload/render cost in line
+  // with the old weekly seed while still preserving the real market curve.
+  const opts = { now: now.getTime(), endDate, dailyDays: 0 };
   const holdingRows: DemoHistoryRows["holdingRows"] = [];
   const totalParts: DatedValue[][] = [];
   const portfolioParts = new Map<string, DatedValue[][]>();
