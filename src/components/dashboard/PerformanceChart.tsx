@@ -205,7 +205,6 @@ export const PerformanceChart = memo(function PerformanceChart({
             position="first"
             className="sm:col-span-3"
             label={`Total portfolio · ${range}`}
-            valueClassName="text-[34px] sm:text-[38px]"
             value={totalSummary?.periodChange == null ? "—" : fmtPct(totalSummary.periodChange)}
             sub={`Since ${chartDateLabel(data[0].dateISO)}`}
           />

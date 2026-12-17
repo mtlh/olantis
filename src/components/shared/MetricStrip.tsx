@@ -16,12 +16,12 @@ export type MetricStripVariant =
   | "goals-empty"
   | "retirement";
 
-const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-7 sm:gap-x-10 lg:gap-0";
+const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-5 border-y border-white/[0.06] py-4 sm:gap-x-10 lg:gap-0";
 
 const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
-  performance: "gap-y-7 sm:grid-cols-3 lg:grid-cols-[1.35fr_1fr_1fr_1fr]",
+  performance: "sm:grid-cols-3 lg:grid-cols-[1.35fr_1fr_1fr_1fr]",
   watchlist: "lg:grid-cols-[1.6fr_1fr_1fr]",
-  settings: "gap-y-6 sm:grid-cols-4 sm:gap-x-0",
+  settings: "gap-y-4 sm:grid-cols-4 sm:gap-x-0",
   goals: "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]",
   "goals-empty": "sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]",
   retirement: "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]",
@@ -50,9 +50,9 @@ const POSITION_CLASSES: Record<MetricPosition, string> = {
 /** The three value sizes used across dashboards. Medium weight matches the
  * SummaryHeader side metrics so the two bands read as one system. */
 const VALUE_CLASSES = {
-  hero: "mt-auto pt-4 text-[34px] font-medium leading-none tracking-tight tabular-nums sm:text-[38px]",
-  default: "mt-auto pt-4 text-xl font-medium leading-none tracking-tight tabular-nums sm:text-[22px]",
-  compact: "mt-auto pt-4 text-2xl font-medium leading-none tracking-tight tabular-nums",
+  hero: "mt-auto pt-2.5 text-[28px] font-medium leading-none tracking-tight tabular-nums sm:text-[32px]",
+  default: "mt-auto pt-2.5 text-lg font-medium leading-none tracking-tight tabular-nums sm:text-xl",
+  compact: "mt-auto pt-2.5 text-xl font-medium leading-none tracking-tight tabular-nums",
 } as const;
 
 type MetricStripProps = ComponentProps<"div"> & { variant?: MetricStripVariant };
@@ -138,8 +138,8 @@ export function MetricSkeleton({
       <div className="flex h-full min-w-0 flex-col">
         <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
         <Skeleton className="mt-1.5 h-2.5 w-16 bg-white/[0.04]" />
-        <div className="mt-auto pt-4">
-          <Skeleton className={emphasis ? "h-[38px] w-28 bg-white/[0.09] sm:h-[42px]" : "h-7 w-20 bg-white/[0.05] sm:h-8"} />
+        <div className="mt-auto pt-2.5">
+          <Skeleton className={emphasis ? "h-[28px] w-24 bg-white/[0.09] sm:h-[32px] sm:w-28" : "h-5 w-20 bg-white/[0.05]"} />
         </div>
       </div>
     </div>
