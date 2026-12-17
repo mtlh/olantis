@@ -313,7 +313,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={dashboard.name}
         description={

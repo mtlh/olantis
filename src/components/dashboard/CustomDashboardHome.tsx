@@ -18,7 +18,7 @@ type CustomDashboardHomeProps = {
 
 export function CustomDashboardHome({ dashboards, ready, error, onCreate, onEdit, onDelete }: CustomDashboardHomeProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Dashboards"
         description="Build your own views from the widgets that matter to you. Every dashboard lives in the sidebar."

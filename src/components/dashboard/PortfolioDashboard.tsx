@@ -48,7 +48,7 @@ export function PortfolioDashboard({
   return (
     <DashboardLevel label={`${portfolio.name} portfolio`}>
       <PageHeader
-        icon={provider && <ProviderIcon provider={provider} size={28} />}
+        icon={provider && <ProviderIcon provider={provider} size={24} />}
         title={portfolio.name}
         titleAdornment={portfolio.accountId && (
           <span className="text-[11px] text-zinc-400">

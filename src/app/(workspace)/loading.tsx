@@ -21,8 +21,8 @@ export default function WorkspaceLoading() {
     <div className="flex min-h-screen" aria-busy="true" aria-live="polite">
       <SidebarSkeleton mobileMenu={false} />
       <main id="main-content" className="flex-1 min-w-0 pt-12 xl:pt-0">
-        <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-6 md:py-8 space-y-6">
-          <div className="space-y-8">
+        <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-4 md:py-5 space-y-5">
+          <div className="space-y-6">
             <DashboardHeaderSkeleton />
 
             <SummaryHeaderSkeleton sideCount={2} />

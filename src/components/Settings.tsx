@@ -369,7 +369,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
   };
 
   return (
-    <section className="space-y-6 pb-16 xl:pb-0">
+    <section className="space-y-5 pb-16 xl:pb-0">
       <PageHeader title="Settings" />
 
       <MetricStrip variant="settings">

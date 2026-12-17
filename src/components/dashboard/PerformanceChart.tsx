@@ -191,7 +191,7 @@ export const PerformanceChart = memo(function PerformanceChart({
   const hasData = data.length > 0;
 
   return (
-    <section aria-label="Portfolio performance" className="flex min-h-[calc(100vh-7rem)] flex-col gap-6">
+    <section aria-label="Portfolio performance" className="flex min-h-[calc(100vh-6.5rem)] flex-col gap-5">
       <PageHeader
         title="Performance"
         description="Indexed value movement — not adjusted for contributions, withdrawals or trading."

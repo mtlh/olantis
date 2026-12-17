@@ -163,7 +163,7 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   return (
     <>
       <PageHeader
-        icon={<BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={32} shape="circle" />}
+        icon={<BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={28} shape="circle" />}
         title={holding.name}
         description={
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">

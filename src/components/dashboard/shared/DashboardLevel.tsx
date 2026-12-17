@@ -7,5 +7,5 @@ export function DashboardLevel({
   children: ReactNode;
   label: string;
 }) {
-  return <section aria-label={label} className="space-y-8">{children}</section>;
+  return <section aria-label={label} className="space-y-6">{children}</section>;
 }

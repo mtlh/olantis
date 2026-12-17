@@ -148,18 +148,17 @@ function SidebarPlaceholder() {
 // a chart/allocation row and the providers/portfolios tree.
 function ViewFallback() {
   return (
-    <div className="space-y-8" aria-busy="true">
+    <div className="space-y-6" aria-busy="true">
       <div>
-        <Skeleton className="h-4 w-24 bg-white/[0.04]" />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <Skeleton className="h-7 w-48 bg-white/[0.09]" />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <Skeleton className="h-5 w-40 bg-white/[0.09]" />
           <div className="flex items-center gap-2">
             <Skeleton className="h-7 w-16 rounded-full bg-white/[0.05]" />
             <Skeleton className="h-7 w-32 rounded-full bg-white/[0.08]" />
             <Skeleton className="h-7 w-20 rounded-full bg-white/[0.05]" />
           </div>
         </div>
-        <Skeleton className="mt-2 h-4 w-56 bg-white/[0.05]" />
+        <Skeleton className="mt-1 h-3.5 w-48 bg-white/[0.05]" />
       </div>
 
       <SummaryHeaderSkeleton sideCount={3} />
@@ -225,10 +224,10 @@ function HoldingsTableFallback() {
 // with the section instead of using the fixed drill-down chart height.
 function PerformanceFallback() {
   return (
-    <div className="flex min-h-[calc(100vh-7rem)] flex-col gap-6" aria-busy="true">
+    <div className="flex min-h-[calc(100vh-6.5rem)] flex-col gap-5" aria-busy="true">
       <header>
-        <Skeleton className="h-7 w-48 bg-white/[0.09]" />
-        <Skeleton className="mt-2 h-4 w-80 max-w-full bg-white/[0.05]" />
+        <Skeleton className="h-5 w-40 bg-white/[0.09]" />
+        <Skeleton className="mt-1 h-3.5 w-72 max-w-full bg-white/[0.05]" />
       </header>
 
       <MetricStripSkeleton />
@@ -252,14 +251,14 @@ function PerformanceFallback() {
 // Individual holding: brand + ticker header, the summary hero, chart and trades.
 function StockFallback() {
   return (
-    <div className="space-y-8" aria-busy="true">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-6" aria-busy="true">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-8 w-8 rounded-full bg-white/[0.05]" />
-            <Skeleton className="h-7 w-24 bg-white/[0.09]" />
+          <div className="flex items-center gap-2.5">
+            <Skeleton className="h-7 w-7 rounded-full bg-white/[0.05]" />
+            <Skeleton className="h-5 w-24 bg-white/[0.09]" />
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <Skeleton className="h-3.5 w-40 bg-white/[0.05]" />
             <Skeleton className="h-5 w-16 rounded-full bg-white/[0.04]" />
             <Skeleton className="h-5 w-20 rounded-full bg-white/[0.04]" />
@@ -291,8 +290,8 @@ function StockFallback() {
 
 function SettingsFallback() {
   return (
-    <section className="space-y-6 pb-16 xl:pb-0" aria-busy="true">
-      <h1 className="text-[28px] font-semibold leading-none tracking-tight text-white">Settings</h1>
+    <section className="space-y-5 pb-16 xl:pb-0" aria-busy="true">
+      <h1 className="text-[20px] font-semibold leading-tight tracking-tight text-white">Settings</h1>
 
       <div className="grid grid-cols-2 gap-x-6 gap-y-6 border-y border-white/[0.06] py-6 sm:grid-cols-4 sm:gap-x-0">
         {[1, 2, 3, 4].map((index) => (
@@ -369,7 +368,7 @@ function SettingsFallback() {
 
 function WatchlistFallback() {
   return (
-    <div className="space-y-6" aria-busy="true">
+    <div className="space-y-4" aria-busy="true">
       <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:grid-cols-[1.6fr_1fr_1fr] lg:gap-0 lg:py-7">
         <div className="col-span-2 lg:col-span-1 lg:pr-8">
           <Skeleton className="h-2.5 w-24 bg-white/[0.05]" />
@@ -1103,7 +1102,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         <SidebarPlaceholder />
       )}
       <main id="main-content" className="flex-1 min-w-0 pt-12 xl:pt-0">
-        <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-6 md:py-8 space-y-6">
+        <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-4 md:py-5 space-y-5">
           {(portfoliosError ?? holdingsError ?? accountsError) && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
               <span><AlertTriangle className="inline w-4 h-4 mr-2" />Some portfolio data could not be loaded. Your saved data has not been deleted. {portfoliosError ?? holdingsError ?? accountsError}</span>
@@ -1117,19 +1116,17 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
             <section className="space-y-4">
               <PageHeader
                 title="Watchlist"
-                titleClassName="text-3xl font-bold tracking-tight"
                 description="Keep an eye on symbols before adding them to a portfolio."
-                descriptionClassName="text-sm"
               />
               <WatchlistPanel />
             </section>
           ) : section === "goals" ? (
-            <section className="space-y-6">
+            <section className="space-y-5">
               <PageHeader title="Goals" />
               <GoalPanel currentValue={totalValue} history={snapshots} dateFormat={settings.dateFormat} />
             </section>
           ) : section === "retirement" ? (
-            <section className="space-y-6">
+            <section className="space-y-5">
               <PageHeader title="Retirement" />
               <RetirementPanel currentValue={totalValue} plan={retirementPlan} onPlanChange={changeRetirementPlan} />
             </section>
