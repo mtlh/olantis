@@ -96,45 +96,60 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const accountRows = typed[0];
   const providerRows = typed[1];
   const portfolioRows = typed[2];
-  const totalSnapshots = typed[3];
-  const perHoldingSnapshots = typed[4];
+  let totalSnapshots = typed[3];
+  let perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
   const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
-  const holdingRows = typed[7];
-  const liveHoldings = holdingRows as unknown as Holding[];
+  let holdingRows = typed[7];
 
-  // Older demo tenants may carry hardcoded seed prices or synthetic curves
-  // unrelated to each symbol. Repair them after the response so the streamed
-  // bootstrap never waits on Yahoo; /api/demo awaits the same repair before
-  // redirecting, and this background pass heals direct /dashboard visits.
+  // Older demo tenants may carry hardcoded seed prices, synthetic curves
+  // unrelated to each symbol, or the old weekly-thinned history. Repairs that
+  // change the series the page renders are awaited and re-read here, so a
+  // direct /dashboard visit (overall, account, provider and holding charts)
+  // shows daily points on the very first load instead of racing the client's
+  // /api/snapshots fetch against a background rewrite. /api/demo awaits the
+  // same repair before redirecting.
   if (isDemoUserId(userId)) {
     const demoRates = withDefaultFxRates(fx.rates);
     const sparseDemoHistory = demoHistoryNeedsDailyRebuild(totalSnapshots.length);
-    if (hasDemoSeedPlaceholders(holdingRows) || sparseDemoHistory || holdingRows.some((holding) => holding.historyBackfilledAt == null)) {
-      const repairDemo = async () => {
-        let rows = holdingRows;
-        if (hasDemoSeedPlaceholders(rows)) {
-          const priceRepair = await refreshDemoSeedPrices(rows).catch(() => null);
-          if (priceRepair?.patches.size) {
-            rows = rows.map((holding) => {
-              const patch = priceRepair.patches.get(holding.id);
-              return patch ? { ...holding, ...patch } : holding;
-            });
-          }
+    const missingDemoHistory = holdingRows.some((holding) => holding.historyBackfilledAt == null);
+    if (sparseDemoHistory || missingDemoHistory) {
+      if (hasDemoSeedPlaceholders(holdingRows)) {
+        const priceRepair = await refreshDemoSeedPrices(holdingRows).catch(() => null);
+        if (priceRepair?.patches.size) {
+          holdingRows = holdingRows.map((holding) => {
+            const patch = priceRepair.patches.get(holding.id);
+            return patch ? { ...holding, ...patch } : holding;
+          });
         }
-        if (sparseDemoHistory || rows.some((holding) => holding.historyBackfilledAt == null)) {
-          await ensureDemoMarketHistory(userId, rows, { rates: demoRates, force: sparseDemoHistory }).catch(() => null);
-        }
-      };
+      }
+      const repaired = await ensureDemoMarketHistory(userId, holdingRows, { rates: demoRates, force: sparseDemoHistory }).catch(() => null);
+      if (repaired?.changed) {
+        holdingRows = holdingRows.map((holding) => {
+          const patch = repaired.patches.get(holding.id);
+          return patch ? { ...holding, ...patch } : holding;
+        });
+        const [freshTotal, freshHoldingRows] = await db.batch([
+          db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
+          db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+        ]);
+        totalSnapshots = freshTotal;
+        perHoldingSnapshots = freshHoldingRows;
+      }
+    } else if (hasDemoSeedPlaceholders(holdingRows)) {
+      // Price-only repairs do not change the history shape; keep them off the
+      // render path so a placeholder refresh never delays first paint.
+      const repairPrices = () => refreshDemoSeedPrices(holdingRows).catch(() => null);
       try {
-        after(() => repairDemo());
+        after(() => repairPrices());
       } catch {
         // Outside a request (no `after`): run unawaited.
-        void repairDemo();
+        void repairPrices();
       }
     }
   }
+  const liveHoldings = holdingRows as unknown as Holding[];
 
   const holdingsByPortfolio = new Map<string, Holding[]>();
   for (const h of liveHoldings) {
