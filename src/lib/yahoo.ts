@@ -12,6 +12,8 @@ const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
 interface YahooQuoteResult {
   regularMarketPrice?: number | null;
+  regularMarketPreviousClose?: number | null;
+  regularMarketTime?: Date | number | string | null;
   currency?: string | null;
 }
 
@@ -41,13 +43,13 @@ function toYahooSymbol(symbol: string, exchange?: string) {
 
 export async function fetchQuotes(
   symbols: Array<{ symbol: string; exchange?: string }>,
-  opts?: { disambiguate?: boolean }
+  opts?: { disambiguate?: boolean; requirePreviousClose?: boolean }
 ): Promise<QuoteMap> {
   const out: QuoteMap = {};
   const key = (symbol: string, exchange?: string) =>
     opts?.disambiguate ? quoteKey(symbol, exchange) : symbol.toUpperCase();
 
-  const applyEntry = (symbol: string, exchange: string | undefined, entry: { price: number; currency: string }) => {
+  const applyEntry = (symbol: string, exchange: string | undefined, entry: QuoteEntry) => {
     const up = symbol.toUpperCase();
     out[up] = entry;
     if (symbol !== up) out[symbol] = entry;
@@ -74,9 +76,10 @@ export async function fetchQuotes(
   for (const { symbol, exchange } of uniqueSymbols) {
     const ys = toYahooSymbol(symbol, exchange);
     if (isFresh("quote", ys)) {
-      const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
-      if (mem?.value.price) {
-        applyEntry(symbol, exchange, { price: mem.value.price, currency: mem.value.currency });
+      const mem = getCachedEntry<CachedQuote>("quote", ys);
+      const entry = mem ? cacheQuote(mem.value) : null;
+      if (entry && (!opts?.requirePreviousClose || entry.previousClose != null)) {
+        applyEntry(symbol, exchange, entry);
         continue;
       }
     }
@@ -84,15 +87,22 @@ export async function fetchQuotes(
   }
 
   if (l2Candidates.length) {
-    const l2Map = await readQuoteDailyBatch(l2Candidates.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange)));
-    for (const { symbol, exchange } of l2Candidates) {
-      const ys = toYahooSymbol(symbol, exchange);
-      const l2 = l2Map.get(ys.toUpperCase());
-      if (l2) {
-        setCachedEntry("quote", ys, { price: l2.price, currency: l2.currency });
-        applyEntry(symbol, exchange, l2);
-      } else {
-        toFetch.push({ symbol, exchange });
+    if (opts?.requirePreviousClose) {
+      // The L2 cache stores only price/currency; skip its query and fetch
+      // upstream so the caller gets the previous close and quote timestamp.
+      toFetch.push(...l2Candidates);
+    } else {
+      const l2Map = await readQuoteDailyBatch(l2Candidates.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange)));
+      for (const { symbol, exchange } of l2Candidates) {
+        const ys = toYahooSymbol(symbol, exchange);
+        const l2 = l2Map.get(ys.toUpperCase());
+        if (l2) {
+          const entry: QuoteEntry = { price: l2.price, currency: l2.currency };
+          setCachedEntry("quote", ys, entry);
+          applyEntry(symbol, exchange, entry);
+        } else {
+          toFetch.push({ symbol, exchange });
+        }
       }
     }
   }
@@ -125,24 +135,28 @@ export async function fetchQuotes(
       const ys = toYahooSymbol(symbol, exchange);
       const raw = rawBySymbol[ys.toUpperCase()];
       try {
-        let price: number | null = null;
-        let currency = "USD";
+        let entry: QuoteEntry | null = null;
         if (raw) {
-          price = raw.regularMarketPrice ?? null;
-          currency = raw.currency?.trim() ? raw.currency : "USD";
+          const price = raw.regularMarketPrice ?? null;
+          if (price) {
+            const currency = raw.currency?.trim() ? raw.currency : "USD";
+            entry = { price, currency };
+            const previousClose = raw.regularMarketPreviousClose;
+            if (typeof previousClose === "number" && Number.isFinite(previousClose) && previousClose > 0) {
+              entry.previousClose = previousClose;
+            }
+            const marketTime = epochSeconds(raw.regularMarketTime);
+            if (marketTime != null) entry.marketTime = marketTime;
+          }
         } else {
           // Fallback: try a single cached/L2 value already present.
-          const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
-          if (mem?.value.price) {
-            price = mem.value.price;
-            currency = mem.value.currency;
-          }
+          const mem = getCachedEntry<CachedQuote>("quote", ys);
+          entry = mem ? cacheQuote(mem.value) : null;
         }
-        if (!price) return;
-        const entry = { price, currency };
-        setCachedEntry("quote", ys, { price, currency });
+        if (!entry) return;
+        setCachedEntry("quote", ys, entry);
         applyEntry(symbol, exchange, entry);
-        writes.push({ symbol: ys, price, currency });
+        writes.push({ symbol: ys, price: entry.price, currency: entry.currency });
       } catch {
         /* symbol not found */
       }
@@ -150,6 +164,31 @@ export async function fetchQuotes(
     if (writes.length) scheduleQuoteWrite(writes);
   }));
   return out;
+}
+
+type QuoteEntry = { price: number; currency: string; previousClose?: number; marketTime?: number };
+type CachedQuote = { price: number | null; currency: string; previousClose?: number; marketTime?: number };
+
+function cacheQuote(value: CachedQuote): QuoteEntry | null {
+  if (!value.price) return null;
+  const entry: QuoteEntry = { price: value.price, currency: value.currency };
+  if (typeof value.previousClose === "number" && Number.isFinite(value.previousClose) && value.previousClose > 0) {
+    entry.previousClose = value.previousClose;
+  }
+  if (typeof value.marketTime === "number" && Number.isFinite(value.marketTime) && value.marketTime > 0) {
+    entry.marketTime = value.marketTime;
+  }
+  return entry;
+}
+
+function epochSeconds(value: number | string | Date | null | undefined): number | undefined {
+  if (value == null) return undefined;
+  const ms = value instanceof Date
+    ? value.getTime()
+    : typeof value === "number"
+      ? value > 1e12 ? value : value * 1000
+      : Date.parse(value);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : undefined;
 }
 
 /**

@@ -11,6 +11,12 @@
  * them the module falls back to two fabricated drawdowns.
  */
 import { toGBP } from "./format.ts";
+import {
+  aggregateValueSeries,
+  downsampleForStorage,
+  isoDay,
+  type DatedValue,
+} from "./backfill-series.ts";
 
 /** How far back the predefined demo history goes. */
 export const DEMO_HISTORY_YEARS = 3;
@@ -129,8 +135,87 @@ export function predefinedSeries(
   return path;
 }
 
+/** A single daily close used to build a real-market demo series. */
+export type DemoPricePoint = { date: string; price: number };
+
 /** A real daily close series the demo uses as its market trend. */
 export type DemoMarketPoint = { date: string; value: number };
+
+/** First close on/after the purchase date, used as the demo holding's buy price. */
+export function demoEntryPrice(prices: readonly DemoPricePoint[], purchaseDate?: string | null): number | null {
+  const start = isoDay(purchaseDate);
+  let best: { date: string; price: number } | null = null;
+  for (const point of prices) {
+    const date = isoDay(point.date);
+    if (!date || !Number.isFinite(point.price) || point.price <= 0) continue;
+    if (start && date < start) continue;
+    if (!best || date < best.date) best = { date, price: point.price };
+  }
+  return best?.price ?? null;
+}
+
+function downsampleKeepingStart(series: readonly DatedValue[], opts: { now: number; endDate: string }): DatedValue[] {
+  const sampled = downsampleForStorage(series, opts);
+  const first = [...series]
+    .filter((point) => Number.isFinite(point.value) && point.date <= opts.endDate)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(0);
+  if (first && sampled.length && sampled[0].date > first.date) sampled.unshift(first);
+  return sampled;
+}
+
+/**
+ * Aggregate already-computed per-holding GBP series into the stored demo rows.
+ * Downsampling matches real accounts (daily recent, weekly older) while keeping
+ * each series' first point (the purchase cost) so the chart starts where the
+ * Unrealized gain panel does. Totals are derived from the holding points so
+ * every chart agrees.
+ */
+export function buildDemoHistoryFromSeries(
+  userId: string,
+  holdings: ReadonlyArray<{ id: string; portfolioId: string | null }>,
+  seriesByHolding: ReadonlyMap<string, readonly DatedValue[]>,
+  now: Date = new Date(),
+): DemoHistoryRows {
+  const endDate = now.toISOString().slice(0, 10);
+  // One point per week plus today keeps the demo payload/render cost in line
+  // with the old weekly seed while still preserving the real market curve.
+  const opts = { now: now.getTime(), endDate, dailyDays: 0 };
+  const holdingRows: DemoHistoryRows["holdingRows"] = [];
+  const totalParts: DatedValue[][] = [];
+  const portfolioParts = new Map<string, DatedValue[][]>();
+
+  for (const holding of holdings) {
+    const raw = seriesByHolding.get(holding.id);
+    if (!raw?.length) continue;
+    const series = downsampleKeepingStart(raw, opts);
+    if (!series.length) continue;
+    for (const point of series) {
+      holdingRows.push({ userId, holdingId: holding.id, date: point.date, value: point.value });
+    }
+    totalParts.push(series);
+    if (holding.portfolioId) {
+      const parts = portfolioParts.get(holding.portfolioId) ?? [];
+      parts.push(series);
+      portfolioParts.set(holding.portfolioId, parts);
+    }
+  }
+
+  const totals = downsampleKeepingStart(aggregateValueSeries(totalParts), opts);
+  const portfolioRows: DemoHistoryRows["portfolioRows"] = [];
+  for (const [portfolioId, parts] of portfolioParts) {
+    const series = downsampleKeepingStart(aggregateValueSeries(parts), opts);
+    for (const point of series) {
+      portfolioRows.push({ userId, portfolioId, date: point.date, value: point.value });
+    }
+  }
+
+  return {
+    snapshotRows: totals.map((point) => ({ userId, date: point.date, value: point.value })),
+    portfolioRows,
+    holdingRows,
+  };
+}
 
 /**
  * Resample a real market series onto the demo's weekly dates and normalise it so

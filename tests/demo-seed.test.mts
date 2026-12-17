@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyDemoSeedQuotes,
   DEMO_SEED_HOLDINGS,
+  demoSeedLegacyCostFor,
   demoSeedPlaceholderFor,
   demoSeedQuoteRequests,
 } from "../src/lib/demo-seed.ts";
@@ -48,6 +49,12 @@ test("demoSeedPlaceholderFor matches old hardcoded prices regardless of exchange
   assert.equal(demoSeedPlaceholderFor({ symbol: "VWCE", currentPrice: 102.3 })?.exchange, "XETRA");
   assert.equal(demoSeedPlaceholderFor({ symbol: "nvda", currentPrice: 134.16 }), null);
   assert.equal(demoSeedPlaceholderFor({ symbol: "APPL", currentPrice: 178 }), null);
+});
+
+test("demoSeedLegacyCostFor only matches old seeded cost bases", () => {
+  assert.equal(demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 420, purchaseDate: "2024-05-20" })?.symbol, "NVDA");
+  assert.equal(demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 94.78, purchaseDate: "2024-05-20" }), null);
+  assert.equal(demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 420, purchaseDate: "2025-01-01" }), null);
 });
 
 test("seed dataset lists VWCE on XETRA so its quote resolves", () => {

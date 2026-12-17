@@ -89,3 +89,20 @@ export function demoSeedPlaceholderFor(holding: {
   }
   return null;
 }
+
+/** Match an old seeded cost basis that still has the hardcoded avgPrice. */
+export function demoSeedLegacyCostFor(holding: {
+  symbol: string;
+  avgPrice: number;
+  purchaseDate?: string | null;
+}): DemoSeedHolding | null {
+  const symbol = holding.symbol.toUpperCase();
+  const purchase = holding.purchaseDate?.slice(0, 10);
+  for (const seed of ALL_SEED_HOLDINGS) {
+    if (seed.symbol.toUpperCase() !== symbol) continue;
+    if (Math.abs(seed.avgPrice - holding.avgPrice) >= 0.01) continue;
+    if (purchase && seed.purchaseDate !== purchase) continue;
+    return seed;
+  }
+  return null;
+}

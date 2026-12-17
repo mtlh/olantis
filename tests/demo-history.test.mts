@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildDemoHistory,
+  buildDemoHistoryFromSeries,
+  demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsRebuild,
   marketFactor,
@@ -171,6 +173,63 @@ test("buildDemoHistory follows the market path so the benchmark comparison holds
       assert.ok(Math.abs(ratio / marketRatio - 1) < 0.15, `holding drifted ${(ratio / marketRatio - 1).toFixed(3)} from the market`);
     }
   }
+});
+
+test("demoEntryPrice takes the first close on or after the purchase date", () => {
+  const prices = [
+    { date: "2024-03-08", price: 170.73 },
+    { date: "2024-03-11", price: 172.75 },
+    { date: "2024-03-12", price: 173.23 },
+  ];
+  assert.equal(demoEntryPrice(prices, "2024-03-10"), 172.75);
+  assert.equal(demoEntryPrice(prices, "2024-03-08"), 170.73);
+  assert.equal(demoEntryPrice([], "2024-03-10"), null);
+});
+
+test("buildDemoHistoryFromSeries derives totals from per-holding series", () => {
+  const now = new Date("2026-12-17T12:00:00Z");
+  const seriesByHolding = new Map([
+    ["h1", [
+      { date: "2026-12-15", value: 100 },
+      { date: "2026-12-16", value: 120 },
+      { date: "2026-12-17", value: 130 },
+    ]],
+    ["h2", [
+      { date: "2026-12-16", value: 50 },
+      { date: "2026-12-17", value: 55 },
+    ]],
+  ]);
+  const rows = buildDemoHistoryFromSeries(
+    "demo:s_test",
+    [{ id: "h1", portfolioId: "p1" }, { id: "h2", portfolioId: "p1" }],
+    seriesByHolding,
+    now,
+  );
+  assert.equal(rows.holdingRows.length, 5);
+  assert.deepEqual(rows.snapshotRows, [
+    { userId: "demo:s_test", date: "2026-12-15", value: 100 },
+    { userId: "demo:s_test", date: "2026-12-16", value: 170 },
+    { userId: "demo:s_test", date: "2026-12-17", value: 185 },
+  ]);
+  assert.deepEqual(rows.portfolioRows, rows.snapshotRows.map((row) => ({ ...row, portfolioId: "p1" })));
+});
+
+test("buildDemoHistoryFromSeries keeps the purchase-date point on older series", () => {
+  const now = new Date("2026-12-17T12:00:00Z");
+  const rows = buildDemoHistoryFromSeries(
+    "demo:s_test",
+    [{ id: "h1", portfolioId: "p1" }],
+    new Map([
+      ["h1", [
+        { date: "2024-05-20", value: 597 },
+        { date: "2024-05-24", value: 667 },
+        { date: "2026-12-17", value: 854 },
+      ]],
+    ]),
+    now,
+  );
+  assert.equal(rows.holdingRows[0]?.date, "2024-05-20");
+  assert.equal(rows.holdingRows[0]?.value, 597);
 });
 
 test("demoHistoryNeedsRebuild rebuilds fabricated and rebase-gapped series", () => {

@@ -79,7 +79,16 @@ export function withDefaultFxRates(rates?: FxRates | null): FxRates {
   return { ...DEFAULT_FX_RATES, ...rates };
 }
 
-export type QuoteMap = Record<string, { price: number; currency: string } | undefined>;
+export type QuoteValue = {
+  price: number;
+  currency: string;
+  /** Previous session close when available, for the latest daily move. */
+  previousClose?: number;
+  /** Quote timestamp (unix seconds) when available. */
+  marketTime?: number;
+};
+
+export type QuoteMap = Record<string, QuoteValue | undefined>;
 
 /** Disambiguated quote key (`SYMBOL:EXCHANGE`), as written by the quote fetcher. */
 export function quoteKey(symbol: string, exchange?: string | null): string {
