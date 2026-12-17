@@ -16,6 +16,7 @@ import {
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import { isDemoUserId } from "@/lib/auth";
+import { hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { pointsByHolding as countPointsByHolding, rebaseDemoHistory, topUpDemoHistory } from "@/lib/demo-history-store";
 import { holdingValueGBP, valueChangeOverRange, todayISODate, withDefaultFxRates } from "@/lib/format";
 import type {
@@ -100,8 +101,8 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
   const holdingRows = typed[7];
-
-  const liveHoldings = holdingRows as unknown as Holding[];
+  let resolvedHoldingRows = holdingRows;
+  let liveHoldings = holdingRows as unknown as Holding[];
 
   // A demo tenant minted by an older build may be missing its per-holding
   // series (only the latest day or two) or hold a synthetic series the daily
@@ -117,6 +118,27 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // stored benchmark path) still runs after the response.
   if (isDemoUserId(userId)) {
     const demoRates = withDefaultFxRates(fx.rates);
+    let priceHistoryReplaced = false;
+    // Older demo tenants carry hardcoded seed prices (e.g. NVDA at $485).
+    // Replace them with live quotes before the response so a direct visit to
+    // /dashboard cannot paint or cache the stale placeholder.
+    if (hasDemoSeedPlaceholders(holdingRows)) {
+      const priceRepair = await refreshDemoSeedPrices(userId, holdingRows, demoRates).catch(() => null);
+      if (priceRepair && priceRepair.patches.size > 0) {
+        resolvedHoldingRows = holdingRows.map((holding) => {
+          const patch = priceRepair.patches.get(holding.id);
+          return patch ? { ...holding, ...patch } : holding;
+        });
+        liveHoldings = resolvedHoldingRows as unknown as Holding[];
+        priceHistoryReplaced = priceRepair.historyReplaced;
+        const [nextTotal, nextHolding] = await db.batch([
+          db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
+          db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+        ]);
+        totalSnapshots = nextTotal;
+        perHoldingSnapshots = nextHolding;
+      }
+    }
     const demoHoldings = liveHoldings.map((h) => ({
       id: h.id,
       symbol: h.symbol,
@@ -126,16 +148,19 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       currency: h.currency,
     }));
     const pointsByHolding = countPointsByHolding(perHoldingSnapshots);
-    const repaired = await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
-    if (repaired) {
-      // Re-read only in the repair case so the first paint, moverChanges and
-      // the subsequent snapshot endpoints all agree on the completed series.
-      const [nextTotal, nextHolding] = await db.batch([
-        db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
-        db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
-      ]);
-      totalSnapshots = nextTotal;
-      perHoldingSnapshots = nextHolding;
+    let repaired = false;
+    if (!priceHistoryReplaced) {
+      repaired = await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
+      if (repaired) {
+        // Re-read only in the repair case so the first paint, moverChanges and
+        // the subsequent snapshot endpoints all agree on the completed series.
+        const [nextTotal, nextHolding] = await db.batch([
+          db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
+          db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+        ]);
+        totalSnapshots = nextTotal;
+        perHoldingSnapshots = nextHolding;
+      }
     }
     const repairDemoHistory = async () => {
       const rebased = await rebaseDemoHistory(userId, demoHoldings, totalSnapshots, demoRates).catch(() => false);
@@ -145,11 +170,13 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
         await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
       }
     };
-    try {
-      after(() => repairDemoHistory());
-    } catch {
-      // Outside a request (no `after` context): still repair, just unawaited.
-      void repairDemoHistory();
+    if (!priceHistoryReplaced) {
+      try {
+        after(() => repairDemoHistory());
+      } catch {
+        // Outside a request (no `after` context): still repair, just unawaited.
+        void repairDemoHistory();
+      }
     }
   }
 
@@ -166,7 +193,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // numbers per holding), so reduce every series to moverChanges here and drop
   // the series themselves. Full byPortfolio/byHolding history arrives via
   // /api/snapshots after paint (see snapshotsDeferred below).
-  const holdingById = new Map(holdingRows.map((h) => [h.id, h]));
+  const holdingById = new Map(resolvedHoldingRows.map((h) => [h.id, h]));
   const fxRates = withDefaultFxRates(fx.rates);
   const allByHolding: NonNullable<SnapResponse["byHolding"]> = {};
   for (const row of perHoldingSnapshots) {

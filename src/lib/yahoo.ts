@@ -35,6 +35,7 @@ function toYahooSymbol(symbol: string, exchange?: string) {
   }
   const ex = exchange?.toUpperCase();
   if (ex === "LSE" || ex === "LON") return `${symbol}.L`;
+  if (ex === "XETRA" || ex === "GER") return `${symbol}.DE`;
   return symbol;
 }
 
