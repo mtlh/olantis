@@ -159,16 +159,19 @@ body {
 }
 .rise { animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* Contextual sidebar swap: the fixed search header stays put while only the
-   panel body remounts with a short fade + rise. The dock's active pill slides
-   between tabs in Sidebar.tsx, so the eye follows one moving element. Only
-   compositor properties animate; the global prefers-reduced-motion rule below
-   collapses it to an instant swap. */
+/* Panel swap: the contextual sidebar body and the main workspace view both
+   remount when the active tab (or drill-down view) changes, entering with a
+   short fade + rise. The sidebar's fixed search header stays put while only
+   the panel body swaps, and the dock's active pill slides between tabs in
+   Sidebar.tsx, so the eye follows one moving element. Only compositor
+   properties animate; the global prefers-reduced-motion rule below collapses
+   it to an instant swap. */
 @keyframes space-panel-in {
   from { opacity: 0; transform: translate3d(0, 4px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-.space-panel-enter { animation: space-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.space-panel-enter,
+.content-panel-enter { animation: space-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* Deployment-update panel (DeploymentUpdateBanner). Plain CSS rather than
    utilities because the banner mounts from the root layout: the landing entry

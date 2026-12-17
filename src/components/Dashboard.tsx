@@ -1007,6 +1007,24 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   };
 
   const isLoading = !portfoliosReady;
+  // Identity of the active main-content view. Changing tabs, custom dashboards
+  // or drill-down selections swaps this key so the new view replays the same
+  // short entrance the contextual sidebar body uses on a tab switch.
+  const activeViewKey = section !== "dashboard"
+    ? section === "dashboards"
+      ? `dashboards:${activeDashboardId ?? "home"}`
+      : section
+    : wizardContext
+      ? `wizard:${wizardContext.accountId ?? "none"}:${wizardContext.providerId ?? "none"}`
+      : viewHolding
+        ? `holding:${viewHolding.id}`
+        : activeAccount
+          ? `account:${activeAccount.id}`
+          : activeProvider
+            ? `provider:${activeProvider.id}`
+            : active
+              ? `portfolio:${active.id}`
+              : "overview";
   const breakdownSkeletonRows = useMemo(
     () => buildBreakdownSkeletonRows(accounts, providers, portfolios, directHoldings),
     [accounts, providers, portfolios, directHoldings],
@@ -1082,6 +1100,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
               <Button variant="outline" size="sm" className="border-amber-500/30 bg-black/20" onClick={() => void Promise.all([refreshPortfolios(), refreshAllHoldings(), refreshAccounts(), refreshProviders()])}>Retry</Button>
             </div>
           )}
+          <div key={activeViewKey} className="content-panel-enter">
           {section === "settings" ? (
             <SettingsView isDemo={isDemo} />
           ) : section === "watchlist" ? (
@@ -1432,6 +1451,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
               )}
             </MainDashboard>
           )}
+          </div>
 
           {holdingDialog !== null && (
             <HoldingDialog
