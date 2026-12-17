@@ -18,6 +18,7 @@ import { windowSeries } from "@/lib/snapshot-window";
 import { isDemoUserId } from "@/lib/auth";
 import { hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { ensureDemoMarketHistory } from "@/lib/demo-history-store";
+import { demoHistoryNeedsDailyRebuild } from "@/lib/demo-history";
 import { holdingValueGBP, valueChangeOverRange, todayISODate, withDefaultFxRates } from "@/lib/format";
 import type {
   Account,
@@ -109,7 +110,8 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // redirecting, and this background pass heals direct /dashboard visits.
   if (isDemoUserId(userId)) {
     const demoRates = withDefaultFxRates(fx.rates);
-    if (hasDemoSeedPlaceholders(holdingRows) || holdingRows.some((holding) => holding.historyBackfilledAt == null)) {
+    const sparseDemoHistory = demoHistoryNeedsDailyRebuild(totalSnapshots.length);
+    if (hasDemoSeedPlaceholders(holdingRows) || sparseDemoHistory || holdingRows.some((holding) => holding.historyBackfilledAt == null)) {
       const repairDemo = async () => {
         let rows = holdingRows;
         if (hasDemoSeedPlaceholders(rows)) {
@@ -121,8 +123,8 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
             });
           }
         }
-        if (rows.some((holding) => holding.historyBackfilledAt == null)) {
-          await ensureDemoMarketHistory(userId, rows, { rates: demoRates }).catch(() => null);
+        if (sparseDemoHistory || rows.some((holding) => holding.historyBackfilledAt == null)) {
+          await ensureDemoMarketHistory(userId, rows, { rates: demoRates, force: sparseDemoHistory }).catch(() => null);
         }
       };
       try {

@@ -5,10 +5,10 @@ import { readBenchmarkSeries } from "@/lib/benchmark";
 import {
   buildDemoHistory,
   buildDemoHistoryFromSeries,
+  dailyDates,
   demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsRebuild,
-  weeklyDates,
   DEMO_HISTORY_YEARS,
   type DemoHistoryHolding,
   type DemoHistoryRows,
@@ -34,10 +34,10 @@ let marketPathCache: { at: number; points: DemoMarketPoint[] } | null = null;
 let marketPathInFlight: Promise<DemoMarketPoint[]> | null = null;
 
 /**
- * First date the demo history can ask for (the oldest weekly point, minus a
- * buffer so the resampler always has a close at or before it). The benchmark
- * table holds daily closes back to 2020; reading all of them on every cold
- * seed was most of the demo's setup time for points the chart never draws.
+ * First date the demo history can ask for (the oldest point, minus a buffer so
+ * the resampler always has a close at or before it). The benchmark table holds
+ * daily closes back to 2020; reading all of them on every cold seed was most of
+ * the demo's setup time for points the chart never draws.
  */
 function marketPathFrom(): string {
   const from = new Date();
@@ -171,9 +171,10 @@ export async function loadDemoMarketSeries(
 export async function ensureDemoMarketHistory(
   userId: string,
   rows: readonly DemoMarketHolding[],
-  opts?: { rates?: Record<string, number>; now?: Date },
+  opts?: { rates?: Record<string, number>; now?: Date; force?: boolean },
 ): Promise<{ patches: Map<string, DemoMarketHistoryPatch>; changed: boolean }> {
-  if (!rows.length || !rows.some((row) => row.historyBackfilledAt == null)) {
+  const needsBackfill = rows.some((row) => row.historyBackfilledAt == null);
+  if (!rows.length || (!opts?.force && !needsBackfill)) {
     return { patches: new Map(), changed: false };
   }
   const now = opts?.now ?? new Date();
@@ -245,7 +246,7 @@ export async function topUpDemoHistory(
   if (!demoHistoryIncomplete(holdingRows, pointsByHolding)) return false;
 
   const marketPath = await loadDemoMarketPath();
-  const history = buildDemoHistory(userId, holdingRows, weeklyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  const history = buildDemoHistory(userId, holdingRows, dailyDates(DEMO_HISTORY_YEARS), rates, marketPath);
   const db = getDb();
   await Promise.all([
     db.insert(snapshots).values(history.snapshotRows).onConflictDoNothing(),
@@ -277,7 +278,7 @@ async function rewriteDemoHistory(
   rates: Record<string, number>,
 ): Promise<void> {
   const marketPath = await loadDemoMarketPath();
-  const history = buildDemoHistory(userId, holdingRows, weeklyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  const history = buildDemoHistory(userId, holdingRows, dailyDates(DEMO_HISTORY_YEARS), rates, marketPath);
   await writeDemoHistory(userId, history);
 }
 
