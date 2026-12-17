@@ -149,15 +149,21 @@ export const transactions = pgTable("transactions", {
 }));
 
 /**
- * One retirement projection per user. Only user inputs are stored: rates that
- * change with the tax year live in the versioned rulesets
- * (lib/retirement-rules.ts), referenced by `rulesetVersion`, and the State
- * Pension amount is a nullable override (null = full rate from the ruleset),
- * so a tax-year rollover never needs a migration and no derived £ figure can
- * go stale in a row.
+ * Named retirement plan profiles. A user can keep several what-if profiles
+ * ("Retire at 64", "Save £200 more") and one is active at a time; the active
+ * profile drives the sidebar, the Retirement page and the dashboard widget.
+ * Only user inputs are stored: rates that change with the tax year live in the
+ * versioned rulesets (lib/retirement-rules.ts), referenced by `rulesetVersion`,
+ * and the State Pension amount is a nullable override (null = full rate from
+ * the ruleset), so a tax-year rollover never needs a migration and no derived
+ * £ figure can go stale in a row.
  */
-export const retirementPlans = pgTable("retirement_plans", {
-  userId: text("user_id").primaryKey(),
+export const retirementPlanProfiles = pgTable("retirement_plans", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  isActive: integer("is_active").notNull().default(0),
+  sortOrder: integer("sort_order").notNull().default(0),
   currentAge: integer("current_age").notNull(),
   retireAge: integer("retire_age").notNull(),
   planToAge: integer("plan_to_age").notNull(),
@@ -169,8 +175,9 @@ export const retirementPlans = pgTable("retirement_plans", {
   includeStatePension: integer("include_state_pension").notNull().default(1),
   statePensionMonthly: money("state_pension_monthly"),
   rulesetVersion: text("ruleset_version").notNull(),
+  createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
-});
+}, (t) => ({ userIdIdx: index("retirement_plans_user_id_idx").on(t.userId) }));
 
 export const watchlistItems = pgTable("watchlist_items", {
   id: text("id").primaryKey(),

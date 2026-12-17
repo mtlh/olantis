@@ -12,20 +12,16 @@ import {
   YAxis,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { fmtGBP, gbpAxisFormatter, holdingCostGBP, holdingValueGBP, holdingsCostGBP, holdingsValueGBP, withDefaultFxRates } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { useChartAnimation } from "@/lib/use-chart-animation";
 import {
-  DEFAULT_RETIREMENT_PLAN,
   classifyRetirementAccount,
   projectRetirement,
   retirementPlanError,
   type RetirementBucketInput,
   type RetirementPlan,
 } from "@/lib/retirement";
-import { statePensionMonthly } from "@/lib/retirement-rules";
 import { useWorkspaceBootstrap } from "@/lib/store";
 import { RetirementIncomeBreakdown, RETIREMENT_KIND_COLORS } from "@/components/RetirementIncomeBreakdown";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
@@ -43,52 +39,16 @@ function percent(fraction: number): string {
   return `${(fraction * 100).toFixed(1)}%`;
 }
 
-export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChange }: {
+export function RetirementPanel({ currentValue, plan }: {
   currentValue: number;
-  /** Shared with the Retirement sidebar panel; falls back to local state when omitted. */
-  plan?: RetirementPlan;
-  onPlanChange?: (plan: RetirementPlan) => void;
+  /** Shared with the Retirement sidebar panel, where the plan is edited. */
+  plan: RetirementPlan;
 }) {
   const boot = useWorkspaceBootstrap();
   const palette = usePalette();
-  const [localDraft, setLocalDraft] = useState<RetirementPlan>(() => boot?.retirementPlan ?? DEFAULT_RETIREMENT_PLAN);
-  const draft = controlledPlan ?? localDraft;
   const [moneyMode, setMoneyMode] = useState<MoneyMode>("today");
-  const [saveHint, setSaveHint] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [saveTimer, setSaveTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   const color = (index: number) => palette.at(index)?.value ?? FALLBACK_COLORS[index];
-
-  const savePlan = async (nextPlan: RetirementPlan) => {
-    try {
-      const response = await fetch("/api/retirement", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(nextPlan),
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(data?.error ?? "Could not save");
-      }
-      setSaveHint("Saved");
-      setSaveError("");
-    } catch (e) {
-      setSaveHint("");
-      setSaveError(e instanceof Error ? e.message : "Could not save your plan — it will retry on your next change.");
-    }
-  };
-
-  const update = (patch: Partial<RetirementPlan>) => {
-    const next = { ...draft, ...patch };
-    if (onPlanChange) onPlanChange(next);
-    else setLocalDraft(next);
-    setSaveHint("");
-    if (saveTimer != null) clearTimeout(saveTimer);
-    if (retirementPlanError(next) == null) {
-      setSaveTimer(setTimeout(() => void savePlan(next), 700));
-    }
-  };
 
   // Split today's pot by account type from the workspace itself: each
   // portfolio (plus direct holdings) is classified by the names around it,
@@ -131,23 +91,22 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
     return buckets;
   }, [boot]);
 
-  const planError = retirementPlanError(draft);
+  const planError = retirementPlanError(plan);
   const projection = useMemo(
-    () => projectRetirement({ ...draft, currentPot: Math.max(0, currentValue), buckets: accountBuckets }),
-    [draft, currentValue, accountBuckets],
+    () => projectRetirement({ ...plan, currentPot: Math.max(0, currentValue), buckets: accountBuckets }),
+    [plan, currentValue, accountBuckets],
   );
   const valid = projection.valid ? projection : null;
   const laterProjection = useMemo(() => {
-    if (draft.retireAge + 3 >= draft.planToAge) return null;
-    const later = projectRetirement({ ...draft, retireAge: draft.retireAge + 3, currentPot: Math.max(0, currentValue), buckets: accountBuckets });
+    if (plan.retireAge + 3 >= plan.planToAge) return null;
+    const later = projectRetirement({ ...plan, retireAge: plan.retireAge + 3, currentPot: Math.max(0, currentValue), buckets: accountBuckets });
     return later.valid ? later : null;
-  }, [draft, currentValue, accountBuckets]);
+  }, [plan, currentValue, accountBuckets]);
 
   const ruleset = projection.ruleset;
-  const fullPension = statePensionMonthly(ruleset);
-  const target = draft.targetIncomeMonthly;
+  const target = plan.targetIncomeMonthly;
   const required = valid?.requiredMonthlyForTarget ?? null;
-  const extraNeeded = required != null && target != null ? required - draft.monthlyContribution : null;
+  const extraNeeded = required != null && target != null ? required - plan.monthlyContribution : null;
   const hasWithdrawal = (valid?.withdrawalMonthlyToday ?? 0) > 0;
   const lastsToAge = valid?.lastsToAge ?? null;
 
@@ -157,34 +116,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
     () => gbpAxisFormatter((series ?? []).flatMap((point) => [point.expected, point.cautious, point.optimistic])),
     [series],
   );
-  const ageTicks = [...new Set([draft.currentAge, draft.retireAge, draft.planToAge])];
-
-  const sliderField = (
-    label: string,
-    display: string,
-    value: number,
-    min: number,
-    max: number,
-    step: number,
-    onChange: (next: number) => void,
-  ) => (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        <Label>{label}</Label>
-        <span className="text-sm tabular-nums text-white">{display}</span>
-      </div>
-      <input
-        type="range"
-        aria-label={label}
-        className="mt-2 w-full accent-emerald-400"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-    </div>
-  );
+  const ageTicks = [...new Set([plan.currentAge, plan.retireAge, plan.planToAge])];
 
   return (
     <div className="space-y-8">
@@ -195,13 +127,13 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
       <section aria-label="Retirement projection summary" className="border-y border-white/[0.06] py-4">
         <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10">
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <p className="text-[11px] text-zinc-500">Projected monthly income (gross, before tax) · from age {draft.retireAge}</p>
+            <p className="text-[11px] text-zinc-500">Projected monthly income (gross, before tax) · from age {plan.retireAge}</p>
             {valid ? (
               <div
                 className="group relative mt-2 w-full max-w-md cursor-help"
                 tabIndex={0}
                 role="img"
-                aria-label={`Total projected gross income ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money (${valid.incomeBreakdown.filter((entry) => entry.grossMonthlyToday > 0).map((entry) => `${entry.label} ${fmtGBP(roundMoney(entry.grossMonthlyToday))}`).join(", ")}), estimated tax ${fmtGBP(roundMoney(valid.estimatedTaxMonthlyToday))} per month, net ${fmtGBP(roundMoney(valid.netMonthlyToday))} per month, at ${(draft.withdrawalRate * 100).toFixed(1)}% of the pot at ${draft.retireAge} a year, rising with inflation`}
+                aria-label={`Total projected gross income ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money (${valid.incomeBreakdown.filter((entry) => entry.grossMonthlyToday > 0).map((entry) => `${entry.label} ${fmtGBP(roundMoney(entry.grossMonthlyToday))}`).join(", ")}), estimated tax ${fmtGBP(roundMoney(valid.estimatedTaxMonthlyToday))} per month, net ${fmtGBP(roundMoney(valid.netMonthlyToday))} per month, at ${(plan.withdrawalRate * 100).toFixed(1)}% of the pot at ${plan.retireAge} a year, rising with inflation`}
               >
                 <p className="text-[28px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[32px]">
                   {fmtGBP(roundMoney(valid.totalMonthlyToday))}
@@ -241,7 +173,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                         <span className="font-medium tabular-nums text-emerald-400">{fmtGBP(roundMoney(valid.netMonthlyToday))}/mo</span>
                       </div>
                       <p className="mt-2 text-[10px] leading-snug text-zinc-500">
-                        In today’s money — {(draft.withdrawalRate * 100).toFixed(1)}% of the pot at {draft.retireAge} a year, rising with inflation. Full split below in the visualisations.
+                        In today’s money — {(plan.withdrawalRate * 100).toFixed(1)}% of the pot at {plan.retireAge} a year, rising with inflation. Full split below in the visualisations.
                       </p>
                     </div>
                     <p className="mt-2 text-[11px] leading-snug text-zinc-500">
@@ -259,7 +191,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
           </div>
 
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
-            <p className="text-[11px] text-zinc-500">Pot at {draft.retireAge}</p>
+            <p className="text-[11px] text-zinc-500">Pot at {plan.retireAge}</p>
             <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
               {valid ? fmtGBP(roundMoney(valid.potAtRetirement)) : "—"}
             </p>
@@ -274,8 +206,8 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
               {fmtGBP(roundMoney(Math.max(0, currentValue)))}
             </p>
             <p className="mt-1 text-[11px] leading-snug text-zinc-500">
-              {draft.monthlyContribution > 0
-                ? `Growing with ${fmtGBP(roundMoney(draft.monthlyContribution))}/mo added`
+              {plan.monthlyContribution > 0
+                ? `Growing with ${fmtGBP(roundMoney(plan.monthlyContribution))}/mo added`
                 : "No monthly contributions set yet"}
             </p>
           </div>
@@ -283,13 +215,13 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">Lasts to</p>
             <p className={`mt-2 text-lg font-medium leading-none tracking-tight tabular-nums sm:text-xl ${hasWithdrawal && lastsToAge == null ? "text-emerald-400" : lastsToAge != null ? "text-amber-300" : "text-zinc-400"}`}>
-              {hasWithdrawal ? (lastsToAge == null ? `${draft.planToAge} ✓` : String(lastsToAge)) : "—"}
+              {hasWithdrawal ? (lastsToAge == null ? `${plan.planToAge} ✓` : String(lastsToAge)) : "—"}
             </p>
             <p className="mt-1 text-[11px] leading-snug text-zinc-500">
               {hasWithdrawal && valid
                 ? lastsToAge == null
-                  ? `At ${(draft.withdrawalRate * 100).toFixed(1)}%/yr, ${fmtGBP(roundMoney(valid.potAtPlanAgeToday))} left at ${draft.planToAge}`
-                  : `Runs out at ${(draft.withdrawalRate * 100).toFixed(1)}%/yr, before ${draft.planToAge}`
+                  ? `At ${(plan.withdrawalRate * 100).toFixed(1)}%/yr, ${fmtGBP(roundMoney(valid.potAtPlanAgeToday))} left at ${plan.planToAge}`
+                  : `Runs out at ${(plan.withdrawalRate * 100).toFixed(1)}%/yr, before ${plan.planToAge}`
                 : "—"}
             </p>
           </div>
@@ -300,8 +232,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
         <RetirementIncomeBreakdown projection={valid} currentValue={currentValue} />
       )}
 
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
-        <div className="min-w-0 xl:pr-8">
+      <div className="min-w-0">
           <Card className="panel [--card-spacing:--spacing(5)]">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <CardTitle className="min-w-0 truncate text-[15px] font-medium text-white">Pot over time — build up, then draw down</CardTitle>
@@ -343,7 +274,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                         <XAxis
                           dataKey="age"
                           type="number"
-                          domain={[draft.currentAge, draft.planToAge]}
+                          domain={[plan.currentAge, plan.planToAge]}
                           ticks={ageTicks}
                           tick={{ fontSize: 11, fill: "#8b8b94" }}
                           axisLine={false}
@@ -362,14 +293,14 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                           formatter={(value, name) => [fmtGBP(Number(value)), String(name)]}
                           contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff" }}
                         />
-                        <ReferenceLine x={draft.retireAge} stroke="rgba(161,161,170,0.5)" strokeDasharray="5 5" label={{ value: "Retire", fill: "#8b8b94", fontSize: 11, position: "insideTopRight" }} />
+                        <ReferenceLine x={plan.retireAge} stroke="rgba(161,161,170,0.5)" strokeDasharray="5 5" label={{ value: "Retire", fill: "#8b8b94", fontSize: 11, position: "insideTopRight" }} />
                         <Area type="monotone" dataKey="optimistic" name="Optimistic" stroke={color(2)} strokeWidth={1.5} strokeDasharray="2 4" fill={color(2)} fillOpacity={0.03} dot={false} isAnimationActive={animateSeries} activeDot={{ r: 4, fill: color(2), stroke: "#09090b", strokeWidth: 2 }} />
                         <Area type="monotone" dataKey="expected" name="Expected" stroke={color(0)} strokeWidth={2} fill="url(#retirementExpectedFill)" dot={false} isAnimationActive={animateSeries} activeDot={{ r: 5, fill: color(0), stroke: "#09090b", strokeWidth: 2 }} />
                         <Area type="monotone" dataKey="cautious" name="Cautious" stroke={color(1)} strokeWidth={1.5} strokeDasharray="5 4" fill={color(1)} fillOpacity={0.03} dot={false} isAnimationActive={animateSeries} activeDot={{ r: 4, fill: color(1), stroke: "#09090b", strokeWidth: 2 }} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                  <p className="mt-3 text-[11px] text-zinc-400">Each scenario withdraws {(draft.withdrawalRate * 100).toFixed(1)}% of its pot at retirement each year, rising with inflation. A line reaching £0 has run out before {draft.planToAge} — the height of the peak is the difference.</p>
+                  <p className="mt-3 text-[11px] text-zinc-400">Each scenario withdraws {(plan.withdrawalRate * 100).toFixed(1)}% of its pot at retirement each year, rising with inflation. A line reaching £0 has run out before {plan.planToAge} — the height of the peak is the difference.</p>
                 </>
               ) : (
                 <p className="py-10 text-center text-sm text-zinc-400">{planError ?? "Set valid ages to see the projection."}</p>
@@ -391,10 +322,10 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                     <span className="text-zinc-300">
                       To reach <span className="text-white">{fmtGBP(target)}/mo</span> in today’s money
                       {extraNeeded != null && extraNeeded > 0 && (
-                        <> — save <span className="text-amber-300">+{fmtGBP(roundMoney(extraNeeded))}/mo</span> instead of {fmtGBP(roundMoney(draft.monthlyContribution))}</>
+                        <> — save <span className="text-amber-300">+{fmtGBP(roundMoney(extraNeeded))}/mo</span> instead of {fmtGBP(roundMoney(plan.monthlyContribution))}</>
                       )}
                       {extraNeeded != null && extraNeeded <= 0 && (
-                        <> — you are <span className="text-emerald-400">on track</span> at {fmtGBP(roundMoney(draft.monthlyContribution))}/mo</>
+                        <> — you are <span className="text-emerald-400">on track</span> at {fmtGBP(roundMoney(plan.monthlyContribution))}/mo</>
                       )}
                       {extraNeeded == null && <> — not reachable even at £100,000/mo in this model</>}
                     </span>
@@ -406,7 +337,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                 {laterProjection && (
                   <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                     <span className="text-zinc-300">
-                      Retiring at <span className="text-white">{draft.retireAge + 3}</span> instead of {draft.retireAge} — income rises to{" "}
+                      Retiring at <span className="text-white">{plan.retireAge + 3}</span> instead of {plan.retireAge} — income rises to{" "}
                       <span className="text-emerald-400">{fmtGBP(roundMoney(laterProjection.withdrawalMonthlyToday))}/mo</span>
                     </span>
                     <span className="tabular-nums text-zinc-400">+{fmtGBP(roundMoney(laterProjection.withdrawalMonthlyToday - valid.withdrawalMonthlyToday))}/mo</span>
@@ -415,13 +346,13 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                 {valid.lastsToAge != null && (
                   <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                     <span className="text-zinc-300">
-                      At <span className="text-white">{(draft.withdrawalRate * 100).toFixed(1)}%/yr</span> the pot runs out at{" "}
+                      At <span className="text-white">{(plan.withdrawalRate * 100).toFixed(1)}%/yr</span> the pot runs out at{" "}
                       <span className="text-amber-300">{valid.lastsToAge}</span> — lower the withdrawal rate, retire later, or save more.
                     </span>
-                    <span className="tabular-nums text-zinc-400">{draft.planToAge - valid.lastsToAge} yrs short</span>
+                    <span className="tabular-nums text-zinc-400">{plan.planToAge - valid.lastsToAge} yrs short</span>
                   </li>
                 )}
-                {draft.includeStatePension && valid.statePensionMonthlyToday > 0 && (
+                {plan.includeStatePension && valid.statePensionMonthlyToday > 0 && (
                   <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                     <span className="text-zinc-300">
                       With State Pension from age {ruleset.statePensionAge} — total income{" "}
@@ -457,7 +388,7 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
                       <span className="ml-1 text-[11px] font-normal text-zinc-500">/mo today</span>
                     </p>
                     <p className="mt-1.5 text-[11px] tabular-nums text-zinc-500">
-                      {fmtGBP(roundMoney(scenario.potAtRetirement))} pot at {draft.retireAge}
+                      {fmtGBP(roundMoney(scenario.potAtRetirement))} pot at {plan.retireAge}
                     </p>
                   </div>
                 ))}
@@ -471,161 +402,6 @@ export function RetirementPanel({ currentValue, plan: controlledPlan, onPlanChan
               State Pension is shown at the full rate under {ruleset.label} (35 qualifying years) from age {ruleset.statePensionAge}; your own amount may differ.
             </p>
           </section>
-        </div>
-
-        <aside className="xl:border-l xl:border-white/[0.06] xl:pl-8" aria-labelledby="retirement-assumptions-heading">
-          <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-            <h2 id="retirement-assumptions-heading" className="text-[15px] font-medium text-white">Your assumptions</h2>
-            <span className="text-[11px] tabular-nums text-zinc-500">{saveError ? "Not saved" : saveHint || "Autosaves"}</span>
-          </div>
-          <div className="space-y-5 pt-4">
-            <div id="retirement-timeline" className="space-y-5">
-              {sliderField("Current age", String(draft.currentAge), draft.currentAge, 18, 90, 1, (value) => update({ currentAge: Math.round(value) }))}
-              {sliderField("Retire at", String(draft.retireAge), draft.retireAge, 30, 90, 1, (value) => update({ retireAge: Math.round(value) }))}
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="retirement-plan-to">Plan to age</Label>
-                  <span className="text-sm tabular-nums text-white">{draft.planToAge}</span>
-                </div>
-                <input
-                  id="retirement-plan-to"
-                  type="range"
-                  aria-label="Plan to age"
-                  className="mt-2 w-full accent-emerald-400"
-                  min={50}
-                  max={100}
-                  step={1}
-                  value={draft.planToAge}
-                  onChange={(event) => update({ planToAge: Math.round(Number(event.target.value)) })}
-                />
-              </div>
-            </div>
-            <div id="retirement-contributions">
-              <Label htmlFor="retirement-contribution">Monthly contribution (£)</Label>
-              <Input
-                id="retirement-contribution"
-                type="number"
-                min="0"
-                step="50"
-                className="mt-1.5"
-                value={draft.monthlyContribution === 0 ? "" : draft.monthlyContribution}
-                placeholder="0"
-                onChange={(event) => update({ monthlyContribution: event.target.value === "" ? 0 : Number(event.target.value) })}
-              />
-              <input
-                type="range"
-                aria-label="Monthly contribution"
-                className="mt-2 w-full accent-emerald-400"
-                min={0}
-                max={3000}
-                step={50}
-                value={Math.min(draft.monthlyContribution, 3000)}
-                onChange={(event) => update({ monthlyContribution: Number(event.target.value) })}
-              />
-            </div>
-            <div id="retirement-assumptions" className="space-y-5">
-            <div>
-              <Label htmlFor="retirement-growth">Assumed growth (%)</Label>
-              <Input
-                id="retirement-growth"
-                type="number"
-                min="-5"
-                max="15"
-                step="0.5"
-                className="mt-1.5"
-                value={Number((draft.growthRate * 100).toFixed(1))}
-                onChange={(event) => update({ growthRate: Number(event.target.value) / 100 })}
-              />
-            </div>
-            <div>
-              <Label htmlFor="retirement-inflation">Assumed inflation (%)</Label>
-              <Input
-                id="retirement-inflation"
-                type="number"
-                min="0"
-                max="10"
-                step="0.5"
-                className="mt-1.5"
-                value={Number((draft.inflationRate * 100).toFixed(1))}
-                onChange={(event) => update({ inflationRate: Number(event.target.value) / 100 })}
-              />
-            </div>
-            <div>
-              <Label htmlFor="retirement-withdrawal">Withdrawal rate (%/yr)</Label>
-              <Input
-                id="retirement-withdrawal"
-                type="number"
-                min="0"
-                max="20"
-                step="0.1"
-                className="mt-1.5"
-                value={Number((draft.withdrawalRate * 100).toFixed(1))}
-                onChange={(event) => update({ withdrawalRate: Number(event.target.value) / 100 })}
-              />
-              <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
-                Share of the pot at {draft.retireAge} withdrawn each year, rising with inflation. 4% is a common rule of
-                thumb — higher pays more now but may run out sooner.
-              </p>
-            </div>
-            </div>
-            <div id="retirement-target-group">
-              <Label htmlFor="retirement-target">Target income (£/mo, today’s money)</Label>
-              <Input
-                id="retirement-target"
-                type="number"
-                min="0"
-                step="50"
-                className="mt-1.5"
-                value={draft.targetIncomeMonthly ?? ""}
-                placeholder="Optional"
-                onChange={(event) => update({ targetIncomeMonthly: event.target.value === "" ? null : Number(event.target.value) })}
-              />
-            </div>
-            <div id="retirement-state-pension-group">
-              <div className="flex items-center justify-between gap-3">
-                <Label>State Pension</Label>
-                <SegmentedControl<"on" | "off">
-                  ariaLabel="Include State Pension"
-                  value={draft.includeStatePension ? "on" : "off"}
-                  onChange={(value) => update({ includeStatePension: value === "on" })}
-                  options={[
-                    { value: "on", label: "On" },
-                    { value: "off", label: "Off" },
-                  ]}
-                />
-              </div>
-              {draft.includeStatePension && (
-                <div className="mt-3">
-                  <Label htmlFor="retirement-state-pension">State Pension (£/mo)</Label>
-                  <Input
-                    id="retirement-state-pension"
-                    type="number"
-                    min="0"
-                    step="10"
-                    className="mt-1.5"
-                    value={draft.statePensionMonthly ?? ""}
-                    placeholder={fmtGBP(roundMoney(fullPension))}
-                    onChange={(event) => update({ statePensionMonthly: event.target.value === "" ? null : Number(event.target.value) })}
-                  />
-                  <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
-                    {ruleset.label} full rate from age {ruleset.statePensionAge}. Leave blank for the full rate, or set your own expected amount.
-                    {draft.statePensionMonthly != null && (
-                      <button type="button" className="ml-1 text-zinc-300 underline-offset-2 hover:underline" onClick={() => update({ statePensionMonthly: null })}>
-                        Use full rate
-                      </button>
-                    )}
-                  </p>
-                </div>
-              )}
-            </div>
-            <p className="text-[11px] leading-relaxed text-zinc-400">
-              Your current pot ({fmtGBP(roundMoney(Math.max(0, currentValue)))}) is read live from your workspace total — it updates itself.
-              Everything on this page is saved to your account.
-            </p>
-            {saveError && <p role="alert" className="text-xs text-amber-300">{saveError}</p>}
-            {planError && <p role="alert" className="text-xs text-amber-300">{planError}</p>}
-          </div>
-        </aside>
       </div>
     </div>
   );

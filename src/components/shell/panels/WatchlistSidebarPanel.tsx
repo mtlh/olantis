@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +57,6 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
   const { items: storedItems, hiddenIds, loading, saving, removingId, error, quotes, range, charts, stats } = useWatchlistState();
   const palette = usePalette();
   const items = storedItems ?? EMPTY_ITEMS;
-  const [adding, setAdding] = useState(false);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>(EMPTY_RESULTS);
   const [searching, setSearching] = useState(false);
@@ -77,13 +76,6 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
   const message = addedSymbol && items.some((item) => item.symbol === addedSymbol)
     ? `${addedSymbol} added to your watchlist.`
     : "";
-
-  const toggleAdd = () => {
-    setAdding((open) => !open);
-    setFormError("");
-    setResults(EMPTY_RESULTS);
-    clearWatchlistError();
-  };
 
   const runSearch = async (event: FormEvent) => {
     event.preventDefault();
@@ -126,7 +118,7 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
     }
     setSymbolQuery("");
     setResults(EMPTY_RESULTS);
-    setAdding(false);
+    clearWatchlistError();
     onClearQuery();
     setAddedSymbol(outcome.item.symbol);
   };
@@ -158,71 +150,57 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
       <PanelTop
         title="Watchlist"
         meta={items.length > 0 ? `${shownCount} on chart` : undefined}
-        actions={(
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={toggleAdd}
-            aria-label={adding ? "Close add symbol" : "Add symbol"}
-            aria-expanded={adding}
-            title={adding ? "Close" : "Add symbol"}
-            className={adding ? "bg-white/10 text-white hover:bg-white/15" : "text-zinc-400 hover:text-white"}
-          >
-            {adding ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          </Button>
-        )}
       />
 
-      {adding && (
-        <form
-          onSubmit={(event) => { void runSearch(event); }}
-          className="mb-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2"
-        >
-          <div className="flex items-center gap-1.5">
-            <Input
-              value={symbolQuery}
-              onChange={(event) => setSymbolQuery(event.target.value)}
-              placeholder="Ticker or company"
-              aria-label="Search symbols to add"
-              autoComplete="off"
-              autoFocus
-              className="h-8 min-w-0 flex-1 border-white/10 bg-white/[0.04] text-xs"
-            />
-            <Button type="submit" size="sm" disabled={!symbolQuery.trim() || searching} className="shrink-0">
-              {searching ? "Finding…" : "Find"}
-            </Button>
-          </div>
-          {results.length > 0 && (
-            <div className="mt-1.5 space-y-0.5">
-              {results.map((result) => (
-                <button
-                  key={`${result.symbol}:${result.exchange ?? ""}`}
-                  type="button"
-                  disabled={saving}
-                  onClick={() => { void add(result); }}
-                  className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-50"
-                >
-                  <BrandIcon symbol={result.symbol} name={result.name} exchange={result.exchange} currency={result.currency} size={22} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-medium text-white">{result.symbol}</span>
-                    <span className="block truncate text-[9px] text-zinc-500">{result.name}</span>
+      <form
+        onSubmit={(event) => { void runSearch(event); }}
+        className="mb-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2"
+      >
+        <div className="flex items-center gap-1.5">
+          <Input
+            value={symbolQuery}
+            onChange={(event) => {
+              setSymbolQuery(event.target.value);
+              clearWatchlistError();
+            }}
+            placeholder="Ticker or company"
+            aria-label="Search symbols to add"
+            autoComplete="off"
+            className="h-8 min-w-0 flex-1 border-white/10 bg-white/[0.04] text-xs"
+          />
+          <Button type="submit" size="sm" disabled={!symbolQuery.trim() || searching} className="shrink-0">
+            {searching ? "Finding…" : "Find"}
+          </Button>
+        </div>
+        {results.length > 0 && (
+          <div className="mt-1.5 space-y-0.5">
+            {results.map((result) => (
+              <button
+                key={`${result.symbol}:${result.exchange ?? ""}`}
+                type="button"
+                disabled={saving}
+                onClick={() => { void add(result); }}
+                className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-50"
+              >
+                <BrandIcon symbol={result.symbol} name={result.name} exchange={result.exchange} currency={result.currency} size={22} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] font-medium text-white">{result.symbol}</span>
+                  <span className="block truncate text-[9px] text-zinc-500">{result.name}</span>
+                </span>
+                {result.price != null && (
+                  <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">
+                    {fmtPrice(result.price, result.currency)}
                   </span>
-                  {result.price != null && (
-                    <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">
-                      {fmtPrice(result.price, result.currency)}
-                    </span>
-                  )}
-                  <Plus className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          )}
-          {alert && <p role="alert" className="mt-1.5 px-1 text-[10px] leading-snug text-amber-300">{alert}</p>}
-        </form>
-      )}
+                )}
+                <Plus className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
+        {alert && <p role="alert" className="mt-1.5 px-1 text-[10px] leading-snug text-amber-300">{alert}</p>}
+      </form>
 
       {message && <p role="status" className="mb-2 px-1 text-[10px] text-emerald-300">{message}</p>}
-      {!adding && alert && <p role="alert" className="mb-2 px-1 text-[10px] leading-snug text-amber-300">{alert}</p>}
 
       <PanelSection first label="All symbols" meta={items.length > 0 ? `${shownCount} shown` : undefined}>
         {isLoading ? (
@@ -236,7 +214,7 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
         ) : items.length === 0 ? (
           <PanelEmpty
             title="No symbols yet"
-            description="Use + above to find a ticker or company and start your watchlist."
+            description="Find a ticker or company above to start your watchlist."
           />
         ) : visibleItems.length === 0 ? (
           <PanelEmpty

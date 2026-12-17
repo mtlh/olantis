@@ -38,8 +38,8 @@ import {
   type BreakdownSkeletonRow,
 } from "@/components/dashboard/OverviewSkeleton";
 import { usePalette } from "@/lib/palette";
-import { DEFAULT_RETIREMENT_PLAN, type RetirementPlan } from "@/lib/retirement";
 import { filterByRange, fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import { useRetirementPlan } from "@/lib/use-retirement-plan";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
 import type { HoldingFormData } from "@/components/dashboard/HoldingDialog";
@@ -1096,7 +1096,6 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   useBrandIconWarmup({ providers, portfolios, holdings: allHoldingsList });
   const { settings } = useSettings();
   const palette = usePalette();
-  const boot = useWorkspaceBootstrap();
   const [hiddenPerformanceSeries, setHiddenPerformanceSeries] = useState<ReadonlySet<string>>(() => new Set());
   const togglePerformanceSeries = useCallback((key: string) => {
     setHiddenPerformanceSeries((previous) => {
@@ -1107,11 +1106,20 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     });
   }, []);
   const resetPerformanceSeries = useCallback(() => setHiddenPerformanceSeries(new Set()), []);
-  // The sidebar panel and the Retirement page share one controlled plan, so a
-  // slider change on the canvas updates the panel's jump values immediately.
-  const [retirementOverride, setRetirementOverride] = useState<RetirementPlan | null>(null);
-  const retirementPlan = retirementOverride ?? boot?.retirementPlan ?? DEFAULT_RETIREMENT_PLAN;
-  const changeRetirementPlan = useCallback((next: RetirementPlan) => setRetirementOverride(next), []);
+  // The sidebar panel and the Retirement page share one controlled plan, with
+  // autosave handled here so edits work from either surface.
+  const {
+    plans: retirementPlans,
+    activePlan: retirementPlan,
+    updatePlan: changeRetirementPlan,
+    selectPlan: selectRetirementPlan,
+    createPlan: createRetirementPlan,
+    duplicatePlan: duplicateRetirementPlan,
+    renamePlan: renameRetirementPlan,
+    deletePlan: deleteRetirementPlan,
+    saveHint: retirementSaveHint,
+    saveError: retirementSaveError,
+  } = useRetirementPlan();
   const { dashboards, ready: dashboardsReady, error: dashboardsError, create: createDashboard, update: updateDashboard, remove: removeDashboard } = useDashboards();
   const activeDashboard = useMemo(
     () => (activeDashboardId ? dashboards.find((dashboard) => dashboard.id === activeDashboardId) ?? null : null),
@@ -1583,7 +1591,15 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         benchmark={benchmark}
         onBenchmarkChange={setBenchmark}
         performanceChanges={performanceChanges}
-        retirementPlan={retirementPlan} />
+        retirementPlans={retirementPlans}
+        onRetirementPlanChange={changeRetirementPlan}
+        onSelectRetirementPlan={selectRetirementPlan}
+        onCreateRetirementPlan={createRetirementPlan}
+        onDuplicateRetirementPlan={duplicateRetirementPlan}
+        onRenameRetirementPlan={renameRetirementPlan}
+        onDeleteRetirementPlan={deleteRetirementPlan}
+        retirementSaveHint={retirementSaveHint}
+        retirementSaveError={retirementSaveError} />
       ) : (
         <SidebarPlaceholder />
       )}
@@ -1613,8 +1629,16 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
             </section>
           ) : section === "retirement" ? (
             <section className="space-y-5">
-              <PageHeader title="Retirement" />
-              <RetirementPanel currentValue={totalValue} plan={retirementPlan} onPlanChange={changeRetirementPlan} />
+              <PageHeader
+                title="Retirement"
+                titleAdornment={(
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-normal text-zinc-400">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                    {retirementPlan.name}
+                  </span>
+                )}
+              />
+              <RetirementPanel currentValue={totalValue} plan={retirementPlan} />
             </section>
           ) : section === "performance" ? (
             <PerformanceChart
@@ -1658,6 +1682,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
                 onOpenProvider={selectProvider}
                 onOpenPortfolio={selectPortfolio}
                 onSelectHolding={selectHolding}
+                retirementPlan={retirementPlan}
                 onViewGoals={goToGoals}
                 onViewRetirement={goToRetirement}
                 onEdit={() => openEditDashboard(activeDashboard)}

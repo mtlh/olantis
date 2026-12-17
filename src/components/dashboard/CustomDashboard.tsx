@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { holdingValueGBP, fmtGBP, fmtPct, fmtSignedGBP, percentOf, plural, type FxRates, type ValueChange } from "@/lib/format";
 import { dashboardWidgetDefinition, type DashboardWidget } from "@/lib/dashboards";
 import type { Holding, Portfolio, SavedDashboard, Transaction } from "@/lib/store";
+import type { RetirementPlan } from "@/lib/retirement";
 import { cn } from "@/lib/utils";
 
 type CustomDashboardProps = {
@@ -52,6 +53,7 @@ type CustomDashboardProps = {
   onOpenProvider: (id: string) => void;
   onOpenPortfolio: (id: string) => void;
   onSelectHolding: (holding: Holding) => void;
+  retirementPlan: RetirementPlan;
   onViewGoals: () => void;
   onViewRetirement: () => void;
   onEdit: () => void;
@@ -245,6 +247,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
     dateFormat,
     showTradeMarkers,
     onSelectHolding,
+    retirementPlan,
     onViewGoals,
     onViewRetirement,
     onEdit,
@@ -292,7 +295,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
       case "retirement":
         return (
           <WidgetSurface>
-            <DashboardRetirementCard currentValue={totalValue} onViewRetirement={onViewRetirement} />
+            <DashboardRetirementCard currentValue={totalValue} plan={retirementPlan} onViewRetirement={onViewRetirement} />
           </WidgetSurface>
         );
       case "freshness":

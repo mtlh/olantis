@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useEffectEvent, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { DEFAULT_FX_RATES, holdingValueGBP, holdingsValueGBP, withDefaultFxRates, type FxRates, type ValueChange } from "@/lib/format";
 import type { DashboardWidget } from "@/lib/dashboards";
-import type { RetirementPlan } from "@/lib/retirement";
+import type { RetirementPlanProfile } from "@/lib/retirement";
 import { DEFAULT_SETTINGS, normalizeSettings, type AppSettings } from "@/lib/settings";
 import { bySortOrder } from "@/lib/utils";
 
@@ -62,8 +62,8 @@ export type WorkspaceBootstrap = {
   transactions?: Transaction[];
   /** Deferred after paint; GoalPanel / DashboardGoalCard fetch via /api/goals when undefined. */
   goals?: Goal[];
-  /** The user's single retirement plan (one row), or null when none saved yet. */
-  retirementPlan: RetirementPlan | null;
+  /** The user's named retirement plan profiles, ordered; empty until the first edit. */
+  retirementPlans: RetirementPlanProfile[];
   settings: Record<string, unknown>;
   fx: { date: string | null; rates: FxRates };
   /**

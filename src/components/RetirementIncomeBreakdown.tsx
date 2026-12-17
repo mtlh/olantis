@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Info } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { fmtGBP } from "@/lib/format";
@@ -93,7 +94,34 @@ export function RetirementIncomeBreakdown({
         }
       />
 
-      <Card className="panel [--card-spacing:--spacing(5)]">
+      <Card className="panel relative [--card-spacing:--spacing(5)]">
+        <Popover>
+          <PopoverTrigger
+            aria-label={`How tax is estimated · ${ruleset.label}`}
+            className="absolute right-3 top-3 z-10 grid h-7 w-7 place-items-center rounded-full text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40 data-popup-open:bg-white/[0.06] data-popup-open:text-white"
+          >
+            <Info aria-hidden="true" className="h-4 w-4" />
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            sideOffset={4}
+            className="w-[min(22rem,calc(100vw-2rem))] p-4"
+          >
+            <p className="text-xs font-medium text-white">
+              How tax is estimated <span className="font-normal text-zinc-500">· {ruleset.label}</span>
+            </p>
+            <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
+              Expected scenario, today’s money. Tax is estimated for a year once State Pension is in payment under {ruleset.label}:{" "}
+              pension withdrawals and State Pension are taxed as income (Personal Allowance {fmtGBP(Math.round(ruleset.personalAllowance))}, tapered above{" "}
+              {fmtGBP(Math.round(ruleset.personalAllowanceTaperThreshold))}; 20% to {fmtGBP(Math.round(ruleset.higherRateThreshold))}, 40% to{" "}
+              {fmtGBP(Math.round(ruleset.additionalRateThreshold))}, then 45% — the next £1 of pension income is taxed at{" "}
+              {(projection.marginalIncomeTaxRate * 100).toFixed(1)}% overall). ISA withdrawals are tax-free. GIA and unclassified holdings are
+              treated as taxable sales: CGT at {(ruleset.cgtBasicRate * 100).toFixed(1)}%/{(ruleset.cgtHigherRate * 100).toFixed(1)}% on the
+              estimated gain share above the {fmtGBP(Math.round(ruleset.cgtAnnualExemptAmount))} yearly exempt amount. Pension withdrawals are
+              assumed fully taxable (the 25% tax-free cash is not modelled).
+            </p>
+          </PopoverContent>
+        </Popover>
         <CardContent>
           <div key={view} className="space-panel-enter">
             {view === "split" && (
@@ -161,7 +189,7 @@ export function RetirementIncomeBreakdown({
 
                   <ul
                     aria-label="Income sources"
-                    className="min-w-0"
+                    className="min-w-0 pr-7"
                     onMouseLeave={() => { setActiveKind(null); }}
                   >
                     {grossItems.map((entry) => {
@@ -207,7 +235,7 @@ export function RetirementIncomeBreakdown({
 
             {view === "takeHome" && (
               <>
-                <ul aria-label="Take-home income by source" className="space-y-4">
+                <ul aria-label="Take-home income by source" className="space-y-4 pr-7">
                   {grossItems.map((entry) => {
                     const net = Math.max(0, entry.netMonthlyToday);
                     const tax = Math.max(0, entry.estimatedTaxMonthlyToday);
@@ -261,7 +289,7 @@ export function RetirementIncomeBreakdown({
             )}
 
             {view === "detail" && (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto pr-7">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
                     <tr className="border-b border-white/[0.06] text-left text-[11px] font-normal text-zinc-500">
@@ -309,25 +337,6 @@ export function RetirementIncomeBreakdown({
           </div>
         </CardContent>
       </Card>
-
-      <details className="group rounded-xl border border-white/[0.055] bg-white/[0.02] px-4 py-3 text-[11px] text-zinc-400">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-zinc-400 [&::-webkit-details-marker]:hidden">
-          <span>
-            How tax is estimated <span className="text-zinc-500">· {ruleset.label}</span>
-          </span>
-          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform group-open:rotate-180" />
-        </summary>
-        <p className="mt-3 leading-relaxed">
-          Expected scenario, today’s money. Tax is estimated for a year once State Pension is in payment under {ruleset.label}:{" "}
-          pension withdrawals and State Pension are taxed as income (Personal Allowance {fmtGBP(Math.round(ruleset.personalAllowance))}, tapered above{" "}
-          {fmtGBP(Math.round(ruleset.personalAllowanceTaperThreshold))}; 20% to {fmtGBP(Math.round(ruleset.higherRateThreshold))}, 40% to{" "}
-          {fmtGBP(Math.round(ruleset.additionalRateThreshold))}, then 45% — the next £1 of pension income is taxed at{" "}
-          {(projection.marginalIncomeTaxRate * 100).toFixed(1)}% overall). ISA withdrawals are tax-free. GIA and unclassified holdings are
-          treated as taxable sales: CGT at {(ruleset.cgtBasicRate * 100).toFixed(1)}%/{(ruleset.cgtHigherRate * 100).toFixed(1)}% on the
-          estimated gain share above the {fmtGBP(Math.round(ruleset.cgtAnnualExemptAmount))} yearly exempt amount. Pension withdrawals are
-          assumed fully taxable (the 25% tax-free cash is not modelled).
-        </p>
-      </details>
 
       {allUnclassified && (
         <p className="text-[11px] leading-relaxed text-zinc-500">
