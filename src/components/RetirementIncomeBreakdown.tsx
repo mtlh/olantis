@@ -1,0 +1,379 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Card, CardContent } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/shared/SegmentedControl";
+import { SectionHeading } from "@/components/shared/SectionHeading";
+import { fmtGBP } from "@/lib/format";
+import type { RetirementIncomeItem, RetirementIncomeKind, RetirementProjection } from "@/lib/retirement";
+import { cn } from "@/lib/utils";
+
+type IncomeView = "split" | "takeHome" | "detail";
+
+const VIEW_OPTIONS: ReadonlyArray<{ value: IncomeView; label: string }> = [
+  { value: "split", label: "Split" },
+  { value: "takeHome", label: "Take-home" },
+  { value: "detail", label: "Detail" },
+];
+
+/** One colour per income slice, shared by the hero bar, the donut and the bars. */
+export const RETIREMENT_KIND_COLORS: Record<RetirementIncomeKind, string> = {
+  pension: "#34d399",
+  isa: "#38bdf8",
+  gia: "#facc15",
+  other: "#a1a1aa",
+  statePension: "#a78bfa",
+};
+
+const TAX_COLOR = "#fbbf24";
+
+function money(value: number): string {
+  return fmtGBP(Math.round(value));
+}
+
+function sharePercent(fraction: number): string {
+  const pct = Math.max(0, fraction * 100);
+  return `${pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}%`;
+}
+
+function taxLabel(value: number): string {
+  return value >= 0.5 ? `−${money(value)}` : "£0";
+}
+
+function sourceBasis(entry: RetirementIncomeItem, statePensionAge: number): string {
+  return entry.kind === "statePension" ? `From age ${statePensionAge} · ${entry.basis}` : entry.basis;
+}
+
+export function RetirementIncomeBreakdown({
+  projection,
+  currentValue,
+}: {
+  projection: RetirementProjection;
+  currentValue: number;
+}) {
+  const [view, setView] = useState<IncomeView>("split");
+  const [activeKind, setActiveKind] = useState<RetirementIncomeKind | null>(null);
+
+  const grossItems = projection.incomeBreakdown.filter((entry) => entry.grossMonthlyToday > 0);
+  if (grossItems.length === 0) return null;
+
+  const detailItems = projection.incomeBreakdown.filter(
+    (entry) => entry.grossMonthlyToday > 0 || entry.currentValueToday > 0,
+  );
+  const totalGross = projection.totalMonthlyToday;
+  const totalTax = projection.estimatedTaxMonthlyToday;
+  const totalNet = projection.netMonthlyToday;
+  const activeItem = activeKind == null ? undefined : grossItems.find((entry) => entry.kind === activeKind);
+  const ruleset = projection.ruleset;
+  const allUnclassified =
+    projection.incomeBreakdown.every((entry) => entry.kind === "other" || entry.kind === "statePension") &&
+    currentValue > 0;
+
+  const changeView = (next: IncomeView) => {
+    setActiveKind(null);
+    setView(next);
+  };
+
+  return (
+    <section aria-labelledby="retirement-breakdown-heading" className="space-y-4">
+      <SectionHeading
+        id="retirement-breakdown-heading"
+        title="Where the monthly income comes from"
+        spacing="tight"
+        divider
+        action={
+          <SegmentedControl<IncomeView>
+            ariaLabel="Income visualisation"
+            value={view}
+            onChange={changeView}
+            options={VIEW_OPTIONS}
+          />
+        }
+      />
+
+      <Card className="panel [--card-spacing:--spacing(5)]">
+        <CardContent>
+          <div key={view} className="space-panel-enter">
+            {view === "split" && (
+              <>
+                <div className="grid gap-6 md:grid-cols-[minmax(0,230px)_minmax(0,1fr)] md:items-center">
+                  <div className="relative mx-auto h-[190px] w-full max-w-[230px] shrink-0">
+                    <div
+                      role="img"
+                      aria-label={`Monthly gross income ${money(totalGross)} split: ${grossItems
+                        .map((entry) => `${entry.label} ${money(entry.grossMonthlyToday)} (${sharePercent(entry.grossMonthlyToday / totalGross)})`)
+                        .join(", ")}`}
+                      className="h-full w-full"
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={grossItems}
+                            dataKey="grossMonthlyToday"
+                            nameKey="label"
+                            innerRadius="66%"
+                            outerRadius="92%"
+                            paddingAngle={grossItems.length > 1 ? 2 : 0}
+                            cornerRadius={5}
+                            stroke="none"
+                            onMouseEnter={(_data, index) => {
+                              setActiveKind(grossItems.at(index)?.kind ?? null);
+                            }}
+                            onMouseLeave={() => { setActiveKind(null); }}
+                          >
+                            {grossItems.map((entry) => (
+                              <Cell
+                                key={entry.kind}
+                                fill={RETIREMENT_KIND_COLORS[entry.kind]}
+                                fillOpacity={activeKind == null || activeKind === entry.kind ? 1 : 0.25}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            formatter={(value, name) => [`${money(Number(value))}/mo`, String(name)]}
+                            contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff" }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="pointer-events-none absolute inset-0 grid place-items-center">
+                      <div className="w-full max-w-[112px] text-center">
+                        {activeItem ? (
+                          <>
+                            <p className="truncate text-[11px] text-zinc-500">{activeItem.label}</p>
+                            <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">
+                              {money(activeItem.grossMonthlyToday)}
+                            </p>
+                            <p className="text-[11px] tabular-nums text-zinc-500">{sharePercent(activeItem.grossMonthlyToday / totalGross)} of gross</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-[11px] text-zinc-500">Gross income</p>
+                            <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">{money(totalGross)}</p>
+                            <p className="text-[11px] text-zinc-500">per month</p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <ul
+                    aria-label="Income sources"
+                    className="min-w-0"
+                    onMouseLeave={() => { setActiveKind(null); }}
+                  >
+                    {grossItems.map((entry) => {
+                      const share = entry.grossMonthlyToday / totalGross;
+                      const active = activeKind === entry.kind;
+                      return (
+                        <li
+                          key={entry.kind}
+                          onMouseEnter={() => { setActiveKind(entry.kind); }}
+                          className={cn(
+                            "flex items-center justify-between gap-4 border-b border-white/[0.05] px-1 py-2.5 last:border-b-0",
+                            active && "rounded-md bg-white/[0.04]",
+                          )}
+                        >
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-2 text-sm text-zinc-200">
+                              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                              <span className="truncate">{entry.label}</span>
+                            </p>
+                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">{sourceBasis(entry, ruleset.statePensionAge)}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-sm font-medium tabular-nums text-white">
+                              {money(entry.grossMonthlyToday)}
+                              <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+                            </p>
+                            <p className="text-[11px] tabular-nums text-zinc-500">
+                              {sharePercent(share)}
+                              {entry.estimatedTaxMonthlyToday >= 0.5 && (
+                                <span className="text-amber-300"> · {taxLabel(entry.estimatedTaxMonthlyToday)} tax</span>
+                              )}
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                <SummaryFooter totalGross={totalGross} totalTax={totalTax} totalNet={totalNet} effectiveTaxRate={projection.effectiveTaxRate} />
+              </>
+            )}
+
+            {view === "takeHome" && (
+              <>
+                <ul aria-label="Take-home income by source" className="space-y-4">
+                  {grossItems.map((entry) => {
+                    const net = Math.max(0, entry.netMonthlyToday);
+                    const tax = Math.max(0, entry.estimatedTaxMonthlyToday);
+                    const netShare = Math.min(1, net / totalGross);
+                    const taxShare = Math.min(1 - netShare, tax / totalGross);
+                    return (
+                      <li key={entry.kind}>
+                        <div className="flex items-baseline justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-2 text-sm text-zinc-200">
+                              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                              <span className="truncate">{entry.label}</span>
+                            </p>
+                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">{sourceBasis(entry, ruleset.statePensionAge)}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-sm font-medium tabular-nums text-white">
+                              {money(net)}
+                              <span className="text-[11px] font-normal text-zinc-500">/mo net</span>
+                            </p>
+                            <p className="text-[11px] tabular-nums text-zinc-500">
+                              {tax >= 0.5 ? (
+                                <>
+                                  {money(entry.grossMonthlyToday)} gross · <span className="text-amber-300">{taxLabel(tax)} tax</span>
+                                </>
+                              ) : entry.kind === "isa" ? (
+                                "Tax-free"
+                              ) : (
+                                "No estimated tax"
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-white/[0.04]" aria-hidden="true">
+                          <span className="h-full" style={{ width: `${netShare * 100}%`, backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                          {taxShare > 0 && (
+                            <span className="h-full" style={{ width: `${taxShare * 100}%`, backgroundColor: TAX_COLOR, opacity: 0.7 }} />
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <p className="mt-4 text-right text-[11px] text-zinc-500">
+                  Bars show after-tax income by source; amber is estimated tax.
+                </p>
+
+                <SummaryFooter totalGross={totalGross} totalTax={totalTax} totalNet={totalNet} effectiveTaxRate={projection.effectiveTaxRate} />
+              </>
+            )}
+
+            {view === "detail" && (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-sm">
+                  <thead>
+                    <tr className="border-b border-white/[0.06] text-left text-[11px] font-normal text-zinc-500">
+                      <th className="py-2 pr-4 font-normal">Source</th>
+                      <th className="px-4 py-2 text-right font-normal">You have now</th>
+                      <th className="px-4 py-2 text-right font-normal">Gross/mo</th>
+                      <th className="px-4 py-2 text-right font-normal">Est. tax/mo</th>
+                      <th className="px-4 py-2 text-right font-normal">Net/mo</th>
+                      <th className="py-2 pl-4 text-right font-normal">Effective tax</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailItems.map((entry) => (
+                      <tr key={entry.kind} className="border-b border-white/[0.05]">
+                        <td className="py-2.5 pr-4 text-zinc-300">
+                          <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                          <span className="whitespace-nowrap">{entry.label}</span>
+                          <span className="block text-[11px] text-zinc-500">{sourceBasis(entry, ruleset.statePensionAge)}</span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-400">
+                          {entry.kind === "statePension" ? "—" : money(entry.currentValueToday)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-200">{money(entry.grossMonthlyToday)}</td>
+                        <td className={`px-4 py-2.5 text-right tabular-nums ${entry.estimatedTaxMonthlyToday >= 0.5 ? "text-amber-300" : "text-zinc-500"}`}>
+                          {taxLabel(entry.estimatedTaxMonthlyToday)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-white">{money(entry.netMonthlyToday)}</td>
+                        <td className="py-2.5 pl-4 text-right tabular-nums text-zinc-400">{(entry.effectiveTaxRate * 100).toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="text-zinc-300">
+                      <td className="py-2.5 pr-4 font-medium text-white">Total</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{money(Math.max(0, currentValue))}</td>
+                      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-white">{money(totalGross)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-amber-300">{taxLabel(totalTax)}</td>
+                      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-emerald-400">{money(totalNet)}</td>
+                      <td className="py-2.5 pl-4 text-right tabular-nums">{(projection.effectiveTaxRate * 100).toFixed(1)}%</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <details className="group rounded-xl border border-white/[0.055] bg-white/[0.02] px-4 py-3 text-[11px] text-zinc-400">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-zinc-400 [&::-webkit-details-marker]:hidden">
+          <span>
+            How tax is estimated <span className="text-zinc-500">· {ruleset.label}</span>
+          </span>
+          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform group-open:rotate-180" />
+        </summary>
+        <p className="mt-3 leading-relaxed">
+          Expected scenario, today’s money. Tax is estimated for a year once State Pension is in payment under {ruleset.label}:{" "}
+          pension withdrawals and State Pension are taxed as income (Personal Allowance {fmtGBP(Math.round(ruleset.personalAllowance))}, tapered above{" "}
+          {fmtGBP(Math.round(ruleset.personalAllowanceTaperThreshold))}; 20% to {fmtGBP(Math.round(ruleset.higherRateThreshold))}, 40% to{" "}
+          {fmtGBP(Math.round(ruleset.additionalRateThreshold))}, then 45% — the next £1 of pension income is taxed at{" "}
+          {(projection.marginalIncomeTaxRate * 100).toFixed(1)}% overall). ISA withdrawals are tax-free. GIA and unclassified holdings are
+          treated as taxable sales: CGT at {(ruleset.cgtBasicRate * 100).toFixed(1)}%/{(ruleset.cgtHigherRate * 100).toFixed(1)}% on the
+          estimated gain share above the {fmtGBP(Math.round(ruleset.cgtAnnualExemptAmount))} yearly exempt amount. Pension withdrawals are
+          assumed fully taxable (the 25% tax-free cash is not modelled).
+        </p>
+      </details>
+
+      {allUnclassified && (
+        <p className="text-[11px] leading-relaxed text-zinc-500">
+          Nothing here is recognised as a pension, ISA or GIA yet, so the whole pot sits in “Other / unclassified” and is assumed taxable.
+          It is matched from names — call a portfolio “SIPP — …”, “ISA — …” or “GIA — …” (or name its account/provider that way) and it
+          moves to the right slice.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function SummaryFooter({
+  totalGross,
+  totalTax,
+  totalNet,
+  effectiveTaxRate,
+}: {
+  totalGross: number;
+  totalTax: number;
+  totalNet: number;
+  effectiveTaxRate: number;
+}) {
+  return (
+    <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-white/[0.06] pt-4">
+      <div>
+        <dt className="text-[11px] text-zinc-500">Gross</dt>
+        <dd className="mt-1 text-sm font-medium tabular-nums text-white sm:text-base">
+          {money(totalGross)}
+          <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+        </dd>
+      </div>
+      <div>
+        <dt className="text-[11px] text-zinc-500">Estimated tax</dt>
+        <dd className="mt-1 text-sm font-medium tabular-nums text-amber-300 sm:text-base">
+          {taxLabel(totalTax)}
+          <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+        </dd>
+      </div>
+      <div>
+        <dt className="text-[11px] text-zinc-500">After tax · {(effectiveTaxRate * 100).toFixed(1)}%</dt>
+        <dd className="mt-1 text-sm font-medium tabular-nums text-emerald-400 sm:text-base">
+          {money(totalNet)}
+          <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+        </dd>
+      </div>
+    </dl>
+  );
+}
