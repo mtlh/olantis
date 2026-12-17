@@ -10,7 +10,6 @@ import { NO_BENCHMARK, benchmarkLabel, type PerformanceSeries } from "@/lib/perf
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { SectionHeading } from "@/components/shared/SectionHeading";
 import { signedTone } from "@/components/shared/SignedValue";
 import type { Snapshot } from "@/lib/store";
 
@@ -166,7 +165,6 @@ export const PerformanceChart = memo(function PerformanceChart({
   }, [benchmarkName, data, series]);
   const totalSummary = periodSummary.find((item) => item.key === "total");
   const benchmarkSummary = periodSummary.find((item) => item.key === "benchmark");
-  const seriesRows = periodSummary.filter((item) => item.key !== "total");
   const leadingPortfolio = useMemo(() => {
     const rows = periodSummary.filter((item) => item.key !== "total" && item.key !== "benchmark" && item.periodChange != null);
     return rows.reduce<(typeof rows)[number] | null>(
@@ -190,8 +188,6 @@ export const PerformanceChart = memo(function PerformanceChart({
   // benchmark's included — was off by up to half a step.
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
   const yDomain = axis?.domain ?? paddedDomain(axisValues);
-  const colorFor = (key: string) =>
-    key === "total" ? "#ffffff" : key === "benchmark" ? "#fbbf24" : (series.find((item) => item.key === key)?.color ?? "#71717a");
   const hasData = data.length > 0;
 
   return (
@@ -264,7 +260,6 @@ export const PerformanceChart = memo(function PerformanceChart({
               </div>
             </div>
           ) : (
-            <>
               <div className="h-[340px] w-full shrink-0 select-none sm:h-[420px] lg:h-[480px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartZoom.visible} style={{ cursor: chartZoom.selectionLabels ? "col-resize" : "crosshair" }} {...chartZoom.chartProps}>
@@ -286,48 +281,9 @@ export const PerformanceChart = memo(function PerformanceChart({
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-zinc-400">
-                {[{ key: "total", name: "Total", color: "#ffffff" }, ...series, ...(benchmarkName ? [{ key: "benchmark", name: benchmarkName, color: "#fbbf24" }] : [])].map((item) => {
-                  const hidden = item.key !== "benchmark" && hiddenSeries.has(item.key);
-                  return (
-                    <span key={item.key} title={hidden ? `${item.name} is hidden — use the Performance panel to show it` : undefined} className={`flex items-center gap-1.5 transition-opacity ${hidden ? "opacity-40" : ""}`}>
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: item.color }} /> {item.name}
-                    </span>
-                  );
-                })}
-              </div>
-            </>
           )}
         </CardContent>
       </Card>
-
-      {hasData && seriesRows.length > 0 && (
-        <section aria-labelledby="performance-series-heading">
-          <SectionHeading
-            id="performance-series-heading"
-            title="By series"
-            meta={`Indexed · ${range}`}
-            spacing="tight"
-          />
-          <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-500 sm:grid-cols-[minmax(0,1fr)_6rem_6rem]">
-            <span>Series</span>
-            <span className="text-right">Change</span>
-            <span className="text-right">Pullback</span>
-          </div>
-          <div className="divide-y divide-white/[0.05]">
-            {seriesRows.map((item) => (
-              <div key={item.key} className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-3 px-1 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_6rem]">
-                <span className="flex min-w-0 items-center gap-2 text-sm text-zinc-400">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: colorFor(item.key) }} />
-                  <span className="truncate" title={item.name}>{item.name}</span>
-                </span>
-                <span className={`text-right text-sm tabular-nums ${signedTone(item.periodChange)}`}>{item.periodChange == null ? "—" : fmtPct(item.periodChange)}</span>
-                <span className="text-right text-sm tabular-nums text-zinc-400">{drawdownLabel(item.maxDrawdown)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       <p className="text-xs leading-relaxed text-zinc-400">Figures show value movement, not a flow-adjusted investment return. “Largest pullback” is based on saved observations; benchmarks use price data and may exclude dividends.</p>
     </section>

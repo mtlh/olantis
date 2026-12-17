@@ -1,5 +1,5 @@
 "use client";
-import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard } from "@/lib/store";
+import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard, type Snapshot } from "@/lib/store";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus, AlertTriangle } from "lucide-react";
@@ -32,7 +32,7 @@ import {
 } from "@/components/dashboard/OverviewSkeleton";
 import { usePalette } from "@/lib/palette";
 import { DEFAULT_RETIREMENT_PLAN, type RetirementPlan } from "@/lib/retirement";
-import { fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import { filterByRange, fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
 import type { HoldingFormData } from "@/components/dashboard/HoldingDialog";
@@ -242,27 +242,9 @@ function PerformanceFallback() {
           </div>
         </div>
         <Skeleton className="mt-4 h-[340px] w-full bg-white/[0.04] sm:h-[420px] lg:h-[480px]" />
-        <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1.5">
-          {[1, 2, 3].map((index) => (
-            <Skeleton key={index} className="h-5 w-20 rounded-full bg-white/[0.04]" />
-          ))}
-        </div>
       </div>
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3 pb-2">
-          <Skeleton className="h-5 w-20 bg-white/[0.05]" />
-          <Skeleton className="h-3 w-24 bg-white/[0.04]" />
-        </div>
-        <div className="border-y border-white/[0.06]">
-          {[1, 2, 3].map((index) => (
-            <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3 last:border-b-0">
-              <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-              <Skeleton className="h-4 w-16 bg-white/[0.05]" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <Skeleton className="h-3 w-full max-w-3xl bg-white/[0.04]" />
     </div>
   );
 }
@@ -403,43 +385,21 @@ function WatchlistFallback() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:gap-0">
-        <section className="min-w-0 xl:pr-8">
-          <div className="flex items-baseline justify-between gap-3 pb-3">
-            <Skeleton className="h-5 w-16 bg-white/[0.05]" />
-            <Skeleton className="h-3 w-14 bg-white/[0.04]" />
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04]" />
-            <Skeleton className="h-8 w-8 shrink-0 rounded-lg bg-white/[0.04]" />
-          </div>
-          <div className="mt-4 border-t border-white/[0.06]">
-            {[1, 2, 3].map((index) => (
-              <div key={index} className="flex items-center gap-3 border-b border-white/[0.05] px-1 py-3">
-                <Skeleton className="h-9 w-9 shrink-0 rounded-full bg-white/[0.04]" />
-                <div className="min-w-0 flex-1">
-                  <Skeleton className="h-3.5 w-32 bg-white/[0.05]" />
-                  <Skeleton className="mt-1 h-2.5 w-20 bg-white/[0.04]" />
-                </div>
-                <Skeleton className="h-3.5 w-16 bg-white/[0.05]" />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="min-w-0 xl:border-l xl:border-white/[0.06] xl:pl-8">
-          <div className="panel p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-                <Skeleton className="mt-1 h-3 w-24 bg-white/[0.04]" />
-              </div>
-              <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
+      <section className="min-w-0">
+        <div className="panel p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <Skeleton className="h-5 w-40 bg-white/[0.05]" />
+              <Skeleton className="mt-1 h-3 w-24 bg-white/[0.04]" />
             </div>
-            <Skeleton className="mt-4 h-[240px] w-full bg-white/[0.04] sm:h-[300px] xl:h-[260px]" />
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
+              <Skeleton className="h-8 w-24 rounded-full bg-white/[0.04]" />
+            </div>
           </div>
-        </section>
-      </div>
+          <Skeleton className="mt-4 h-[360px] w-full bg-white/[0.04] sm:h-[440px] xl:h-[480px]" />
+        </div>
+      </section>
     </div>
   );
 }
@@ -511,42 +471,12 @@ function GoalsFallback() {
         ))}
       </div>
 
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
-        <div className="min-w-0 xl:pr-8">
-          <div className="panel p-4">
-            <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-              <Skeleton className="h-8 w-44 rounded-full bg-white/[0.05]" />
-            </div>
-            <Skeleton className="mt-4 h-[280px] w-full bg-white/[0.05] sm:h-[320px]" />
-          </div>
+      <div className="panel p-4">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-5 w-40 bg-white/[0.05]" />
+          <Skeleton className="h-8 w-44 rounded-full bg-white/[0.05]" />
         </div>
-        <aside className="xl:border-l xl:border-white/[0.06] xl:pl-8">
-          <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-            <Skeleton className="h-5 w-16 bg-white/[0.05]" />
-            <Skeleton className="h-3 w-10 bg-white/[0.05]" />
-          </div>
-          {hasGoal ? (
-            <div className="divide-y divide-white/[0.05]">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="flex items-baseline justify-between gap-3 py-3">
-                  <Skeleton className="h-3 w-12 bg-white/[0.05]" />
-                  <Skeleton className="h-5 w-20 bg-white/[0.05]" />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-4 pt-4">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="space-y-1.5">
-                  <Skeleton className="h-3 w-20 bg-white/[0.05]" />
-                  <Skeleton className="h-8 w-full bg-white/[0.05]" />
-                </div>
-              ))}
-              <Skeleton className="h-8 w-full bg-white/[0.05]" />
-            </div>
-          )}
-        </aside>
+        <Skeleton className="mt-4 h-[320px] w-full bg-white/[0.05] sm:h-[400px]" />
       </div>
     </div>
   );
@@ -891,6 +821,24 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     palette,
   });
   const chartLoading = historyLoading && chartData.length === 0;
+  // Period change per chart series lives in the Performance sidebar now that
+  // the page's duplicate "By series" table is gone. Same base rule as the
+  // chart: first observation inside the active range to the latest one.
+  const performanceChanges = useMemo<Record<string, number | null>>(() => {
+    const changeFor = (rows: Snapshot[]): number | null => {
+      const ordered = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+      const inRange = filterByRange(ordered, range);
+      const first = inRange.at(0)?.value;
+      const last = inRange.at(-1)?.value;
+      if (inRange.length < 2 || first == null || last == null || !(first > 0)) return null;
+      return ((last / first) - 1) * 100;
+    };
+    const changes: Record<string, number | null> = { total: changeFor(snapshots) };
+    for (const [id, info] of Object.entries(byPortfolio)) {
+      changes[id] = changeFor(info.data);
+    }
+    return changes;
+  }, [snapshots, byPortfolio, range]);
   const allocation = usePortfolioAllocation({
     activePortfolio: active,
     portfolios,
@@ -1121,6 +1069,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         onResetPerformanceSeries={resetPerformanceSeries}
         benchmark={benchmark}
         onBenchmarkChange={setBenchmark}
+        performanceChanges={performanceChanges}
         retirementPlan={retirementPlan} />
       ) : (
         <SidebarPlaceholder />

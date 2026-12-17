@@ -3,6 +3,8 @@
 import { Layers, Lock, Minus, TrendingUp } from "lucide-react";
 import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
+import { fmtPct } from "@/lib/format";
+import { signedTone } from "@/components/shared/SignedValue";
 import {
   BENCHMARK_OPTIONS,
   NO_BENCHMARK,
@@ -95,6 +97,7 @@ export function PerformanceSidebarPanel({
   onResetSeries,
   benchmark,
   onBenchmarkChange,
+  changes,
   query,
   onClearQuery,
   rail = false,
@@ -105,6 +108,8 @@ export function PerformanceSidebarPanel({
   onResetSeries: () => void;
   benchmark: string;
   onBenchmarkChange: (benchmark: string) => void;
+  /** Period change (%) per series key (plus `total`) for the chart's range. */
+  changes: Record<string, number | null>;
   /** Search text from the shared sidebar search slot. */
   query: string;
   onClearQuery: () => void;
@@ -116,6 +121,7 @@ export function PerformanceSidebarPanel({
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
   const showTotal = needle === "" || matches("Total portfolio");
+  const totalChange = changes.total ?? null;
   const visibleSeries = needle === ""
     ? series
     : series.filter((item) => matches(item.name) || (item.provider != null && matches(item.provider.name)));
@@ -268,12 +274,20 @@ export function PerformanceSidebarPanel({
                       <Lock className="h-3.5 w-3.5" />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-100">Total portfolio</span>
-                    <span className="shrink-0 text-[10px] text-zinc-500">Always on</span>
+                    <span className="shrink-0 text-right">
+                      {totalChange != null && (
+                        <span className={cn("block text-[11px] font-medium tabular-nums", signedTone(totalChange))}>
+                          {fmtPct(totalChange)}
+                        </span>
+                      )}
+                      <span className="block text-[10px] text-zinc-500">Always on</span>
+                    </span>
                   </div>
                 )}
 
                 {visibleSeries.map((item) => {
                   const visible = !hiddenSeries.has(item.key);
+                  const change = changes[item.key] ?? null;
                   return (
                     <PanelRowButton
                       key={item.key}
@@ -281,7 +295,7 @@ export function PerformanceSidebarPanel({
                       aria-checked={visible}
                       aria-label={`${item.name} on chart`}
                       onClick={() => onToggleSeries(item.key)}
-                      className={cn("gap-2.5 px-2.5 py-2.5", !visible && "opacity-55 hover:opacity-100")}
+                      className={cn("gap-2 px-2 py-2.5", !visible && "opacity-55 hover:opacity-100")}
                     >
                       <ProviderMark provider={item.provider} />
                       <span className="min-w-0 flex-1">
@@ -301,6 +315,15 @@ export function PerformanceSidebarPanel({
                         <span className="mt-0.5 block truncate pl-4 text-[10px] leading-tight text-zinc-500">
                           {item.provider?.name ?? "Portfolio"}
                         </span>
+                      </span>
+                      <span
+                        title="Change over the chart range"
+                        className={cn(
+                          "shrink-0 text-[11px] font-medium tabular-nums",
+                          change == null ? "text-zinc-500" : signedTone(change),
+                        )}
+                      >
+                        {change == null ? "—" : fmtPct(change)}
                       </span>
                       <PanelSwitch on={visible} />
                     </PanelRowButton>

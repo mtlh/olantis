@@ -63,6 +63,7 @@ interface SearchResult { symbol: string; name: string; exchange: string; price?:
 const TOOL_BUTTON_CLASS = "text-zinc-400 hover:text-white";
 const TOOL_ICON_CLASS = "w-4 h-4";
 const EMPTY_PERFORMANCE_SERIES: PerformanceSeries[] = [];
+const EMPTY_PERFORMANCE_CHANGES: Record<string, number | null> = {};
 const EMPTY_HIDDEN_SERIES: ReadonlySet<string> = new Set();
 
 // One selected row at a time carries the fill. Ancestors of that row only get
@@ -624,7 +625,7 @@ function SidebarToolRow({ onSelect, onClose, lastRefreshLabel, isDemo, rail = fa
   );
 }
 
-export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, holdings, dashboards = [], activeId, activeHoldingId, activeProviderId, activeAccountId, onSelect, onSelectProvider, onSelectAccount, onSelectHolding, onCreateAccount, onOpenWizard, onRefresh, isDemo, accountsReady, portfoliosReady, dashboardsReady, onRenameAccount, onRenameProvider, onRenamePortfolio, onDeleteAccount, onDeletePortfolio, onCreateDashboard, onEditDashboard, onDeleteDashboard, performanceSeries = EMPTY_PERFORMANCE_SERIES, hiddenSeries = EMPTY_HIDDEN_SERIES, onTogglePerformanceSeries, onResetPerformanceSeries, benchmark = "__none__", onBenchmarkChange, retirementPlan = DEFAULT_RETIREMENT_PLAN }: {
+export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, holdings, dashboards = [], activeId, activeHoldingId, activeProviderId, activeAccountId, onSelect, onSelectProvider, onSelectAccount, onSelectHolding, onCreateAccount, onOpenWizard, onRefresh, isDemo, accountsReady, portfoliosReady, dashboardsReady, onRenameAccount, onRenameProvider, onRenamePortfolio, onDeleteAccount, onDeletePortfolio, onCreateDashboard, onEditDashboard, onDeleteDashboard, performanceSeries = EMPTY_PERFORMANCE_SERIES, hiddenSeries = EMPTY_HIDDEN_SERIES, onTogglePerformanceSeries, onResetPerformanceSeries, benchmark = "__none__", onBenchmarkChange, performanceChanges = EMPTY_PERFORMANCE_CHANGES, retirementPlan = DEFAULT_RETIREMENT_PLAN }: {
   accounts: Account[]; providers: Provider[]; portfolios: Portfolio[]; holdings?: Holding[]; dashboards?: SavedDashboard[]; activeId: string | null; activeHoldingId?: string | null; activeProviderId?: string | null; activeAccountId?: string | null; onSelect: (id: string | null) => void; onSelectProvider?: (id: string) => void; onSelectAccount?: (id: string) => void; onSelectHolding?: (h: Holding) => void;
   onCreateAccount: (name: string) => Promise<unknown>;
   onOpenWizard: (accountId: string | null, providerId?: string | null) => void;
@@ -645,6 +646,8 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
   onResetPerformanceSeries?: () => void;
   benchmark?: string;
   onBenchmarkChange?: (benchmark: string) => void;
+  /** Period change (%) per chart series for the active range. */
+  performanceChanges?: Record<string, number | null>;
   /** Controlled retirement plan shared with the Retirement panel. */
   retirementPlan?: RetirementPlan;
 }) {
@@ -1481,6 +1484,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
             onResetSeries={() => onResetPerformanceSeries?.()}
             benchmark={benchmark}
             onBenchmarkChange={(value) => onBenchmarkChange?.(value)}
+            changes={performanceChanges}
             {...queryProps}
           />
         );
