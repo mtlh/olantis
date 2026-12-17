@@ -4,7 +4,7 @@ import { FolderPlus, Minus, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
-import { fmtGBP, fmtPrice, fmtRelative, fmtSignedGBP, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, pctChange, plural } from "@/lib/format";
+import { fmtGBP, fmtPrice, fmtRelative, fmtSignedGBP, holdingCostGBP, holdingCurrency, holdingValueGBP, isListedSymbol, isLiveHolding, chartDateLabel, filterByRange, isoDateOf, lookupQuote, pctChange, plural, todayISODate } from "@/lib/format";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { BrandIcon } from "@/components/BrandIcon";
 import { ValueTimeChart, type ValueTimeChartDot, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
@@ -16,6 +16,7 @@ import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TradeRow } from "@/components/shared/TradeRow";
 
 type PriceRow = { date: string; price: number };
+type QuoteInfo = { price: number; previousClose?: number; marketTime?: number };
 
 function shortDate(iso: string, locale: string) {
   const date = new Date(`${iso}T00:00:00`);
@@ -69,6 +70,8 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   }, []);
   const isListed = isListedSymbol(holding.symbol);
   const [prices, setPrices] = useState<PriceRow[] | null>(null);
+  // undefined while the quote request is in flight, null when unavailable.
+  const [quote, setQuote] = useState<QuoteInfo | null | undefined>(undefined);
   const [snapSeriesFull, setSnapSeries] = useState<PriceRow[] | null>(null);
   const { transactions } = useTransactions(portfolioId ?? null, portfolioId ? holding.symbol : null, portfolioId ? null : holding.id);
 
@@ -80,6 +83,7 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   if (prevHoldingId !== holding.id) {
     setPrevHoldingId(holding.id);
     setPrices(null);
+    setQuote(undefined);
     setSnapSeries(null);
   }
 
@@ -106,6 +110,30 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   useEffect(() => {
     if (!isListed) return;
     let cancel = false;
+    const params = new URLSearchParams({ symbol: holding.symbol, withPreviousClose: "1" });
+    if (holding.exchange) params.set("exchange", holding.exchange);
+    fetch(`/api/quote?${params.toString()}`)
+      .then(async (r) => (r.ok ? ((await r.json()) as unknown) : null))
+      .then((body) => {
+        if (cancel) return;
+        if (!body || typeof body !== "object") {
+          setQuote(null);
+          return;
+        }
+        const hit = lookupQuote(body as Record<string, { price?: number; previousClose?: number; marketTime?: number } | undefined>, holding.symbol, holding.exchange);
+        if (hit && typeof hit.price === "number" && Number.isFinite(hit.price)) {
+          setQuote({
+            price: hit.price,
+            previousClose: typeof hit.previousClose === "number" && Number.isFinite(hit.previousClose) ? hit.previousClose : undefined,
+            marketTime: typeof hit.marketTime === "number" && Number.isFinite(hit.marketTime) ? hit.marketTime : undefined,
+          });
+        } else {
+          setQuote(null);
+        }
+      })
+      .catch(() => {
+        if (!cancel) setQuote(null);
+      });
     fetch(`/api/chart?symbol=${encodeURIComponent(holding.symbol)}&exchange=${encodeURIComponent(holding.exchange ?? "")}&range=${range}`)
       .then(async (r) => {
         const chart = r.ok ? ((await r.json()).chart as PriceRow[]) : [];
@@ -151,6 +179,12 @@ export function StockDetail({ holding, portfolioId, portfolioType, portfolioValu
   const pct = pctChange(gain, cost);
   const weightPct = portfolioValue > 0 ? (val / portfolioValue) * 100 : null;
   const latestMarketMove = (() => {
+    if (quote === undefined) return null;
+    if (quote?.previousClose != null && quote.previousClose > 0) {
+      const date = quote.marketTime != null ? isoDateOf(new Date(quote.marketTime * 1000)) : todayISODate();
+      const current = holding.currentPrice > 0 ? holding.currentPrice : quote.price;
+      return { amount: current - quote.previousClose, percent: (current / quote.previousClose - 1) * 100, date };
+    }
     const last = prices?.at(-1);
     const prev = prices?.at(-2);
     if (!last || !prev || prev.price <= 0) return null;

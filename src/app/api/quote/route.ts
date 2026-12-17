@@ -32,5 +32,6 @@ export async function GET(req: Request) {
   const exchangeParam = searchParams.get("exchange") ?? undefined;
   if (!s || !isListedSymbol(s)) return Response.json({ error: "valid symbol required" }, { status: 400 });
   const exchange = exchangeParam && EXCHANGE.test(exchangeParam) ? exchangeParam : undefined;
-  return Response.json(await fetchQuotes([{ symbol: s, exchange }], { disambiguate: true }));
+  const withPreviousClose = searchParams.get("withPreviousClose") === "1";
+  return Response.json(await fetchQuotes([{ symbol: s, exchange }], { disambiguate: true, requirePreviousClose: withPreviousClose }));
 }

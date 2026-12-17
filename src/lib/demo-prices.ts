@@ -1,10 +1,8 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { holdings } from "@/lib/db/schema";
-import { getLatestFxRates } from "@/lib/fx";
-import { lookupQuote, quoteKey, withDefaultFxRates, type QuoteMap } from "@/lib/format";
+import { lookupQuote, quoteKey, type QuoteMap } from "@/lib/format";
 import { fetchQuotes } from "@/lib/yahoo";
-import { replaceDemoHistory } from "@/lib/demo-history-store";
 import { demoSeedPlaceholderFor } from "@/lib/demo-seed";
 
 export type DemoPriceHolding = {
@@ -53,15 +51,13 @@ export function hasDemoSeedPlaceholders(rows: ReadonlyArray<Pick<DemoPriceHoldin
  * already-loaded rows (one-time repair for tenants seeded by older builds).
  */
 export async function refreshDemoSeedPrices(
-  userId: string,
   rows: readonly DemoPriceHolding[],
-  rates?: Record<string, number>,
-): Promise<{ patches: Map<string, DemoPricePatch>; historyReplaced: boolean }> {
+): Promise<{ patches: Map<string, DemoPricePatch> }> {
   const candidates = rows.flatMap((row) => {
     const seed = demoSeedPlaceholderFor(row);
     return seed ? [{ row, seed }] : [];
   });
-  if (!candidates.length) return { patches: new Map(), historyReplaced: false };
+  if (!candidates.length) return { patches: new Map() };
 
   const seen = new Set<string>();
   const requests: Array<{ symbol: string; exchange: string }> = [];
@@ -87,7 +83,7 @@ export async function refreshDemoSeedPrices(
       lastRefreshedAt: now,
     });
   }
-  if (!patches.size) return { patches, historyReplaced: false };
+  if (!patches.size) return { patches };
 
   const db = getDb();
   await Promise.all(
@@ -103,24 +99,5 @@ export async function refreshDemoSeedPrices(
         .where(eq(holdings.id, id)),
     ),
   );
-
-  const repairedRows = rows.map((row) => {
-    const patch = patches.get(row.id);
-    return patch ? { ...row, ...patch } : row;
-  });
-  const historyRows = repairedRows.map((row) => ({
-    id: row.id,
-    symbol: row.symbol,
-    shares: row.shares,
-    currentPrice: row.currentPrice,
-    portfolioId: row.portfolioId ?? null,
-    currency: row.currency,
-  }));
-  let fxRates = rates;
-  if (!fxRates) {
-    const fx = await getLatestFxRates().catch(() => ({ date: null, rates: {} }));
-    fxRates = withDefaultFxRates(fx.rates);
-  }
-  const historyReplaced = await replaceDemoHistory(userId, historyRows, fxRates).catch(() => false);
-  return { patches, historyReplaced };
+  return { patches };
 }
