@@ -19,7 +19,7 @@ import {
 export default function WorkspaceLoading() {
   return (
     <div className="flex min-h-screen" aria-busy="true" aria-live="polite">
-      <SidebarSkeleton mobileMenu={false} />
+      <SidebarSkeleton />
       <main id="main-content" className="flex-1 min-w-0 pt-12 xl:pt-0">
         <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-4 md:py-5 space-y-5">
           <div className="space-y-6">
@@ -28,9 +28,7 @@ export default function WorkspaceLoading() {
             <SummaryHeaderSkeleton sideCount={2} />
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <div className="h-full lg:col-span-2">
-                <ChartCardSkeleton />
-              </div>
+              <ChartCardSkeleton className="lg:col-span-2" />
               <AllocationCardSkeleton />
             </div>
 

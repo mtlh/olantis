@@ -1,7 +1,7 @@
 "use client";
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -142,11 +142,45 @@ export function PanelEmpty({ title, description, action }: {
 
 const SKELETON_SLOTS = ["one", "two", "three", "four", "five"] as const;
 
-export function PanelSkeleton({ rows = 3, tall = false }: { rows?: number; tall?: boolean }) {
+/**
+ * Loading rows for the contextual sidebar panels. Matches the real
+ * PanelSection row rhythm (`space-y-0.5`, `py-1.5` watches / `py-2` goals)
+ * so swapping in real rows does not move the panel below them.
+ */
+export function PanelSkeleton({
+  rows = 3,
+  variant = "row",
+}: {
+  rows?: number;
+  variant?: "row" | "goal";
+}) {
   return (
-    <div className="space-y-1.5" aria-busy="true">
+    <div className="space-y-0.5" aria-busy="true">
       {SKELETON_SLOTS.slice(0, rows).map((slot) => (
-        <Skeleton key={slot} className={cn("rounded-lg bg-white/[0.04]", tall ? "h-11" : "h-8")} />
+        <div
+          key={slot}
+          className={cn(
+            "flex w-full min-w-0 items-center rounded-lg px-2",
+            variant === "goal" ? "gap-2 py-2" : "gap-2 py-1.5",
+          )}
+        >
+          {variant === "goal" ? (
+            <Skeleton className="h-6 w-6 shrink-0 rounded-full bg-white/[0.04]" />
+          ) : (
+            <Skeleton className="h-[22px] w-[22px] shrink-0 rounded-md bg-white/[0.04]" />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-medium text-zinc-200">
+              <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.04]" />
+            </div>
+            <div className="mt-0.5 text-[10px] text-zinc-500">
+              <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.04]" />
+            </div>
+          </div>
+          <div className="shrink-0 text-right text-[10px] text-zinc-500">
+            <InlineSkeleton className="h-[0.8em] w-12 bg-white/[0.04]" />
+          </div>
+        </div>
       ))}
     </div>
   );

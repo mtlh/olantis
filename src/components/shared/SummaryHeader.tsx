@@ -54,6 +54,9 @@ type SummaryHeaderProps = {
   className?: string;
 };
 
+const SUMMARY_ROW_CLASS = "flex flex-wrap items-end justify-between gap-x-12 gap-y-6";
+const SUMMARY_SIDE_CLASS = "flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12";
+
 /**
  * The standard top section for the dashboard and every portfolio, account,
  * provider and holding page: a large hero value on the left with its
@@ -73,7 +76,7 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
   const deltaShare = Math.abs(costShare - valueShare);
 
   return (
-    <section aria-label={ariaLabel} className={cn("flex flex-wrap items-end justify-between gap-x-12 gap-y-6", className)}>
+    <section aria-label={ariaLabel} className={cn(SUMMARY_ROW_CLASS, className)}>
       <div className="min-w-0">
         <p className="text-[13px] text-zinc-500">{label}</p>
         <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">{value}</p>
@@ -90,7 +93,7 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
       </div>
 
       {metrics.length > 0 && (
-        <dl className="flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12">
+        <dl className={SUMMARY_SIDE_CLASS}>
           {metrics.map((metric) => (
             <div key={metric.label} className={cn("min-w-0", metric.className)}>
               <dt className="text-[13px] text-zinc-500">{metric.label}</dt>
@@ -107,10 +110,41 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
   );
 }
 
-/** Loading frame with the hero + side-metric shape, so a late chunk cannot shift the band. */
-export function SummaryHeaderSkeleton({ sideCount = 2, className }: { sideCount?: number; className?: string }) {
+export type SummaryHeaderSkeletonMetric = {
+  /** Reserve the percent pill beside the value. */
+  pill?: boolean;
+  /** Reserve the supporting line under the value. */
+  sub?: boolean;
+};
+
+/**
+ * Loading frame with the hero + side-metric shape, so a late chunk cannot
+ * shift the band. Pass `metrics` for pages whose side metrics differ in pill
+ * or supporting-line shape; the default matches the overview's two metrics.
+ */
+const SIDE_SKELETON_SLOTS = ["side-1", "side-2", "side-3", "side-4", "side-5", "side-6"] as const;
+
+export function SummaryHeaderSkeleton({
+  sideCount = 2,
+  metrics,
+  className,
+}: {
+  sideCount?: number;
+  metrics?: readonly SummaryHeaderSkeletonMetric[];
+  className?: string;
+}) {
+  const items: readonly SummaryHeaderSkeletonMetric[] = metrics
+    ?? Array.from({ length: sideCount }, (_, index) => ({
+      pill: true,
+      sub: index === sideCount - 1,
+    }));
+  const slots = items.map((item, index) => ({
+    item,
+    slot: SIDE_SKELETON_SLOTS[index] ?? "side-overflow",
+  }));
+
   return (
-    <div className={cn("flex flex-wrap items-end justify-between gap-x-12 gap-y-6", className)} aria-busy="true">
+    <div className={cn(SUMMARY_ROW_CLASS, className)} aria-busy="true">
       <div className="min-w-0">
         <p className="text-[13px] text-zinc-500">
           <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
@@ -125,28 +159,32 @@ export function SummaryHeaderSkeleton({ sideCount = 2, className }: { sideCount?
           <Skeleton className="h-full w-2/3 bg-white/5" />
         </div>
       </div>
-      <div className="flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 xl:gap-x-12">
-        {Array.from({ length: sideCount }, (_, index) => (
-          <div key={`side-${index}`} className="min-w-0">
-            <p className="text-[13px] text-zinc-500">
-              <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
-            </p>
-            <div className="mt-1.5 flex items-center gap-2">
-              <span className="text-lg font-medium leading-none tracking-tight text-white tabular-nums">
-                <InlineSkeleton className="h-[0.8em] w-16 bg-white/5" />
-              </span>
-              <span className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium">
-                <InlineSkeleton className="h-[0.75em] w-8 bg-white/5" />
-              </span>
+      {items.length > 0 && (
+        <dl className={SUMMARY_SIDE_CLASS}>
+          {slots.map(({ item, slot }) => (
+            <div key={slot} className="min-w-0">
+              <dt className="text-[13px] text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
+              </dt>
+              <dd className="mt-1.5 flex items-center gap-2">
+                <span className="text-lg font-medium leading-none tracking-tight text-white tabular-nums">
+                  <InlineSkeleton className="h-[1em] w-16 bg-white/5" />
+                </span>
+                {item.pill !== false && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium">
+                    <InlineSkeleton className="h-[1.2em] w-8 bg-white/5" />
+                  </span>
+                )}
+              </dd>
+              {item.sub === true && (
+                <dd className="mt-1.5 text-[11px] text-zinc-500">
+                  <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
+                </dd>
+              )}
             </div>
-            {index === sideCount - 1 && (
-              <p className="mt-1.5 text-[11px] text-zinc-500">
-                <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
-              </p>
-            )}
-          </div>
-        ))}
-      </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }

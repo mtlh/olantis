@@ -204,7 +204,7 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
 
       <PanelSection first label="All symbols" meta={items.length > 0 ? `${shownCount} shown` : undefined}>
         {isLoading ? (
-          <PanelSkeleton rows={3} tall />
+          <PanelSkeleton rows={3} />
         ) : loadFailed ? (
           <PanelEmpty
             title="Watchlist unavailable"
