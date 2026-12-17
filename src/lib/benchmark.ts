@@ -1,4 +1,5 @@
 import { and, eq, gte, sql } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { benchmarkDaily } from "@/lib/db/schema";
 import { fetchHistory } from "@/lib/yahoo";
@@ -38,25 +39,33 @@ const SYNC_TTL_MS = 30 * 60_000;
  */
 const EARLIEST_TTL_MS = 10 * 60_000;
 let earliestCache: { at: number; value: string } | null = null;
+let earliestInflight: Promise<string> | null = null;
 
 export async function earliestPortfolioDate(): Promise<string> {
   if (earliestCache && Date.now() - earliestCache.at < EARLIEST_TTL_MS) return earliestCache.value;
-  try {
-    const db = getDb();
-    const rows = (await db.execute(sql`
-      SELECT MIN(d) AS date FROM (
-        SELECT MIN(date) AS d FROM snapshots
-        UNION ALL
-        SELECT to_timestamp(MIN(created_at))::date::text AS d FROM portfolios
-      ) AS starts
-    `)) as unknown as { rows?: Array<{ date: string | null }> };
-    const value = rows.rows?.[0]?.date;
-    const resolved = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "2020-01-01";
-    earliestCache = { at: Date.now(), value: resolved };
-    return resolved;
-  } catch {
-    return "2020-01-01";
-  }
+  if (earliestInflight) return earliestInflight;
+  const run = (async () => {
+    try {
+      const db = getDb();
+      const rows = (await db.execute(sql`
+        SELECT MIN(d) AS date FROM (
+          SELECT MIN(date) AS d FROM snapshots
+          UNION ALL
+          SELECT to_timestamp(MIN(created_at))::date::text AS d FROM portfolios
+        ) AS starts
+      `)) as unknown as { rows?: Array<{ date: string | null }> };
+      const value = rows.rows?.[0]?.date;
+      const resolved = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "2020-01-01";
+      earliestCache = { at: Date.now(), value: resolved };
+      return resolved;
+    } catch {
+      return "2020-01-01";
+    }
+  })().finally(() => {
+    earliestInflight = null;
+  });
+  earliestInflight = run;
+  return run;
 }
 
 /** Read the stored daily closes for one benchmark, oldest first. */
@@ -101,27 +110,76 @@ async function writeBenchmarkSeries(symbol: string, points: BenchmarkPoint[]): P
  * anchor the benchmark to the exact first snapshot, even when that snapshot
  * falls on a weekend or holiday.
  */
+type StoredBenchmarkRow = { date: string; price: number; updatedAt: number };
+
+/** The full stored series is read on every chart request but changes at most
+ *  every SYNC_TTL_MS (and only through this module), so share a short-lived
+ *  per-instance copy and de-duplicate cold reads. */
+const STORED_TTL_MS = 60_000;
+const storedCache = new Map<string, { at: number; rows: StoredBenchmarkRow[] | null }>();
+const storedInflight = new Map<string, Promise<StoredBenchmarkRow[] | null>>();
+
+async function readStoredRows(symbol: string): Promise<StoredBenchmarkRow[] | null> {
+  const hit = storedCache.get(symbol);
+  if (hit && Date.now() - hit.at < STORED_TTL_MS) return hit.rows;
+  const running = storedInflight.get(symbol);
+  if (running) return running;
+  const run = (async (): Promise<StoredBenchmarkRow[] | null> => {
+    try {
+      const db = getDb();
+      const rows = await db
+        .select({ date: benchmarkDaily.date, price: benchmarkDaily.price, updatedAt: benchmarkDaily.updatedAt })
+        .from(benchmarkDaily)
+        .where(eq(benchmarkDaily.symbol, symbol))
+        .orderBy(benchmarkDaily.date);
+      const stored = rows.map((row) => ({ date: row.date, price: Number(row.price), updatedAt: row.updatedAt }));
+      storedCache.set(symbol, { at: Date.now(), rows: stored });
+      return stored;
+    } catch {
+      // Table missing (fresh database / migration not applied yet): don't cache
+      // the failure so the caller can fall back to a direct fetch each time.
+      return null;
+    } finally {
+      storedInflight.delete(symbol);
+    }
+  })();
+  storedInflight.set(symbol, run);
+  return run;
+}
+
+function sortStoredRows(rows: StoredBenchmarkRow[]): StoredBenchmarkRow[] {
+  const deduped = new Map<string, StoredBenchmarkRow>();
+  for (const row of rows) {
+    if (Number.isFinite(row.price) && row.price > 0) deduped.set(row.date, row);
+  }
+  return [...deduped.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function scheduleBenchmarkWrite(symbol: string, points: BenchmarkPoint[]) {
+  if (!points.length) return;
+  const write = () => writeBenchmarkSeries(symbol, points).catch(() => {});
+  try {
+    after(write);
+  } catch {
+    // Outside a request context (scripts/tests): still persist, just unawaited.
+    void write();
+  }
+}
+
 export async function ensureBenchmarkSeries(symbol: string, from: string): Promise<BenchmarkPoint[]> {
-  const db = getDb();
   const today = todayISODate();
   // Yahoo's daily window can start on a non-trading day; widen it so the close
   // immediately before the first snapshot is always available as the baseline.
   const windowStart = addDays(from, -7);
 
-  let stored: Array<{ date: string; price: number; updatedAt: number }> = [];
-  try {
-    const rows = await db
-      .select({ date: benchmarkDaily.date, price: benchmarkDaily.price, updatedAt: benchmarkDaily.updatedAt })
-      .from(benchmarkDaily)
-      .where(eq(benchmarkDaily.symbol, symbol))
-      .orderBy(benchmarkDaily.date);
-    stored = rows.map((row) => ({ date: row.date, price: Number(row.price), updatedAt: row.updatedAt }));
-  } catch {
+  const storedRows = await readStoredRows(symbol);
+  if (storedRows === null) {
     // Table missing (fresh database / migration not applied yet): fall back to
     // a direct fetch so the chart still renders accurately.
     const fetched = await fetchHistory(symbol, windowStart, today, "1d");
     return fetched.map((point) => ({ date: point.date, price: point.close }));
   }
+  let stored = storedRows;
 
   const latest = stored.at(-1);
   const lastSync = stored.reduce((max, row) => Math.max(max, row.updatedAt), 0) * 1000;
@@ -138,24 +196,29 @@ export async function ensureBenchmarkSeries(symbol: string, from: string): Promi
     try {
       const fetched = await fetchHistory(symbol, fetchFrom, today, "1d");
       if (fetched.length) {
-        await writeBenchmarkSeries(symbol, fetched.map((point) => ({ date: point.date, price: point.close })));
-        stored = stored.concat(
-          fetched.map((point) => ({ date: point.date, price: point.close, updatedAt: Math.floor(Date.now() / 1000) })),
-        );
+        const points = fetched.map((point) => ({ date: point.date, price: point.close }));
+        const updatedAt = Math.floor(Date.now() / 1000);
+        const merged = sortStoredRows([
+          ...stored,
+          ...fetched
+            .filter((point) => point.close > 0 && Number.isFinite(point.close))
+            .map((point) => ({ date: point.date, price: point.close, updatedAt })),
+        ]);
+        stored = merged;
+        // Update the shared copy first so the response and the next reader see
+        // the fresh close immediately; the DB upsert rides out with the request
+        // instead of holding the chart response open for another round trip.
+        storedCache.set(symbol, { at: Date.now(), rows: merged });
+        scheduleBenchmarkWrite(symbol, points);
       }
     } catch {
       // Keep whatever is already stored rather than failing the chart.
     }
   }
 
-  const deduped = new Map<string, number>();
-  for (const row of stored) {
-    if (Number.isFinite(row.price) && row.price > 0) deduped.set(row.date, row.price);
-  }
-  const ordered = [...deduped.entries()].sort(([a], [b]) => a.localeCompare(b));
   // Include the last close on/before the requested start, then everything after.
-  let first = ordered.findIndex(([date]) => date >= from);
-  if (first < 0) first = ordered.length;
+  let first = stored.findIndex((row) => row.date >= from);
+  if (first < 0) first = stored.length;
   if (first > 0) first -= 1;
-  return ordered.slice(first).map(([date, price]) => ({ date, price }));
+  return stored.slice(first).map((row) => ({ date: row.date, price: row.price }));
 }

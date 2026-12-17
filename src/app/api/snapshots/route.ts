@@ -28,14 +28,13 @@ export async function GET(req: Request) {
     if (cutoff) holdingConds.push(gte(holdingSnapshots.date, cutoff));
 
     const [totalRows, holdingRows, hRows] = await db.batch([
-      db.select({ date: snapshots.date, value: snapshots.value }).from(snapshots).where(and(...totalConds)),
-      db.select({ date: holdingSnapshots.date, value: holdingSnapshots.value, holdingId: holdingSnapshots.holdingId }).from(holdingSnapshots).where(and(...holdingConds)),
+      db.select({ date: snapshots.date, value: snapshots.value }).from(snapshots).where(and(...totalConds)).orderBy(snapshots.date),
+      db.select({ date: holdingSnapshots.date, value: holdingSnapshots.value, holdingId: holdingSnapshots.holdingId }).from(holdingSnapshots).where(and(...holdingConds)).orderBy(holdingSnapshots.date),
       db.select({ id: holdings.id, symbol: holdings.symbol, name: holdings.name }).from(holdings).where(eq(holdings.id, holdingId)),
     ]);
 
     const total = (totalRows as Array<{ date: string; value: number }>).map((r) => ({ date: r.date, value: r.value }));
-    const sortedTotal = total.sort((a, b) => a.date.localeCompare(b.date));
-    const finalTotal = applyWindow ? windowSeries(sortedTotal) : sortedTotal;
+    const finalTotal = applyWindow ? windowSeries(total) : total;
 
     const byHolding: Partial<Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }>> = {};
     for (const r of holdingRows as Array<{ date: string; value: number; holdingId: string }>) {
@@ -48,7 +47,6 @@ export async function GET(req: Request) {
     for (const entry of Object.values(byHolding)) {
       if (!entry) continue;
       if (h) { entry.symbol = h.symbol; entry.name = h.name; }
-      entry.data.sort((a, b) => a.date.localeCompare(b.date));
       if (applyWindow) entry.data = windowSeries(entry.data);
     }
 
@@ -67,10 +65,10 @@ export async function GET(req: Request) {
 
   const [[totalRows, perPort, ps, perHolding, hs], fx] = await Promise.all([
     db.batch([
-      db.select({ date: snapshots.date, value: snapshots.value }).from(snapshots).where(and(...totalConds)),
-      db.select({ portfolioId: portfolioSnapshots.portfolioId, date: portfolioSnapshots.date, value: portfolioSnapshots.value }).from(portfolioSnapshots).where(and(...portConds)),
+      db.select({ date: snapshots.date, value: snapshots.value }).from(snapshots).where(and(...totalConds)).orderBy(snapshots.date),
+      db.select({ portfolioId: portfolioSnapshots.portfolioId, date: portfolioSnapshots.date, value: portfolioSnapshots.value }).from(portfolioSnapshots).where(and(...portConds)).orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
       db.select({ id: portfolios.id, name: portfolios.name }).from(portfolios).where(eq(portfolios.userId, userId)),
-      db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(and(...holdConds)),
+      db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(and(...holdConds)).orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
       db.select({ id: holdings.id, symbol: holdings.symbol, name: holdings.name, shares: holdings.shares, currentPrice: holdings.currentPrice, currency: holdings.currency, portfolioId: holdings.portfolioId }).from(holdings).where(eq(holdings.userId, userId)),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
@@ -86,7 +84,6 @@ export async function GET(req: Request) {
   }
   for (const entry of Object.values(byPortfolio)) {
     if (!entry) continue;
-    entry.data.sort((a, b) => a.date.localeCompare(b.date));
     if (applyWindow) entry.data = windowSeries(entry.data);
   }
 
@@ -109,7 +106,6 @@ export async function GET(req: Request) {
     const entry = allByHolding[key];
     if (!entry) continue;
     const h = holdingById.get(key);
-    entry.data.sort((a, b) => a.date.localeCompare(b.date));
     if (applyWindow) entry.data = windowSeries(entry.data);
     if (!h || !(h.shares > 0)) continue;
     entry.symbol = h.symbol;
@@ -125,7 +121,6 @@ export async function GET(req: Request) {
   }
 
   const totalArr = (totalRows as Array<{ date: string; value: number }>).map((r) => ({ date: r.date, value: r.value }));
-  totalArr.sort((a, b) => a.date.localeCompare(b.date));
   const finalTotal = applyWindow ? windowSeries(totalArr) : totalArr;
 
   return Response.json(

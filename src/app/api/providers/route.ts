@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/db";
 import { providers, accounts } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { normalizeEntityIcon } from "@/lib/entity-icons";
 import { normalizeColor } from "@/lib/validation";
@@ -30,8 +30,6 @@ export async function POST(req: Request) {
   const iconId = normalizeEntityIcon(icon);
   if (icon && !iconId) return Response.json({ error: "unknown icon" }, { status: 400 });
   const db = getDb();
-  const existing = await db.select().from(providers).where(eq(providers.id, id));
-  if (existing[0]?.userId !== userId) return Response.json({ error: "not found" }, { status: 404 });
   const set: Partial<typeof providers.$inferInsert> = {};
   if (name !== undefined) {
     const n = validName(name);
@@ -42,11 +40,28 @@ export async function POST(req: Request) {
   if (icon !== undefined) set.icon = iconId;
   if (accountId !== undefined) {
     if (!accountId) return Response.json({ error: "accountId required to move provider" }, { status: 400 });
-    const acc = await db.select().from(accounts).where(eq(accounts.id, accountId));
-    if (acc[0]?.userId !== userId) return Response.json({ error: "account not found" }, { status: 400 });
     set.accountId = accountId;
   }
-  if (Object.keys(set).length) await db.update(providers).set(set).where(eq(providers.id, id));
+  if (!Object.keys(set).length) {
+    const existing = await db.select({ id: providers.id }).from(providers).where(and(eq(providers.id, id), eq(providers.userId, userId)));
+    if (!existing.length) return Response.json({ error: "not found" }, { status: 404 });
+    return Response.json({ id });
+  }
+  // Ownership of both the provider and (when moving it) the destination
+  // account is checked inside the UPDATE itself, so the common success path is
+  // one Neon round trip instead of a read followed by a write.
+  const conditions = [eq(providers.id, id), eq(providers.userId, userId)];
+  if (accountId !== undefined) {
+    conditions.push(sql`EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.id} = ${accountId} AND ${accounts.userId} = ${userId})`);
+  }
+  const updated = await db.update(providers).set(set).where(and(...conditions)).returning({ id: providers.id });
+  if (!updated.length) {
+    if (accountId !== undefined) {
+      const acc = await db.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.id, accountId), eq(accounts.userId, userId)));
+      if (!acc.length) return Response.json({ error: "account not found" }, { status: 400 });
+    }
+    return Response.json({ error: "not found" }, { status: 404 });
+  }
   return Response.json({ id });
 }
 
@@ -57,8 +72,7 @@ export async function DELETE(req: Request) {
   const id = searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const db = getDb();
-  const existing = await db.select().from(providers).where(eq(providers.id, id));
-  if (existing[0]?.userId !== userId) return Response.json({ error: "not found" }, { status: 404 });
-  await db.delete(providers).where(eq(providers.id, id));
+  const deleted = await db.delete(providers).where(and(eq(providers.id, id), eq(providers.userId, userId))).returning({ id: providers.id });
+  if (!deleted.length) return Response.json({ error: "not found" }, { status: 404 });
   return Response.json({ ok: true });
 }

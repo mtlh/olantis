@@ -142,6 +142,54 @@ export async function POST(req: Request) {
       return Response.json({ id });
     }
 
+    if (action === "activate") {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!id) return Response.json({ error: "plan id required" }, { status: 400 });
+      // Guard the whole user's rows with EXISTS so one statement both verifies
+      // the target plan and flips the active flag (no listProfiles read first).
+      const updated = await db
+        .update(retirementPlanProfiles)
+        .set({ isActive: sql`case when ${retirementPlanProfiles.id} = ${id} then 1 else 0 end` })
+        .where(and(
+          eq(retirementPlanProfiles.userId, userId),
+          sql`EXISTS (SELECT 1 FROM ${retirementPlanProfiles} WHERE ${retirementPlanProfiles.id} = ${id} AND ${retirementPlanProfiles.userId} = ${userId})`,
+        ))
+        .returning({ id: retirementPlanProfiles.id });
+      if (!updated.length) return Response.json({ error: "plan not found" }, { status: 404 });
+      return Response.json({ id });
+    }
+
+    if (action === "rename") {
+      const id = typeof body.id === "string" ? body.id : "";
+      if (!id) return Response.json({ error: "plan id required" }, { status: 400 });
+      const name = normalizeRetirementPlanName(body.name);
+      if (!name) return Response.json({ error: "name must be 2–40 characters" }, { status: 400 });
+      // The duplicate-name guard is a NOT EXISTS subquery in the UPDATE so a
+      // successful rename is one round trip (the old path read every plan first).
+      const updated = await db
+        .update(retirementPlanProfiles)
+        .set({ name, updatedAt: now })
+        .where(and(
+          eq(retirementPlanProfiles.id, id),
+          eq(retirementPlanProfiles.userId, userId),
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${retirementPlanProfiles}
+            WHERE ${retirementPlanProfiles.userId} = ${userId}
+              AND lower(btrim(${retirementPlanProfiles.name})) = lower(${name})
+              AND ${retirementPlanProfiles.id} <> ${id}
+          )`,
+        ))
+        .returning({ id: retirementPlanProfiles.id });
+      if (!updated.length) {
+        const rows = await listProfiles(userId);
+        const target = rows.find((row) => row.id === id);
+        if (!target) return Response.json({ error: "plan not found" }, { status: 404 });
+        if (hasName(rows, name, id)) return Response.json({ error: "A plan with that name already exists" }, { status: 400 });
+        return Response.json({ error: "Unable to rename plan" }, { status: 400 });
+      }
+      return Response.json({ id, name });
+    }
+
     const rows = await listProfiles(userId);
 
     if (action === "create") {
@@ -204,32 +252,6 @@ export async function POST(req: Request) {
         updatedAt: now,
       };
       return Response.json(created);
-    }
-
-    if (action === "rename") {
-      const id = typeof body.id === "string" ? body.id : "";
-      if (!id) return Response.json({ error: "plan id required" }, { status: 400 });
-      const target = rows.find((row) => row.id === id);
-      if (!target) return Response.json({ error: "plan not found" }, { status: 404 });
-      const name = normalizeRetirementPlanName(body.name);
-      if (!name) return Response.json({ error: "name must be 2–40 characters" }, { status: 400 });
-      if (hasName(rows, name, id)) return Response.json({ error: "A plan with that name already exists" }, { status: 400 });
-      await db
-        .update(retirementPlanProfiles)
-        .set({ name, updatedAt: now })
-        .where(and(eq(retirementPlanProfiles.id, id), eq(retirementPlanProfiles.userId, userId)));
-      return Response.json({ id, name });
-    }
-
-    if (action === "activate") {
-      const id = typeof body.id === "string" ? body.id : "";
-      if (!id) return Response.json({ error: "plan id required" }, { status: 400 });
-      if (!rows.some((row) => row.id === id)) return Response.json({ error: "plan not found" }, { status: 404 });
-      await db
-        .update(retirementPlanProfiles)
-        .set({ isActive: sql`case when ${retirementPlanProfiles.id} = ${id} then 1 else 0 end` })
-        .where(eq(retirementPlanProfiles.userId, userId));
-      return Response.json({ id });
     }
 
     if (action === "delete") {

@@ -25,13 +25,19 @@ export async function POST(req: Request) {
   const symbol = body.symbol?.trim().toUpperCase() ?? "";
   if (!isListedSymbol(symbol)) return Response.json({ error: "valid symbol required" }, { status: 400 });
   const db = getDb();
-  const prior = await db.select({ id: watchlistItems.id }).from(watchlistItems).where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.symbol, symbol)));
-  if (prior.length) return Response.json({ error: `${symbol} is already on your watchlist` }, { status: 409 });
   const id = crypto.randomUUID();
   const name = cleanText(body.name, MAX_NAME_LENGTH);
   const exchange = cleanText(body.exchange, 16);
   const currency = parseHoldingCurrency(body.currency) ?? "";
-  await db.insert(watchlistItems).values({ id, userId, symbol, name: name || symbol, exchange: exchange || null, currency: currency || null, createdAt: Math.floor(Date.now() / 1000) });
+  // Let the (user_id, symbol) unique index decide membership in one statement
+  // instead of a SELECT followed by an INSERT — the old order also raced two
+  // concurrent adds of the same symbol.
+  const inserted = await db
+    .insert(watchlistItems)
+    .values({ id, userId, symbol, name: name || symbol, exchange: exchange || null, currency: currency || null, createdAt: Math.floor(Date.now() / 1000) })
+    .onConflictDoNothing({ target: [watchlistItems.userId, watchlistItems.symbol] })
+    .returning({ id: watchlistItems.id });
+  if (!inserted.length) return Response.json({ error: `${symbol} is already on your watchlist` }, { status: 409 });
   return Response.json({ id });
 }
 

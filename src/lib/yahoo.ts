@@ -1,4 +1,5 @@
 import YahooFinance from "yahoo-finance2";
+import { after } from "next/server";
 import { isoDateOf, lookupQuote, quoteKey, todayISODate, type QuoteMap } from "@/lib/format";
 import { cached, withRetry, getCachedEntry, setCachedEntry, isFresh } from "@/lib/http-cache";
 import { readQuoteDailyBatch, writeQuoteDailyBatch } from "@/lib/quote-cache";
@@ -53,12 +54,23 @@ export async function fetchQuotes(
     if (opts?.disambiguate) out[quoteKey(up, exchange)] = entry;
   };
 
+  // Duplicate (symbol, exchange) pairs in one refresh would otherwise occupy
+  // extra batch slots and repeat Yahoo work; the response keys already collapse
+  // them, so resolve each pair once.
+  const seen = new Set<string>();
+  const uniqueSymbols = symbols.filter(({ symbol, exchange }) => {
+    const id = `${symbol.toUpperCase()}|${exchange?.toUpperCase() ?? ""}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+
   // First pass: resolve symbols already covered by a fresh in-memory entry, so
   // they never trigger an upstream call. Symbols needing an L2 check are
   // collected and resolved with a SINGLE batched query below.
   const toFetch: Array<{ symbol: string; exchange?: string }> = [];
   const l2Candidates: Array<{ symbol: string; exchange?: string }> = [];
-  for (const { symbol, exchange } of symbols) {
+  for (const { symbol, exchange } of uniqueSymbols) {
     const ys = toYahooSymbol(symbol, exchange);
     if (isFresh("quote", ys)) {
       const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
@@ -84,10 +96,16 @@ export async function fetchQuotes(
     }
   }
 
-  // Second pass: batch upstream calls, 20-50 symbols per request.
+  // Second pass: batch upstream calls, 40 symbols per request. The batches run
+  // together so the shared limiter (MAX_CONCURRENT / MIN_GAP_MS) can overlap
+  // them; awaiting each in sequence left the concurrency budget unused and
+  // multiplied the latency of large quote refreshes by the batch count.
   const BATCH_SIZE = 40;
+  const batches: Array<typeof toFetch> = [];
   for (let offset = 0; offset < toFetch.length; offset += BATCH_SIZE) {
-    const batch = toFetch.slice(offset, offset + BATCH_SIZE);
+    batches.push(toFetch.slice(offset, offset + BATCH_SIZE));
+  }
+  await Promise.all(batches.map(async (batch) => {
     const ysList = batch.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange));
     const writes: Array<{ symbol: string; price: number; currency: string }> = [];
     let rawBySymbol: Partial<Record<string, YahooQuoteResult>> = {};
@@ -103,34 +121,50 @@ export async function fetchQuotes(
     }
 
     batch.forEach(({ symbol, exchange }) => {
-        const ys = toYahooSymbol(symbol, exchange);
-        const raw = rawBySymbol[ys.toUpperCase()];
-        try {
-          let price: number | null = null;
-          let currency = "USD";
-          if (raw) {
-            price = raw.regularMarketPrice ?? null;
-            currency = raw.currency?.trim() ? raw.currency : "USD";
-          } else {
-            // Fallback: try a single cached/L2 value already present.
-            const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
-            if (mem?.value.price) {
-              price = mem.value.price;
-              currency = mem.value.currency;
-            }
+      const ys = toYahooSymbol(symbol, exchange);
+      const raw = rawBySymbol[ys.toUpperCase()];
+      try {
+        let price: number | null = null;
+        let currency = "USD";
+        if (raw) {
+          price = raw.regularMarketPrice ?? null;
+          currency = raw.currency?.trim() ? raw.currency : "USD";
+        } else {
+          // Fallback: try a single cached/L2 value already present.
+          const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
+          if (mem?.value.price) {
+            price = mem.value.price;
+            currency = mem.value.currency;
           }
-          if (!price) return;
-          const entry = { price, currency };
-          setCachedEntry("quote", ys, { price, currency });
-          applyEntry(symbol, exchange, entry);
-          writes.push({ symbol: ys, price, currency });
-        } catch {
-          /* symbol not found */
         }
-      });
-    if (writes.length) await writeQuoteDailyBatch(writes);
-  }
+        if (!price) return;
+        const entry = { price, currency };
+        setCachedEntry("quote", ys, { price, currency });
+        applyEntry(symbol, exchange, entry);
+        writes.push({ symbol: ys, price, currency });
+      } catch {
+        /* symbol not found */
+      }
+    });
+    if (writes.length) scheduleQuoteWrite(writes);
+  }));
   return out;
+}
+
+/**
+ * Persist fetched quotes for the cross-instance L2 cache after the response has
+ * gone out. The row is only a cache; losing a write on an evicted lambda costs
+ * one upstream call later, while awaiting it put a Neon round trip on every
+ * cold `/api/quote` and `/api/search` response.
+ */
+function scheduleQuoteWrite(entries: Array<{ symbol: string; price: number; currency: string }>) {
+  const write = () => writeQuoteDailyBatch(entries).catch(() => {});
+  try {
+    after(write);
+  } catch {
+    // Outside a request context (scripts/tests): still write, just unawaited.
+    void write();
+  }
 }
 
 export type SectorMap = Record<string, string>;

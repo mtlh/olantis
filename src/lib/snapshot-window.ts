@@ -18,8 +18,16 @@ export function windowSeries<T extends { date: string; value: number }>(
 ): T[] {
   if (rows.length === 0) return [];
 
-  // Work on a sorted copy so the input is untouched.
-  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  // Queries already return ascending series; skip the copy+sort in that common
+  // case (checking order is a single linear scan, cheaper than sorting).
+  let ascending = true;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i - 1].date > rows[i].date) {
+      ascending = false;
+      break;
+    }
+  }
+  const sorted = ascending ? rows : [...rows].sort((a, b) => a.date.localeCompare(b.date));
 
   const cutoff = isoDateOf(new Date(Date.now() - 92 * 86400000));
 
@@ -35,12 +43,14 @@ export function windowSeries<T extends { date: string; value: number }>(
     }
   }
 
-  // Re-assemble in ascending order: weekly older (already in week order because
-  // sorted input and Map preserves insertion order for string keys in V8) then
-  // recent. Map insertion order follows first occurrence; rebuild sorted by key.
-  const olderWeekly = [...olderByWeek.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([, row]) => row);
+  // Re-assemble in ascending order: weekly older then recent. For ascending
+  // input the Map keys were inserted in ascending week order already; only an
+  // unordered input needs the week-key sort.
+  const olderWeekly = ascending
+    ? [...olderByWeek.values()]
+    : [...olderByWeek.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([, row]) => row);
 
   const result: T[] = [...olderWeekly, ...recent];
 
