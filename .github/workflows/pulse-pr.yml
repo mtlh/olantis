@@ -1,8 +1,10 @@
 name: Pulse
 
-# PR gate: build the PR's production bundle, serve it locally, and compare it
-# against the pulse-baseline artifact recorded from master by
-# pulse-baseline.yml. Never audits production and never writes a baseline.
+# PR gate: build the PR's production bundle, serve it locally against the
+# ephemeral Postgres container, and compare it against the pulse-baseline
+# artifact recorded from master by pulse-baseline.yml. The derived
+# .pulse-web.json points every web target at the local preview origin, so the
+# audit never touches production and never writes a baseline.
 
 on:
   pull_request:
@@ -77,6 +79,11 @@ jobs:
           gh run download "$run_id" --name pulse-baseline --dir .pulse
           test -s .pulse/baseline.json
 
+      # Older artifacts were keyed by the canonical production URLs; rewrite
+      # them to the local preview origin before --require-baseline checks keys.
+      - name: Localize master's baseline to the local preview
+        run: node scripts/pulse-localize-baseline.mjs
+
       - run: npm ci --no-audit --no-fund
 
       - name: Initialize preview database schema
@@ -85,7 +92,7 @@ jobs:
       # Build THIS branch — the PR head, not master, not production.
       - run: npm run build
 
-      - name: Prepare web-only CI config
+      - name: Prepare web-only local CI config
         run: node scripts/pulse-web-config.mjs
 
       - name: Seed demo session from local preview

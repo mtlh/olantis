@@ -3,9 +3,12 @@
 Olantis is gated by [Pulse](https://github.com/mtlh/pulse-audit)
 (`@mtlh/pulse-audit`, pinned to **0.4.0** in `package.json` scripts and in
 `.github/workflows/pulse-*.yml`). The committed `.pulse.json` is the canonical
-config: budgets and production URLs live there and nowhere else. CI never
-rewrites the origin into the file; `--base-url` swaps the fetch origin while
-baseline keys keep the canonical URLs.
+config: budgets and production URLs live there and nowhere else, and it is
+never rewritten. CI derives `.pulse-web.json` from it, dropping the probe
+action and rewriting every web target to the local preview origin
+(`PULSE_BASE_URL`), so audit logs, reports and baseline keys describe the
+local stack; `--base-url` keeps the fetch origin aligned. Baseline artifacts
+recorded with the old canonical production URLs are localized on download.
 
 ## What runs
 
@@ -20,8 +23,9 @@ Reports land in `.pulse/` (`report.html`, `report.json`). Nothing in `.pulse/`
 is committed: the CI baseline is the **`pulse-baseline` workflow artifact**
 recorded from `master`, and local runs create `.pulse/baseline.json` on
 demand (covered by `.gitignore`). CI audits the web targets with a generated
-`.pulse-web.json` that removes only the probe action (also gitignored); no URL
-or budget is rewritten.
+`.pulse-web.json` (also gitignored) that removes the probe action and rewrites
+the web target URLs to the local preview origin while keeping every budget
+unchanged.
 
 ## Environment
 
@@ -29,7 +33,7 @@ Nothing secret is committed. Pulse resolves these at run time:
 
 | Variable | What it is | Required for |
 | --- | --- | --- |
-| `PULSE_BASE_URL` | Origin the local production preview serves, e.g. `http://127.0.0.1:4173`. Also the URL the Electron probe loads (`OLANTIS_ELECTRON_URL` is `${PULSE_BASE_URL}`). | `olantis-electron`, local preview workflows |
+| `PULSE_BASE_URL` | Origin the local production preview serves, e.g. `http://127.0.0.1:4173`. CI also uses it to localize the derived `.pulse-web.json` targets and downloaded baseline keys, and the Electron probe loads it (`OLANTIS_ELECTRON_URL` is `${PULSE_BASE_URL}`). | `olantis-electron`, local preview workflows |
 | `PULSE_OLANTIS_DEMO_VALUE` | Value (not the `name=`) of the signed `olantis_demo` cookie. A bare `olantis_demo=1` is rejected; the cookie must be minted by `GET /api/demo`, which signs it and seeds its own isolated demo tenant. | `dashboard-signed-in`, `dashboard-sidebar-search` |
 | `PULSE_ELECTRON_BINARY` | Path to the Electron binary (`electron/node_modules/electron/dist/electron.exe` on Windows) | `olantis-electron` |
 | `PULSE_OLANTIS_ELECTRON_DIR` | Path to the `electron/` directory used as the probe working directory | `olantis-electron` |
@@ -72,8 +76,8 @@ npm run pulse:doctor     # node, Chrome, config, baseline, URL reachability
 # points the Electron probe at the same production origin):
 PULSE_BASE_URL=https://olantis.vercel.app npm run pulse
 # Local web-only audit of a production build (no Electron probe):
-node scripts/pulse-web-config.mjs
 npm run build
+PULSE_BASE_URL=http://127.0.0.1:4173 node scripts/pulse-web-config.mjs
 PULSE_BASE_URL=http://127.0.0.1:4173 npx --yes @mtlh/pulse-audit@0.4.0 audit \
   -c .pulse-web.json --base-url "$PULSE_BASE_URL" \
   --start "npm run start -- --hostname 127.0.0.1 --port 4173" \
@@ -90,15 +94,16 @@ never a committed source of truth: CI baselines come only from the
 ### Baseline (`.github/workflows/pulse-baseline.yml`)
 
 Runs on pushes to `master` and `workflow_dispatch`. It is the **only baseline
-writer**: downloads the previous successful `master` baseline first (so the
+writer**: downloads the previous successful `master` baseline first and
+localizes any legacy canonical-URL keys to the local preview origin (so the
 report and step summary track the benchmark delta across merges), builds
 `master`'s production bundle, serves it locally against the ephemeral
 `postgres:17` service container with `--start` / `--wait-for`, seeds the demo
-tenant from the local `/api/demo?warm=1`, audits the web targets with
-`--base-url` + `--update-baseline --fail-on none`, and uploads
-`.pulse/baseline.json` as the `pulse-baseline` artifact (90-day retention). It
-is a capture, never a gate. An audit that cannot run exits 2 and uploads
-nothing, leaving the previous artifact in place.
+tenant from the local `/api/demo?warm=1`, audits the local web targets from the
+derived `.pulse-web.json` with `--base-url` + `--update-baseline --fail-on none`,
+and uploads `.pulse/baseline.json` as the `pulse-baseline` artifact (90-day
+retention). It is a capture, never a gate. An audit that cannot run exits 2 and
+uploads nothing, leaving the previous artifact in place.
 
 The bootstrap ordering matters: a PR cannot download an artifact `master` has
 not produced yet. Land this workflow first, run it once on `master` (push or
@@ -109,9 +114,10 @@ the PR workflow.
 
 Runs on `pull_request` with `contents: read` and `actions: read`. It downloads
 the latest successful `pulse-baseline` run from `master` (failing fast before
-install/build if none exists), starts the ephemeral Postgres service container,
-builds the PR's production bundle, serves it locally, seeds the demo tenant, and
-audits with:
+install/build if none exists), localizes legacy canonical baseline keys to the
+local preview origin, starts the ephemeral Postgres service container, builds
+the PR's production bundle, serves it locally, seeds the demo tenant, and
+audits the local web targets from the derived `.pulse-web.json` with:
 
 ```
 --base-url "$PULSE_BASE_URL" --require-baseline \
@@ -140,8 +146,9 @@ baseline artifact, so it gates absolute budgets only. It never updates or
 compares against the CI baseline.
 
 CI does not audit deployed production: `pulse-baseline.yml` and `pulse-pr.yml`
-both compare local production builds in the same environment. If you need an
-ad-hoc production smoke check, run the committed `.pulse.json` as-is without
-`--base-url` and gate absolute budgets only. Do not compare it against the CI
-baseline artifact: production is a different environment and is not the PR
-gate.
+both compare local production builds on the full local stack (ephemeral
+Postgres + local preview + local target URLs) in the same environment. If you
+need an ad-hoc production smoke check, run the committed `.pulse.json` as-is
+without `--base-url` and gate absolute budgets only. Do not compare it against
+the CI baseline artifact: production is a different environment and is not the
+PR gate.
