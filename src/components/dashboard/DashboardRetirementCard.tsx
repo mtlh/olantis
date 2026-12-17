@@ -1,19 +1,17 @@
 "use client";
 
 import { fmtGBP } from "@/lib/format";
-import { projectRetirement } from "@/lib/retirement";
-import { useWorkspaceBootstrap } from "@/lib/store";
+import { projectRetirement, type RetirementPlan } from "@/lib/retirement";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 
 type DashboardRetirementCardProps = {
   currentValue: number;
+  plan: RetirementPlan | null;
   onViewRetirement: () => void;
 };
 
-export function DashboardRetirementCard({ currentValue, onViewRetirement }: DashboardRetirementCardProps) {
-  const boot = useWorkspaceBootstrap();
-  const plan = boot?.retirementPlan ?? null;
+export function DashboardRetirementCard({ currentValue, plan, onViewRetirement }: DashboardRetirementCardProps) {
   const projection = plan ? projectRetirement({ ...plan, currentPot: currentValue }) : null;
   const valid = projection?.valid === true ? projection : null;
   const target = plan?.targetIncomeMonthly ?? null;

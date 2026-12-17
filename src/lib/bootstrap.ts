@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { ownedHoldingsQuery } from "@/lib/ownership";
@@ -10,7 +10,7 @@ import {
   providers as providersTable,
   snapshots as snapshotsTable,
   holdingSnapshots,
-  retirementPlans,
+  retirementPlanProfiles,
   userSettings,
 } from "@/lib/db/schema";
 import { getLatestFxRates } from "@/lib/fx";
@@ -53,7 +53,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   type ProviderRow = typeof providersTable.$inferSelect;
   type PortfolioRow = typeof portfoliosTable.$inferSelect;
   type SettingsRow = typeof userSettings.$inferSelect;
-  type RetirementPlanRow = typeof retirementPlans.$inferSelect;
+  type RetirementPlanRow = typeof retirementPlanProfiles.$inferSelect;
   type HoldingRow = typeof holdingsTable.$inferSelect;
 
   // First-paint payload only: accounts/providers/portfolios/holdings/settings
@@ -70,7 +70,11 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
       db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
       db.select().from(userSettings).where(eq(userSettings.userId, userId)),
-      db.select().from(retirementPlans).where(eq(retirementPlans.userId, userId)),
+      db
+        .select()
+        .from(retirementPlanProfiles)
+        .where(eq(retirementPlanProfiles.userId, userId))
+        .orderBy(asc(retirementPlanProfiles.sortOrder), asc(retirementPlanProfiles.createdAt)),
       ownedHoldingsQuery(db, userId),
       db.select({ id: goalsTable.id, name: goalsTable.name, targetValue: goalsTable.targetValue, targetDate: goalsTable.targetDate }).from(goalsTable).where(eq(goalsTable.userId, userId)),
     ]),
@@ -93,7 +97,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   let totalSnapshots = typed[3];
   let perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
-  const retirementRow = typed[6].at(0) ?? null;
+  const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
   const holdingRows = typed[7];
 
@@ -204,19 +208,25 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     })) as unknown as Portfolio[],
     holdings: liveHoldings,
     snapshots: { total, byPortfolio: {}, moverChanges },
-    retirementPlan: retirementRow == null ? null : {
-      currentAge: retirementRow.currentAge,
-      retireAge: retirementRow.retireAge,
-      planToAge: retirementRow.planToAge,
-      monthlyContribution: retirementRow.monthlyContribution,
-      growthRate: retirementRow.growthRate,
-      inflationRate: retirementRow.inflationRate,
-      withdrawalRate: retirementRow.withdrawalRate,
-      targetIncomeMonthly: retirementRow.targetIncomeMonthly,
-      includeStatePension: retirementRow.includeStatePension === 1,
-      statePensionMonthly: retirementRow.statePensionMonthly,
-      rulesetVersion: retirementRow.rulesetVersion,
-    },
+    retirementPlans: retirementRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      isActive: row.isActive === 1,
+      sortOrder: row.sortOrder,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      currentAge: row.currentAge,
+      retireAge: row.retireAge,
+      planToAge: row.planToAge,
+      monthlyContribution: row.monthlyContribution,
+      growthRate: row.growthRate,
+      inflationRate: row.inflationRate,
+      withdrawalRate: row.withdrawalRate,
+      targetIncomeMonthly: row.targetIncomeMonthly,
+      includeStatePension: row.includeStatePension === 1,
+      statePensionMonthly: row.statePensionMonthly,
+      rulesetVersion: row.rulesetVersion,
+    })),
     settings: (settingsRows[0] ?? {}),
     fx: { date: fx.date, rates: fx.rates },
     snapshotsFresh,

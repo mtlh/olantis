@@ -117,7 +117,11 @@ CREATE TABLE "quote_daily" (
 );
 
 CREATE TABLE "retirement_plans" (
-	"user_id" text PRIMARY KEY NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
+	"user_id" text NOT NULL,
+	"name" text NOT NULL,
+	"is_active" integer DEFAULT 0 NOT NULL,
+	"sort_order" integer DEFAULT 0 NOT NULL,
 	"current_age" integer NOT NULL,
 	"retire_age" integer NOT NULL,
 	"plan_to_age" integer NOT NULL,
@@ -129,6 +133,7 @@ CREATE TABLE "retirement_plans" (
 	"include_state_pension" integer DEFAULT 1 NOT NULL,
 	"state_pension_monthly" numeric,
 	"ruleset_version" text NOT NULL,
+	"created_at" integer NOT NULL,
 	"updated_at" integer NOT NULL
 );
 
@@ -197,6 +202,7 @@ CREATE INDEX "portfolios_account_id_idx" ON "portfolios" USING btree ("account_i
 CREATE INDEX "portfolios_provider_id_idx" ON "portfolios" USING btree ("provider_id");
 CREATE INDEX "providers_user_id_idx" ON "providers" USING btree ("user_id");
 CREATE INDEX "providers_account_id_idx" ON "providers" USING btree ("account_id");
+CREATE INDEX "retirement_plans_user_id_idx" ON "retirement_plans" USING btree ("user_id");
 CREATE INDEX "transactions_user_id_idx" ON "transactions" USING btree ("user_id");
 CREATE INDEX "transactions_portfolio_id_idx" ON "transactions" USING btree ("portfolio_id");
 CREATE INDEX "transactions_holding_id_idx" ON "transactions" USING btree ("holding_id");

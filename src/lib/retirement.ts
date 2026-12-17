@@ -103,6 +103,60 @@ export const DEFAULT_RETIREMENT_PLAN: RetirementPlan = {
   rulesetVersion: CURRENT_RULESET_VERSION,
 };
 
+/** A named, switchable retirement what-if profile stored per user. */
+export type RetirementPlanProfile = RetirementPlan & {
+  id: string;
+  name: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export const RETIREMENT_PLAN_NAME_MIN = 2;
+export const RETIREMENT_PLAN_NAME_MAX = 40;
+export const DEFAULT_RETIREMENT_PLAN_NAME = "Base plan";
+/**
+ * Client-only placeholder id used until a brand-new workspace saves its first
+ * profile. It is never written to the database.
+ */
+export const LOCAL_RETIREMENT_PROFILE_ID = "local-base-plan";
+
+export function defaultRetirementProfile(): RetirementPlanProfile {
+  return {
+    ...DEFAULT_RETIREMENT_PLAN,
+    id: LOCAL_RETIREMENT_PROFILE_ID,
+    name: DEFAULT_RETIREMENT_PLAN_NAME,
+    isActive: true,
+    sortOrder: 0,
+    createdAt: 0,
+    updatedAt: 0,
+  };
+}
+
+/** Trim, collapse whitespace and strip control characters; null when invalid. */
+export function normalizeRetirementPlanName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().replace(/\s+/g, " ");
+  if (name.length < RETIREMENT_PLAN_NAME_MIN || name.length > RETIREMENT_PLAN_NAME_MAX) return null;
+  return name;
+}
+
+/** First available "<source> copy" / "<source> copy 2" name within the limit. */
+export function nextRetirementCopyName(sourceName: string, existingNames: Iterable<string>): string {
+  const base = normalizeRetirementPlanName(sourceName) ?? DEFAULT_RETIREMENT_PLAN_NAME;
+  const taken = new Set([...existingNames].map((name) => name.trim().toLowerCase()));
+  const suffix = " copy";
+  let counter = 1;
+  while (true) {
+    const extra = counter === 1 ? "" : ` ${counter}`;
+    const room = RETIREMENT_PLAN_NAME_MAX - suffix.length - extra.length;
+    const candidate = `${base.slice(0, room).trimEnd()}${suffix}${extra}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+    counter += 1;
+  }
+}
+
 export type RetirementScenarioKey = "cautious" | "expected" | "optimistic";
 
 const RETIREMENT_SCENARIOS: ReadonlyArray<{ key: RetirementScenarioKey; label: string; growthOffset: number }> = [
