@@ -299,20 +299,13 @@ export function PerformanceSidebarPanel({
                     >
                       <ProviderMark provider={item.provider} />
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: item.color, opacity: visible ? 1 : 0.4 }}
-                          />
-                          <span className={cn(
-                            "min-w-0 flex-1 truncate text-[13px] font-medium",
-                            visible ? "text-zinc-100" : "text-zinc-400",
-                          )}>
-                            {item.name}
-                          </span>
+                        <span className={cn(
+                          "block truncate text-[13px] font-medium",
+                          visible ? "text-zinc-100" : "text-zinc-400",
+                        )}>
+                          {item.name}
                         </span>
-                        <span className="mt-0.5 block truncate pl-4 text-[10px] leading-tight text-zinc-500">
+                        <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
                           {item.provider?.name ?? "Portfolio"}
                         </span>
                       </span>
@@ -325,7 +318,7 @@ export function PerformanceSidebarPanel({
                       >
                         {change == null ? "—" : fmtPct(change)}
                       </span>
-                      <PanelSwitch on={visible} />
+                      <PanelSwitch on={visible} color={item.color} />
                     </PanelRowButton>
                   );
                 })}

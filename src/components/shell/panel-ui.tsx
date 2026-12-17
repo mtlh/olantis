@@ -91,7 +91,8 @@ export function PanelRailButton({ title, active = false, onClick, children }: {
   );
 }
 
-export function PanelSwitch({ on }: { on: boolean }) {
+export function PanelSwitch({ on, color }: { on: boolean; color?: string }) {
+  const tinted = on && color != null;
   return (
     <span
       aria-hidden="true"
@@ -99,6 +100,7 @@ export function PanelSwitch({ on }: { on: boolean }) {
         "relative ml-auto h-5 w-9 shrink-0 rounded-full border transition-colors",
         on ? "border-white/[0.14] bg-white/[0.12]" : "border-white/10 bg-white/[0.04]",
       )}
+      style={tinted ? { backgroundColor: color, borderColor: color } : undefined}
     >
       <span
         className={cn(
