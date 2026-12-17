@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Lock, Minus, TrendingUp } from "lucide-react";
+import { Layers, Minus, TrendingUp } from "lucide-react";
 import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
@@ -15,7 +15,6 @@ import {
 } from "@/lib/performance";
 import { cn } from "@/lib/utils";
 import {
-  PANEL_ROW_HOVER_CLASS,
   PanelEmpty,
   PanelNote,
   PanelRailButton,
@@ -115,9 +114,10 @@ export function PerformanceSidebarPanel({
   onClearQuery: () => void;
   rail?: boolean;
 }) {
+  const totalVisible = !hiddenSeries.has("total");
   const totalCount = series.length + 1;
-  const shownCount = 1 + series.filter((item) => !hiddenSeries.has(item.key)).length;
-  const hiddenSeriesCount = series.filter((item) => hiddenSeries.has(item.key)).length;
+  const shownCount = (totalVisible ? 1 : 0) + series.filter((item) => !hiddenSeries.has(item.key)).length;
+  const hiddenSeriesCount = (totalVisible ? 0 : 1) + series.filter((item) => hiddenSeries.has(item.key)).length;
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
   const showTotal = needle === "" || matches("Total portfolio");
@@ -145,12 +145,13 @@ export function PerformanceSidebarPanel({
   if (rail) {
     return (
       <div className="mt-3 flex flex-col items-center gap-1.5">
-        <div
-          title="Total portfolio — always shown"
-          className="grid h-9 w-9 place-items-center rounded-lg bg-white/[0.09] text-white ring-1 ring-inset ring-white/10"
+        <PanelRailButton
+          title={`Total portfolio — ${totalVisible ? "shown on chart" : "hidden from chart"}`}
+          active={totalVisible}
+          onClick={() => onToggleSeries("total")}
         >
           <TrendingUp className="h-4 w-4" />
-        </div>
+        </PanelRailButton>
         {series.map((item) => {
           const visible = !hiddenSeries.has(item.key);
           return (
@@ -242,23 +243,41 @@ export function PerformanceSidebarPanel({
 
               <div className="space-y-1" role="group" aria-label="Chart series">
                 {showTotal && (
-                  <div className={cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2.5", PANEL_ROW_HOVER_CLASS)}>
+                  <PanelRowButton
+                    role="switch"
+                    aria-checked={totalVisible}
+                    aria-label="Total portfolio on chart"
+                    onClick={() => onToggleSeries("total")}
+                    className={cn("gap-2.5 px-2.5 py-2.5", !totalVisible && "opacity-55 hover:opacity-100")}
+                  >
                     <span
                       aria-hidden="true"
                       className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.05] text-zinc-300"
                     >
-                      <Lock className="h-3.5 w-3.5" />
+                      <TrendingUp className="h-3.5 w-3.5" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-zinc-100">Total portfolio</span>
-                    <span className="shrink-0 text-right">
-                      {totalChange != null && (
-                        <span className={cn("block text-[11px] font-medium tabular-nums", signedTone(totalChange))}>
-                          {fmtPct(totalChange)}
-                        </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn(
+                        "block truncate text-[13px] font-medium",
+                        totalVisible ? "text-zinc-100" : "text-zinc-400",
+                      )}>
+                        Total portfolio
+                      </span>
+                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
+                        All portfolios
+                      </span>
+                    </span>
+                    <span
+                      title="Change over the chart range"
+                      className={cn(
+                        "shrink-0 text-[11px] font-medium tabular-nums",
+                        totalChange == null ? "text-zinc-500" : signedTone(totalChange),
                       )}
-                      <span className="block text-[10px] text-zinc-500">Always on</span>
+                    >
+                      {totalChange == null ? "—" : fmtPct(totalChange)}
                     </span>
-                  </div>
+                    <PanelSwitch on={totalVisible} />
+                  </PanelRowButton>
                 )}
 
                 {visibleSeries.map((item) => {
