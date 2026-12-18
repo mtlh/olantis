@@ -52,7 +52,12 @@
         }
       ],
       "budgets": {
-        "duration": { "max": "3s", "regression": 25, "severity": "warn", "label": "Sidebar search interaction" },
+        "duration": {
+          "max": "3s",
+          "regression": 25,
+          "severity": "warn",
+          "label": "Sidebar search interaction"
+        },
         "navigation": { "max": "2s", "regression": 25, "severity": "warn" },
         "sidebarReady": { "max": "2s", "regression": 25, "severity": "warn" },
         "searchFilled": { "max": "500ms", "severity": "warn" },

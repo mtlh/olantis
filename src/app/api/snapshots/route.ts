@@ -1,8 +1,22 @@
 import { getDb } from "@/lib/db";
-import { snapshots, portfolioSnapshots, holdingSnapshots, portfolios, holdings, providers, accounts } from "@/lib/db/schema";
+import {
+  snapshots,
+  portfolioSnapshots,
+  holdingSnapshots,
+  portfolios,
+  holdings,
+  providers,
+  accounts,
+} from "@/lib/db/schema";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
-import { holdingValueGBP, todayISODate, rangeCutoff, valueChangeOverRange, withDefaultFxRates } from "@/lib/format";
+import {
+  holdingValueGBP,
+  todayISODate,
+  rangeCutoff,
+  valueChangeOverRange,
+  withDefaultFxRates,
+} from "@/lib/format";
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
@@ -14,7 +28,8 @@ const MAX_SNAPSHOT_PORTFOLIOS = 1_000;
 
 async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
-  if (!userId) return Response.json({ total: [], byPortfolio: {}, byHolding: {}, moverChanges: {} });
+  if (!userId)
+    return Response.json({ total: [], byPortfolio: {}, byHolding: {}, moverChanges: {} });
   const db = getDb();
   const { searchParams } = new URL(req.url);
   const holdingId = searchParams.get("holdingId");
@@ -25,19 +40,42 @@ async function GET_unwrapped(req: Request) {
   if (holdingId) {
     const totalConds = [eq(snapshots.userId, userId)];
     if (cutoff) totalConds.push(gte(snapshots.date, cutoff));
-    const holdingConds = [eq(holdingSnapshots.userId, userId), eq(holdingSnapshots.holdingId, holdingId)];
+    const holdingConds = [
+      eq(holdingSnapshots.userId, userId),
+      eq(holdingSnapshots.holdingId, holdingId),
+    ];
     if (cutoff) holdingConds.push(gte(holdingSnapshots.date, cutoff));
 
     const [totalRows, holdingRows, hRows] = await db.batch([
-      db.select({ date: snapshots.date, value: snapshots.value }).from(snapshots).where(and(...totalConds)).orderBy(snapshots.date),
-      db.select({ date: holdingSnapshots.date, value: holdingSnapshots.value, holdingId: holdingSnapshots.holdingId }).from(holdingSnapshots).where(and(...holdingConds)).orderBy(holdingSnapshots.date),
-      db.select({ id: holdings.id, symbol: holdings.symbol, name: holdings.name }).from(holdings).where(eq(holdings.id, holdingId)),
+      db
+        .select({ date: snapshots.date, value: snapshots.value })
+        .from(snapshots)
+        .where(and(...totalConds))
+        .orderBy(snapshots.date),
+      db
+        .select({
+          date: holdingSnapshots.date,
+          value: holdingSnapshots.value,
+          holdingId: holdingSnapshots.holdingId,
+        })
+        .from(holdingSnapshots)
+        .where(and(...holdingConds))
+        .orderBy(holdingSnapshots.date),
+      db
+        .select({ id: holdings.id, symbol: holdings.symbol, name: holdings.name })
+        .from(holdings)
+        .where(eq(holdings.id, holdingId)),
     ]);
 
-    const total = (totalRows as Array<{ date: string; value: number }>).map((r) => ({ date: r.date, value: r.value }));
+    const total = (totalRows as Array<{ date: string; value: number }>).map((r) => ({
+      date: r.date,
+      value: r.value,
+    }));
     const finalTotal = applyWindow ? windowSeries(total) : total;
 
-    const byHolding: Partial<Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }>> = {};
+    const byHolding: Partial<
+      Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }>
+    > = {};
     for (const r of holdingRows as Array<{ date: string; value: number; holdingId: string }>) {
       const key = r.holdingId;
       const entry = byHolding[key] ?? { symbol: "", name: "", data: [] };
@@ -47,7 +85,10 @@ async function GET_unwrapped(req: Request) {
     const h = (hRows as Array<{ id: string; symbol: string; name: string }>).at(0);
     for (const entry of Object.values(byHolding)) {
       if (!entry) continue;
-      if (h) { entry.symbol = h.symbol; entry.name = h.name; }
+      if (h) {
+        entry.symbol = h.symbol;
+        entry.name = h.name;
+      }
       if (applyWindow) entry.data = windowSeries(entry.data);
     }
 
@@ -66,17 +107,53 @@ async function GET_unwrapped(req: Request) {
 
   const [[totalRows, perPort, ps, perHolding, hs], fx] = await Promise.all([
     db.batch([
-      db.select({ date: snapshots.date, value: snapshots.value }).from(snapshots).where(and(...totalConds)).orderBy(snapshots.date),
-      db.select({ portfolioId: portfolioSnapshots.portfolioId, date: portfolioSnapshots.date, value: portfolioSnapshots.value }).from(portfolioSnapshots).where(and(...portConds)).orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
-      db.select({ id: portfolios.id, name: portfolios.name }).from(portfolios).where(eq(portfolios.userId, userId)),
-      db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(and(...holdConds)).orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
-      db.select({ id: holdings.id, symbol: holdings.symbol, name: holdings.name, shares: holdings.shares, currentPrice: holdings.currentPrice, currency: holdings.currency, portfolioId: holdings.portfolioId }).from(holdings).where(eq(holdings.userId, userId)),
+      db
+        .select({ date: snapshots.date, value: snapshots.value })
+        .from(snapshots)
+        .where(and(...totalConds))
+        .orderBy(snapshots.date),
+      db
+        .select({
+          portfolioId: portfolioSnapshots.portfolioId,
+          date: portfolioSnapshots.date,
+          value: portfolioSnapshots.value,
+        })
+        .from(portfolioSnapshots)
+        .where(and(...portConds))
+        .orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
+      db
+        .select({ id: portfolios.id, name: portfolios.name })
+        .from(portfolios)
+        .where(eq(portfolios.userId, userId)),
+      db
+        .select({
+          holdingId: holdingSnapshots.holdingId,
+          date: holdingSnapshots.date,
+          value: holdingSnapshots.value,
+        })
+        .from(holdingSnapshots)
+        .where(and(...holdConds))
+        .orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
+      db
+        .select({
+          id: holdings.id,
+          symbol: holdings.symbol,
+          name: holdings.name,
+          shares: holdings.shares,
+          currentPrice: holdings.currentPrice,
+          currency: holdings.currency,
+          portfolioId: holdings.portfolioId,
+        })
+        .from(holdings)
+        .where(eq(holdings.userId, userId)),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
   ]);
 
   const nameById = new Map((ps as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]));
-  const byPortfolio: Partial<Record<string, { name: string; data: Array<{ date: string; value: number }> }>> = {};
+  const byPortfolio: Partial<
+    Record<string, { name: string; data: Array<{ date: string; value: number }> }>
+  > = {};
   for (const r of perPort as Array<{ portfolioId: string; date: string; value: number }>) {
     const key = r.portfolioId;
     const entry = byPortfolio[key] ?? { name: nameById.get(key) ?? key.slice(0, 6), data: [] };
@@ -88,9 +165,19 @@ async function GET_unwrapped(req: Request) {
     if (applyWindow) entry.data = windowSeries(entry.data);
   }
 
-  type HoldingRow = { id: string; symbol: string; name: string; shares: number; currentPrice: number; currency: string; portfolioId: string | null };
+  type HoldingRow = {
+    id: string;
+    symbol: string;
+    name: string;
+    shares: number;
+    currentPrice: number;
+    currency: string;
+    portfolioId: string | null;
+  };
   const holdingById = new Map((hs as HoldingRow[]).map((h) => [h.id, h]));
-  const allByHolding: Partial<Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }>> = {};
+  const allByHolding: Partial<
+    Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }>
+  > = {};
   for (const r of perHolding as Array<{ holdingId: string; date: string; value: number }>) {
     const key = r.holdingId;
     const entry = allByHolding[key] ?? { symbol: "", name: "", data: [] };
@@ -101,7 +188,10 @@ async function GET_unwrapped(req: Request) {
   // holding gets its mover changes precomputed so the client never has to scan
   // a per-holding series for the dashboard movers.
   const fxRates = withDefaultFxRates(fx.rates);
-  const byHolding: Record<string, { symbol: string; name: string; data: Array<{ date: string; value: number }> }> = {};
+  const byHolding: Record<
+    string,
+    { symbol: string; name: string; data: Array<{ date: string; value: number }> }
+  > = {};
   const moverChanges: Record<string, HoldingMoverChanges> = {};
   for (const key of Object.keys(allByHolding)) {
     const entry = allByHolding[key];
@@ -121,7 +211,10 @@ async function GET_unwrapped(req: Request) {
     };
   }
 
-  const totalArr = (totalRows as Array<{ date: string; value: number }>).map((r) => ({ date: r.date, value: r.value }));
+  const totalArr = (totalRows as Array<{ date: string; value: number }>).map((r) => ({
+    date: r.date,
+    value: r.value,
+  }));
   const finalTotal = applyWindow ? windowSeries(totalArr) : totalArr;
 
   return Response.json(
@@ -138,23 +231,48 @@ function finiteNumber(v: unknown): number | null {
 async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  let body: { value?: unknown; date?: unknown; portfolios?: unknown; portfolioId?: unknown; portfolioValue?: unknown; holdings?: unknown };
-  try { body = await req.json(); } catch { return Response.json({ error: "invalid body" }, { status: 400 }); }
+  let body: {
+    value?: unknown;
+    date?: unknown;
+    portfolios?: unknown;
+    portfolioId?: unknown;
+    portfolioValue?: unknown;
+    holdings?: unknown;
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "invalid body" }, { status: 400 });
+  }
   const d = typeof body.date === "string" && body.date ? body.date : todayISODate();
   if (!isIsoDate(d)) return Response.json({ error: "date must be YYYY-MM-DD" }, { status: 400 });
   const db = getDb();
 
   // Ownership checks and the holding rows they gate are independent reads, so
   // one Neon round trip covers all four instead of four sequential ones.
-  const holdingValues = (Array.isArray(body.holdings) ? body.holdings : []) as Array<{ id?: unknown; value?: unknown } | null>;
+  const holdingValues = (Array.isArray(body.holdings) ? body.holdings : []) as Array<{
+    id?: unknown;
+    value?: unknown;
+  } | null>;
   if (holdingValues.length > MAX_SNAPSHOT_HOLDINGS) {
-    return Response.json({ error: `maximum ${MAX_SNAPSHOT_HOLDINGS} holdings per request` }, { status: 413 });
+    return Response.json(
+      { error: `maximum ${MAX_SNAPSHOT_HOLDINGS} holdings per request` },
+      { status: 413 },
+    );
   }
-  const portfoliosBody = (Array.isArray(body.portfolios) ? body.portfolios : []) as Array<{ id?: unknown; value?: unknown } | null>;
+  const portfoliosBody = (Array.isArray(body.portfolios) ? body.portfolios : []) as Array<{
+    id?: unknown;
+    value?: unknown;
+  } | null>;
   if (portfoliosBody.length > MAX_SNAPSHOT_PORTFOLIOS) {
-    return Response.json({ error: `maximum ${MAX_SNAPSHOT_PORTFOLIOS} portfolios per request` }, { status: 413 });
+    return Response.json(
+      { error: `maximum ${MAX_SNAPSHOT_PORTFOLIOS} portfolios per request` },
+      { status: 413 },
+    );
   }
-  const holdingIds = holdingValues.map((h) => h?.id).filter((x): x is string => typeof x === "string");
+  const holdingIds = holdingValues
+    .map((h) => h?.id)
+    .filter((x): x is string => typeof x === "string");
 
   const [ownedPf, ownedPr, ownedAcc, holdingRows] = await db.batch([
     db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.userId, userId)),
@@ -169,7 +287,15 @@ async function POST_unwrapped(req: Request) {
   const topValue = finiteNumber(body.value);
   const writes: Array<Promise<unknown>> = [];
   if (topValue != null) {
-    writes.push(db.insert(snapshots).values({ userId, date: d, value: topValue }).onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: topValue, origin: "recorded" } }));
+    writes.push(
+      db
+        .insert(snapshots)
+        .values({ userId, date: d, value: topValue })
+        .onConflictDoUpdate({
+          target: [snapshots.userId, snapshots.date],
+          set: { value: topValue, origin: "recorded" },
+        }),
+    );
   }
 
   const batch: Array<{ portfolioId: string; value: number }> = [];
@@ -186,7 +312,19 @@ async function POST_unwrapped(req: Request) {
     if (v != null) batch.push({ portfolioId: body.portfolioId, value: v });
   }
   if (batch.length) {
-    writes.push(db.insert(portfolioSnapshots).values(batch.map((b) => ({ userId, portfolioId: b.portfolioId, date: d, value: b.value }))).onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
+    writes.push(
+      db
+        .insert(portfolioSnapshots)
+        .values(batch.map((b) => ({ userId, portfolioId: b.portfolioId, date: d, value: b.value })))
+        .onConflictDoUpdate({
+          target: [
+            portfolioSnapshots.userId,
+            portfolioSnapshots.portfolioId,
+            portfolioSnapshots.date,
+          ],
+          set: { value: sql`excluded.value`, origin: "recorded" },
+        }),
+    );
   }
 
   if (holdingIds.length) {
@@ -211,7 +349,17 @@ async function POST_unwrapped(req: Request) {
       holdingBatch.push({ holdingId: h.id, value: v });
     }
     if (holdingBatch.length) {
-      writes.push(db.insert(holdingSnapshots).values(holdingBatch.map((b) => ({ userId, holdingId: b.holdingId, date: d, value: b.value }))).onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
+      writes.push(
+        db
+          .insert(holdingSnapshots)
+          .values(
+            holdingBatch.map((b) => ({ userId, holdingId: b.holdingId, date: d, value: b.value })),
+          )
+          .onConflictDoUpdate({
+            target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date],
+            set: { value: sql`excluded.value`, origin: "recorded" },
+          }),
+      );
     }
   }
   // Independent table writes: run them together rather than awaiting each.

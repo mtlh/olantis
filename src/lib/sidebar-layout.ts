@@ -60,7 +60,11 @@ function writeStoredSidebarWidth(width: number) {
 }
 
 export function useSidebarWidth() {
-  const storedWidth = useSyncExternalStore(subscribeSidebarWidth, readStoredSidebarWidth, () => SIDEBAR_DEFAULT_WIDTH);
+  const storedWidth = useSyncExternalStore(
+    subscribeSidebarWidth,
+    readStoredSidebarWidth,
+    () => SIDEBAR_DEFAULT_WIDTH,
+  );
   const [overrideWidth, setOverrideWidth] = useState<number | null>(null);
   const width = overrideWidth ?? storedWidth;
   // The resize drag reads/writes this ref directly (and paints width onto the
@@ -111,7 +115,11 @@ function writeStoredSidebarCollapsed(collapsed: boolean) {
 }
 
 export function useSidebarCollapsed() {
-  const collapsed = useSyncExternalStore(subscribeSidebarCollapsed, readStoredSidebarCollapsed, () => false);
+  const collapsed = useSyncExternalStore(
+    subscribeSidebarCollapsed,
+    readStoredSidebarCollapsed,
+    () => false,
+  );
   const setCollapsed = useCallback((next: boolean) => writeStoredSidebarCollapsed(next), []);
   return { collapsed, setCollapsed };
 }

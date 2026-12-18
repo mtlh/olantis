@@ -36,7 +36,12 @@ function selectionFromLocation(location: string): DashboardSelection {
   };
 }
 
-function selectionUrl({ portfolioId, providerId, accountId, holdingId }: DashboardSelection): string {
+function selectionUrl({
+  portfolioId,
+  providerId,
+  accountId,
+  holdingId,
+}: DashboardSelection): string {
   const params = new URLSearchParams();
   if (portfolioId) params.set("portfolio", portfolioId);
   if (providerId) params.set("provider", providerId);
@@ -96,21 +101,24 @@ export function useDashboardSelection() {
   const location = written !== null && pathname === "/dashboard" ? written : routerLocation;
   const selection = useMemo(() => selectionFromLocation(location), [location]);
 
-  const apply = useCallback((next: DashboardSelection, mode: "push" | "replace") => {
-    const url = selectionUrl(next);
-    // Selection normally only mirrors the URL. From another workspace section
-    // (settings, watchlist, …) it has to open the dashboard as well, otherwise
-    // the old section stays on screen until the user navigates manually.
-    if (window.location.pathname !== "/dashboard") {
-      router.push(url);
-      return;
-    }
-    if (readBrowserLocation() === url) return;
-    // Each drill-down (portfolio → provider → account → holding) is its own
-    // history entry, so the browser and desktop window arrows walk back through
-    // the views the user actually opened.
-    writeLocation(url, mode);
-  }, [router]);
+  const apply = useCallback(
+    (next: DashboardSelection, mode: "push" | "replace") => {
+      const url = selectionUrl(next);
+      // Selection normally only mirrors the URL. From another workspace section
+      // (settings, watchlist, …) it has to open the dashboard as well, otherwise
+      // the old section stays on screen until the user navigates manually.
+      if (window.location.pathname !== "/dashboard") {
+        router.push(url);
+        return;
+      }
+      if (readBrowserLocation() === url) return;
+      // Each drill-down (portfolio → provider → account → holding) is its own
+      // history entry, so the browser and desktop window arrows walk back through
+      // the views the user actually opened.
+      writeLocation(url, mode);
+    },
+    [router],
+  );
 
   const select = useCallback((next: DashboardSelection) => apply(next, "push"), [apply]);
 

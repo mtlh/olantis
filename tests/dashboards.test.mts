@@ -70,7 +70,11 @@ test("a missing size falls back to the catalogue default", () => {
 });
 
 test("a layout with no ids still yields unique keys", () => {
-  const parsed = parseDashboardWidgets([{ type: "chart" }, { type: "holdings" }, { type: "chart", size: "half" }]);
+  const parsed = parseDashboardWidgets([
+    { type: "chart" },
+    { type: "holdings" },
+    { type: "chart", size: "half" },
+  ]);
   assert.equal(parsed, null, "duplicate types are rejected rather than silently deduplicated");
 
   const valid = parseDashboardWidgets([{ type: "chart" }, { type: "holdings" }]);

@@ -89,9 +89,7 @@ export function parseCommitNotes(message: string | null | undefined): string[] {
 export function deploymentInfo(env: DeploymentEnv): DeploymentInfo {
   const commitSha = readCommitSha(env.VERCEL_GIT_COMMIT_SHA);
   const deploymentId =
-    readId(env.VERCEL_DEPLOYMENT_ID) ??
-    readId(env.NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID) ??
-    commitSha;
+    readId(env.VERCEL_DEPLOYMENT_ID) ?? readId(env.NEXT_PUBLIC_VERCEL_DEPLOYMENT_ID) ?? commitSha;
   return {
     deploymentId,
     commitSha,
@@ -154,7 +152,9 @@ export function nextPollDelayMs(updateAvailable: boolean, failures: number): num
 /** True for the module-load failures a redeploy causes in a stale tab. */
 export function isChunkLoadFailure(error: { name?: unknown; message?: unknown }): boolean {
   const text = `${typeof error.name === "string" ? error.name : ""} ${typeof error.message === "string" ? error.message : ""}`;
-  return /chunkloaderror|loading chunk|failed to fetch dynamically imported module|dynamic import[^"]*failed/i.test(text);
+  return /chunkloaderror|loading chunk|failed to fetch dynamically imported module|dynamic import[^"]*failed/i.test(
+    text,
+  );
 }
 
 /** The compare URL for the changelog between the tab's build and the server's. */

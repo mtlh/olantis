@@ -55,7 +55,8 @@ export async function earliestPortfolioDate(): Promise<string> {
         ) AS starts
       `)) as unknown as { rows?: Array<{ date: string | null }> };
       const value = rows.rows?.[0]?.date;
-      const resolved = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "2020-01-01";
+      const resolved =
+        typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "2020-01-01";
       earliestCache = { at: Date.now(), value: resolved };
       return resolved;
     } catch {
@@ -69,14 +70,19 @@ export async function earliestPortfolioDate(): Promise<string> {
 }
 
 /** Read the stored daily closes for one benchmark, oldest first. */
-export async function readBenchmarkSeries(symbol: string, from?: string): Promise<BenchmarkPoint[]> {
+export async function readBenchmarkSeries(
+  symbol: string,
+  from?: string,
+): Promise<BenchmarkPoint[]> {
   const db = getDb();
   const rows = await db
     .select({ date: benchmarkDaily.date, price: benchmarkDaily.price })
     .from(benchmarkDaily)
-    .where(from
-      ? and(eq(benchmarkDaily.symbol, symbol), gte(benchmarkDaily.date, from))
-      : eq(benchmarkDaily.symbol, symbol))
+    .where(
+      from
+        ? and(eq(benchmarkDaily.symbol, symbol), gte(benchmarkDaily.date, from))
+        : eq(benchmarkDaily.symbol, symbol),
+    )
     .orderBy(benchmarkDaily.date);
   return rows
     .map((row) => ({ date: row.date, price: Number(row.price) }))
@@ -90,17 +96,27 @@ async function writeBenchmarkSeries(symbol: string, points: BenchmarkPoint[]): P
   const currency = isBenchmarkSymbol(symbol) ? BENCHMARKS[symbol].currency : null;
   const updatedAt = Math.floor(Date.now() / 1000);
   const rows = points
-    .filter((point) => /^\d{4}-\d{2}-\d{2}$/.test(point.date) && Number.isFinite(point.price) && point.price > 0)
+    .filter(
+      (point) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(point.date) && Number.isFinite(point.price) && point.price > 0,
+    )
     .map((point) => ({ symbol, date: point.date, price: point.price, currency, updatedAt }));
   if (!rows.length) return;
   // Keep each statement well below Neon's parameter limit on long histories.
   const CHUNK = 500;
   for (let offset = 0; offset < rows.length; offset += CHUNK) {
     const chunk = rows.slice(offset, offset + CHUNK);
-    await db.insert(benchmarkDaily).values(chunk).onConflictDoUpdate({
-      target: [benchmarkDaily.symbol, benchmarkDaily.date],
-      set: { price: sql`excluded.price`, currency: sql`excluded.currency`, updatedAt: sql`excluded.updated_at` },
-    });
+    await db
+      .insert(benchmarkDaily)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: [benchmarkDaily.symbol, benchmarkDaily.date],
+        set: {
+          price: sql`excluded.price`,
+          currency: sql`excluded.currency`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
   }
 }
 
@@ -128,11 +144,19 @@ async function readStoredRows(symbol: string): Promise<StoredBenchmarkRow[] | nu
     try {
       const db = getDb();
       const rows = await db
-        .select({ date: benchmarkDaily.date, price: benchmarkDaily.price, updatedAt: benchmarkDaily.updatedAt })
+        .select({
+          date: benchmarkDaily.date,
+          price: benchmarkDaily.price,
+          updatedAt: benchmarkDaily.updatedAt,
+        })
         .from(benchmarkDaily)
         .where(eq(benchmarkDaily.symbol, symbol))
         .orderBy(benchmarkDaily.date);
-      const stored = rows.map((row) => ({ date: row.date, price: Number(row.price), updatedAt: row.updatedAt }));
+      const stored = rows.map((row) => ({
+        date: row.date,
+        price: Number(row.price),
+        updatedAt: row.updatedAt,
+      }));
       storedCache.set(symbol, { at: Date.now(), rows: stored });
       return stored;
     } catch {
@@ -166,7 +190,10 @@ function scheduleBenchmarkWrite(symbol: string, points: BenchmarkPoint[]) {
   }
 }
 
-export async function ensureBenchmarkSeries(symbol: string, from: string): Promise<BenchmarkPoint[]> {
+export async function ensureBenchmarkSeries(
+  symbol: string,
+  from: string,
+): Promise<BenchmarkPoint[]> {
   const today = todayISODate();
   // Yahoo's daily window can start on a non-trading day; widen it so the close
   // immediately before the first snapshot is always available as the baseline.
@@ -190,9 +217,8 @@ export async function ensureBenchmarkSeries(symbol: string, from: string): Promi
 
   if (needsSync) {
     // Fill a missing prefix in one pass, otherwise only refresh the recent tail.
-    const fetchFrom = !latest || stored[0].date > windowStart
-      ? windowStart
-      : addDays(latest.date, -7);
+    const fetchFrom =
+      !latest || stored[0].date > windowStart ? windowStart : addDays(latest.date, -7);
     try {
       const fetched = await fetchHistory(symbol, fetchFrom, today, "1d");
       if (fetched.length) {

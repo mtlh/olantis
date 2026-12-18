@@ -102,7 +102,9 @@ async function main() {
     await response.body?.cancel().catch(() => {});
     if (!response.ok) {
       const logs = [tail.stdout.trim(), tail.stderr.trim()].filter(Boolean).join("\n");
-      throw new Error(`GET /api/demo?warm=1 returned HTTP ${response.status}${logs ? `\n${logs}` : ""}`);
+      throw new Error(
+        `GET /api/demo?warm=1 returned HTTP ${response.status}${logs ? `\n${logs}` : ""}`,
+      );
     }
     const headers = response.headers.getSetCookie?.() ?? [response.headers.get("set-cookie") ?? ""];
     const match = headers.join("\n").match(/olantis_demo=([^;\s]+)/);

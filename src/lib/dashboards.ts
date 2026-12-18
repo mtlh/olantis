@@ -37,22 +37,74 @@ export type DashboardWidgetDefinition = {
 };
 
 export const DASHBOARD_WIDGETS: readonly DashboardWidgetDefinition[] = [
-  { type: "overview", label: "At a glance", description: "Total value, cost basis, gain and the change over your range.", defaultSize: "full" },
-  { type: "chart", label: "Value over time", description: "Workspace history with range controls and trade markers.", defaultSize: "full" },
-  { type: "allocation", label: "Allocation", description: "Split by holding, account or sector.", defaultSize: "half" },
-  { type: "accounts", label: "Accounts & providers", description: "Every account with its providers, portfolios and balance.", defaultSize: "full" },
-  { type: "holdings", label: "Top holdings", description: "Your largest positions by current value.", defaultSize: "half" },
-  { type: "goal", label: "Goal progress", description: "Progress toward your next savings target.", defaultSize: "half" },
-  { type: "retirement", label: "Retirement income", description: "Projected monthly income in retirement, in today's money.", defaultSize: "half" },
-  { type: "freshness", label: "Price freshness", description: "Which quotes are stale, and when they last updated.", defaultSize: "half" },
-  { type: "trades", label: "Recent trades", description: "The latest buys and sells across the workspace.", defaultSize: "full" },
-  { type: "insights", label: "Positions", description: "Momentum, your largest position and this period's movers.", defaultSize: "full" },
+  {
+    type: "overview",
+    label: "At a glance",
+    description: "Total value, cost basis, gain and the change over your range.",
+    defaultSize: "full",
+  },
+  {
+    type: "chart",
+    label: "Value over time",
+    description: "Workspace history with range controls and trade markers.",
+    defaultSize: "full",
+  },
+  {
+    type: "allocation",
+    label: "Allocation",
+    description: "Split by holding, account or sector.",
+    defaultSize: "half",
+  },
+  {
+    type: "accounts",
+    label: "Accounts & providers",
+    description: "Every account with its providers, portfolios and balance.",
+    defaultSize: "full",
+  },
+  {
+    type: "holdings",
+    label: "Top holdings",
+    description: "Your largest positions by current value.",
+    defaultSize: "half",
+  },
+  {
+    type: "goal",
+    label: "Goal progress",
+    description: "Progress toward your next savings target.",
+    defaultSize: "half",
+  },
+  {
+    type: "retirement",
+    label: "Retirement income",
+    description: "Projected monthly income in retirement, in today's money.",
+    defaultSize: "half",
+  },
+  {
+    type: "freshness",
+    label: "Price freshness",
+    description: "Which quotes are stale, and when they last updated.",
+    defaultSize: "half",
+  },
+  {
+    type: "trades",
+    label: "Recent trades",
+    description: "The latest buys and sells across the workspace.",
+    defaultSize: "full",
+  },
+  {
+    type: "insights",
+    label: "Positions",
+    description: "Momentum, your largest position and this period's movers.",
+    defaultSize: "full",
+  },
 ];
 
-const WIDGET_BY_TYPE = new Map(DASHBOARD_WIDGET_TYPES.map((type) => [
-  type,
-  DASHBOARD_WIDGETS.find((definition) => definition.type === type) ?? DASHBOARD_WIDGETS[0],
-]));
+const WIDGET_BY_TYPE = new Map(
+  DASHBOARD_WIDGET_TYPES.map((type) => [
+    type,
+    DASHBOARD_WIDGETS.find((definition) => definition.type === type) ?? DASHBOARD_WIDGETS[0],
+  ]),
+);
 
 const DASHBOARD_NAME_MIN = 2;
 export const DASHBOARD_NAME_MAX = 40;
@@ -71,13 +123,18 @@ function newWidgetId(): string {
   return crypto.randomUUID();
 }
 
-export function createDashboardWidget(type: DashboardWidgetType, size?: DashboardWidgetSize): DashboardWidget {
+export function createDashboardWidget(
+  type: DashboardWidgetType,
+  size?: DashboardWidgetSize,
+): DashboardWidget {
   return { id: newWidgetId(), type, size: size ?? dashboardWidgetDefinition(type).defaultSize };
 }
 
 /** The layout a new dashboard starts from, so creating one is never a blank page. */
 export function defaultDashboardWidgets(): DashboardWidget[] {
-  return (["overview", "chart", "allocation", "holdings"] as const).map((type) => createDashboardWidget(type));
+  return (["overview", "chart", "allocation", "holdings"] as const).map((type) =>
+    createDashboardWidget(type),
+  );
 }
 
 /** Trims and collapses whitespace; null when the name is outside the allowed length. */
@@ -102,7 +159,8 @@ export function normalizeDashboardColor(value: unknown): string | null {
  * built by hand or by an older client still renders with stable React keys.
  */
 export function parseDashboardWidgets(value: unknown): DashboardWidget[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > DASHBOARD_WIDGET_LIMIT) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > DASHBOARD_WIDGET_LIMIT)
+    return null;
 
   const seenTypes = new Set<DashboardWidgetType>();
   const seenIds = new Set<string>();
@@ -119,9 +177,10 @@ export function parseDashboardWidgets(value: unknown): DashboardWidget[] | null 
     if (size !== "half" && size !== "full") return null;
 
     const rawId = record.id;
-    const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 && !seenIds.has(rawId)
-      ? rawId
-      : newWidgetId();
+    const id =
+      typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 && !seenIds.has(rawId)
+        ? rawId
+        : newWidgetId();
     seenIds.add(id);
     widgets.push({ id, type: record.type, size });
   }

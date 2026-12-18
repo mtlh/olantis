@@ -36,7 +36,13 @@ test("honours OTEL_SDK_DISABLED and rejects non-JSON protocols", () => {
   const warn = mock.method(console, "warn", () => {});
   try {
     const endpoint = "https://pulse-trace.example.test/v1/traces";
-    assert.equal(buildTelemetryConfig({ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint, OTEL_SDK_DISABLED: "true" }), null);
+    assert.equal(
+      buildTelemetryConfig({
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint,
+        OTEL_SDK_DISABLED: "true",
+      }),
+      null,
+    );
     assert.equal(
       buildTelemetryConfig({
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint,
@@ -86,15 +92,24 @@ test("builds service resource, headers, compression, sampler and batch config", 
 });
 
 test("defaults service name to olantis and parses helpers safely", () => {
-  const config = buildTelemetryConfig({ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://pulse.example.test/v1/traces" });
+  const config = buildTelemetryConfig({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://pulse.example.test/v1/traces",
+  });
   assert.ok(config);
   assert.equal(config.serviceName, "olantis");
   assert.equal(config.compression, "none");
   assert.equal(config.sampler.type, "parentbased_always_on");
-  assert.deepEqual(parseOtlpHeaders({ OTEL_EXPORTER_OTLP_HEADERS: "not-a-pair,=empty,A=1" }), { A: "1" });
-  assert.deepEqual(parseResourceAttributes({ OTEL_RESOURCE_ATTRIBUTES: "service.name=from-attrs,secret.value=%ZZ" }), {
-    "service.name": "from-attrs",
+  assert.deepEqual(parseOtlpHeaders({ OTEL_EXPORTER_OTLP_HEADERS: "not-a-pair,=empty,A=1" }), {
+    A: "1",
   });
+  assert.deepEqual(
+    parseResourceAttributes({
+      OTEL_RESOURCE_ATTRIBUTES: "service.name=from-attrs,secret.value=%ZZ",
+    }),
+    {
+      "service.name": "from-attrs",
+    },
+  );
 });
 
 test("redacts sensitive attributes, URLs, span names and status messages", () => {
@@ -104,11 +119,11 @@ test("redacts sensitive attributes, URLs, span names and status messages", () =>
     "http.target": "/api/search?q=personal%20name&token=abc",
     "http.url": "https://alice:password@example.test:8443/v1/finance/search?q=personal#frag",
     "url.full": "https://example.test/chart/AAPL?period1=1",
-    "authorization": "Bearer secret",
+    authorization: "Bearer secret",
     "http.request.header.authorization": "Bearer secret",
     "http.request.header.cookie": "olantis_demo=secret",
-    "cookie": "secret",
-    "http.request.body": "{\"password\":\"hunter2\"}",
+    cookie: "secret",
+    "http.request.body": '{"password":"hunter2"}',
     "db.statement": "select * from holdings where user_id = 'u1'",
     "db.query.parameter.0": "u1",
     "user.email": "alice@example.test",
@@ -130,11 +145,19 @@ test("redacts sensitive attributes, URLs, span names and status messages", () =>
     "error.type": "TypeError",
     "http.response.status_code": 200,
   });
-  assert.equal(sanitizeUrlValue("postgres://user:pass@db.example.test:5432/app?sslmode=require"), "postgres://db.example.test:5432/app");
-  assert.equal(sanitizeSpanName("fetch GET https://query.example.test/v8/chart/AAPL?period1=1&crumb=secret"), "fetch GET https://query.example.test/v8/chart/AAPL");
+  assert.equal(
+    sanitizeUrlValue("postgres://user:pass@db.example.test:5432/app?sslmode=require"),
+    "postgres://db.example.test:5432/app",
+  );
+  assert.equal(
+    sanitizeSpanName("fetch GET https://query.example.test/v8/chart/AAPL?period1=1&crumb=secret"),
+    "fetch GET https://query.example.test/v8/chart/AAPL",
+  );
   assert.equal(sanitizeSpanName("GET /api/search?q=personal"), "GET /api/search");
   assert.equal(sanitizeSpanName("   "), "(unnamed)");
-  assert.deepEqual(sanitizeSpanStatus({ code: 2, message: "SQL error near 'holdings'" }), { code: 2 });
+  assert.deepEqual(sanitizeSpanStatus({ code: 2, message: "SQL error near 'holdings'" }), {
+    code: 2,
+  });
 });
 
 test("filters low-value Next bootstrap/proxy spans and keeps failures and app work", () => {
@@ -164,7 +187,11 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
   const noisyTrace = [
     span("GET", { "http.method": "GET", "next.span_type": "Next.request" }),
     span("middleware GET", { "http.method": "GET", "next.span_type": "Middleware.execute" }),
-    span("GET", { "http.method": "GET", "http.status_code": 200, "next.span_type": "BaseServer.handleRequest" }),
+    span("GET", {
+      "http.method": "GET",
+      "http.status_code": 200,
+      "next.span_type": "BaseServer.handleRequest",
+    }),
     span("prepare route module", { "next.span_type": "RouteModule.prepare" }),
   ];
   assert.deepEqual(filterTraceSpans(noisyTrace), []);
@@ -185,16 +212,23 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
     "http.status_code": 301,
     "next.span_type": "AppRender.fetch",
   });
-  const customSpan = span("yahoo.search", { "olantis.provider": "yahoo", "olantis.operation": "search" });
+  const customSpan = span("yahoo.search", {
+    "olantis.provider": "yahoo",
+    "olantis.operation": "search",
+  });
   const renderSpan = span("render route (app) /dashboard", {
     "next.route": "/dashboard",
     "next.span_type": "AppRender.getBodyResult",
   });
-  const errorFetch = span("fetch POST https://db.example.test/sql", {
-    "http.method": "POST",
-    "http.status_code": 500,
-    "next.span_type": "AppRender.fetch",
-  }, SpanStatusCode.ERROR);
+  const errorFetch = span(
+    "fetch POST https://db.example.test/sql",
+    {
+      "http.method": "POST",
+      "http.status_code": 500,
+      "next.span_type": "AppRender.fetch",
+    },
+    SpanStatusCode.ERROR,
+  );
   const routeLessFailure = span("GET", {
     "http.status_code": 500,
     "next.span_type": "BaseServer.handleRequest",
@@ -223,67 +257,99 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
   ]);
 
   // Even a low-value span is kept when it records a failure.
-  const failedBootstrap = span("prepare route module", {
-    "error.type": "TypeError",
-    "next.span_type": "RouteModule.prepare",
-  }, SpanStatusCode.ERROR);
+  const failedBootstrap = span(
+    "prepare route module",
+    {
+      "error.type": "TypeError",
+      "next.span_type": "RouteModule.prepare",
+    },
+    SpanStatusCode.ERROR,
+  );
   assert.deepEqual(filterTraceSpans([failedBootstrap]), [failedBootstrap]);
 
   // Optional logo and sector-profile probes are expected to miss sometimes;
   // their 403/404s must not make a successful fallback trace look failed.
   const optionalMisses = [
-    span("fetch GET https://financialmodelingprep.com/image-stock/VWRP.png", {
-      "error.type": "404",
-      "http.method": "GET",
-      "http.response.status_code": 404,
-      "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
-      "next.span_type": "AppRender.fetch",
-    }, SpanStatusCode.ERROR),
-    span("fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L", {
-      "error.type": "404",
-      "http.method": "GET",
-      "http.response.status_code": 404,
-      "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
-      "next.span_type": "AppRender.fetch",
-    }, SpanStatusCode.ERROR),
-    span("fetch GET https://www.vanguard.com/apple-touch-icon.png", {
-      "error.type": "403",
-      "http.method": "GET",
-      "http.response.status_code": 403,
-      "http.url": "https://www.vanguard.com/apple-touch-icon.png",
-      "next.span_type": "AppRender.fetch",
-    }, SpanStatusCode.ERROR),
+    span(
+      "fetch GET https://financialmodelingprep.com/image-stock/VWRP.png",
+      {
+        "error.type": "404",
+        "http.method": "GET",
+        "http.response.status_code": 404,
+        "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+      {
+        "error.type": "404",
+        "http.method": "GET",
+        "http.response.status_code": 404,
+        "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://www.vanguard.com/apple-touch-icon.png",
+      {
+        "error.type": "403",
+        "http.method": "GET",
+        "http.response.status_code": 403,
+        "http.url": "https://www.vanguard.com/apple-touch-icon.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
   ];
   assert.deepEqual(filterTraceSpans(optionalMisses), []);
 
   // Real failures (5xx, other hosts, or non-fetch spans) still stay visible.
   const realFailures = [
-    span("fetch GET https://financialmodelingprep.com/image-stock/VWRP.png", {
-      "error.type": "500",
-      "http.method": "GET",
-      "http.response.status_code": 500,
-      "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
-      "next.span_type": "AppRender.fetch",
-    }, SpanStatusCode.ERROR),
-    span("fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L", {
-      "error.type": "500",
-      "http.method": "GET",
-      "http.response.status_code": 500,
-      "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
-      "next.span_type": "AppRender.fetch",
-    }, SpanStatusCode.ERROR),
-    span("fetch GET https://api.example.test/logo.png", {
-      "error.type": "404",
-      "http.method": "GET",
-      "http.response.status_code": 404,
-      "http.url": "https://api.example.test/logo.png",
-      "next.span_type": "AppRender.fetch",
-    }, SpanStatusCode.ERROR),
-    span("yahoo.quoteSummary", {
-      "error.type": "404",
-      "olantis.operation": "quoteSummary",
-      "olantis.provider": "yahoo",
-    }, SpanStatusCode.ERROR),
+    span(
+      "fetch GET https://financialmodelingprep.com/image-stock/VWRP.png",
+      {
+        "error.type": "500",
+        "http.method": "GET",
+        "http.response.status_code": 500,
+        "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+      {
+        "error.type": "500",
+        "http.method": "GET",
+        "http.response.status_code": 500,
+        "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://api.example.test/logo.png",
+      {
+        "error.type": "404",
+        "http.method": "GET",
+        "http.response.status_code": 404,
+        "http.url": "https://api.example.test/logo.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "yahoo.quoteSummary",
+      {
+        "error.type": "404",
+        "olantis.operation": "quoteSummary",
+        "olantis.provider": "yahoo",
+      },
+      SpanStatusCode.ERROR,
+    ),
   ];
   assert.deepEqual(filterTraceSpans(realFailures), realFailures);
 });
@@ -318,7 +384,10 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
     // A route-less proxy/middleware trace must not be exported at all.
     await tracer.startActiveSpan(
       "GET",
-      { kind: SpanKind.SERVER, attributes: { "http.method": "GET", "next.span_type": "Next.request" } },
+      {
+        kind: SpanKind.SERVER,
+        attributes: { "http.method": "GET", "next.span_type": "Next.request" },
+      },
       async (root) => {
         await tracer.startActiveSpan(
           "middleware GET",
@@ -335,7 +404,10 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
 
     await tracer.startActiveSpan(
       "GET",
-      { kind: SpanKind.SERVER, attributes: { "http.method": "GET", "next.span_type": "Next.request" } },
+      {
+        kind: SpanKind.SERVER,
+        attributes: { "http.method": "GET", "next.span_type": "Next.request" },
+      },
       async (root) => {
         await tracer.startActiveSpan(
           "middleware GET",
@@ -424,15 +496,12 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
       }>;
     };
     const spans = payload.resourceSpans[0].scopeSpans.flatMap((scope) => scope.spans);
-    assert.deepEqual(
-      spans.map((span) => span.name).sort(),
-      [
-        "GET /api/search",
-        "fetch GET https://query2.finance.yahoo.com/v1/finance/search",
-        "fetch POST https://api.c-2.eu-west-2.aws.neon.tech/sql",
-        "yahoo.search",
-      ],
-    );
+    assert.deepEqual(spans.map((span) => span.name).sort(), [
+      "GET /api/search",
+      "fetch GET https://query2.finance.yahoo.com/v1/finance/search",
+      "fetch POST https://api.c-2.eu-west-2.aws.neon.tech/sql",
+      "yahoo.search",
+    ]);
     const failed = spans.find((span) => span.name.includes("api.c-2.eu-west-2"));
     assert.ok(failed);
     assert.equal(failed.status.code, 2);
@@ -446,7 +515,8 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
 });
 
 test("exports OTLP/HTTP JSON to a local endpoint with resource attributes and redaction", async () => {
-  const requests: Array<{ headers: Record<string, string | string[] | undefined>; body: Buffer }> = [];
+  const requests: Array<{ headers: Record<string, string | string[] | undefined>; body: Buffer }> =
+    [];
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -466,7 +536,8 @@ test("exports OTLP/HTTP JSON to a local endpoint with resource attributes and re
     OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer test-ingest-key",
     OTEL_EXPORTER_OTLP_COMPRESSION: "gzip",
     OTEL_SERVICE_NAME: "olantis-test",
-    OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=test,service.version=9.9.9,user.email=drop%40example.test",
+    OTEL_RESOURCE_ATTRIBUTES:
+      "deployment.environment=test,service.version=9.9.9,user.email=drop%40example.test",
     OTEL_TRACES_SAMPLER: "always_on",
     OTEL_BSP_SCHEDULE_DELAY: "60000",
     OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "16",
@@ -484,7 +555,7 @@ test("exports OTLP/HTTP JSON to a local endpoint with resource attributes and re
         "http.target": "/api/search?q=personal-name&token=secret-token",
         "http.url": "https://user:pass@example.test/api/search?q=personal-name#frag",
         "olantis.provider": "yahoo",
-        "authorization": "Bearer should-not-leave",
+        authorization: "Bearer should-not-leave",
         "http.request.header.cookie": "olantis_demo=should-not-leave",
         "user.email": "alice@example.test",
         "db.statement": "select * from holdings where user_id = 'u1'",
@@ -504,14 +575,20 @@ test("exports OTLP/HTTP JSON to a local endpoint with resource attributes and re
     assert.match(String(request.headers["content-type"]), /^application\/json/);
 
     const rawBody = gunzipSync(request.body).toString("utf8");
-    assert.doesNotMatch(rawBody, /should-not-leave|alice@example\.test|personal-name|secret-token|user:pass|select \*/);
+    assert.doesNotMatch(
+      rawBody,
+      /should-not-leave|alice@example\.test|personal-name|secret-token|user:pass|select \*/,
+    );
     assert.doesNotMatch(rawBody, /drop@example\.test/);
 
     const payload = JSON.parse(rawBody) as {
       resourceSpans: Array<{
         resource: { attributes: Array<{ key: string; value: { stringValue?: string } }> };
         scopeSpans: Array<{
-          spans: Array<{ name: string; attributes: Array<{ key: string; value: Record<string, unknown> }> }>;
+          spans: Array<{
+            name: string;
+            attributes: Array<{ key: string; value: Record<string, unknown> }>;
+          }>;
         }>;
       }>;
     };

@@ -36,7 +36,10 @@ export function isLiveHolding(
 }
 
 /** Currency a holding's amount is actually denominated in. */
-export function holdingCurrency(holding: { symbol?: string | null; currency?: string | null }): string {
+export function holdingCurrency(holding: {
+  symbol?: string | null;
+  currency?: string | null;
+}): string {
   if (isCashSymbol(holding.symbol)) return "GBP";
   const currency = holding.currency?.trim() ?? "";
   return currency || "GBP";
@@ -46,9 +49,23 @@ export function holdingCurrency(holding: { symbol?: string | null; currency?: st
 export type FxRates = Record<string, number>;
 
 // Each entry is the number of GBP represented by one unit of that currency.
-export const DEFAULT_FX_RATES: FxRates = { GBP: 1, USD: 0.7874, EUR: 0.8547, CAD: 0.5814, AUD: 0.5128, JPY: 0.00526, CHF: 0.8929, HKD: 0.101, CNY: 0.1087 };
+export const DEFAULT_FX_RATES: FxRates = {
+  GBP: 1,
+  USD: 0.7874,
+  EUR: 0.8547,
+  CAD: 0.5814,
+  AUD: 0.5128,
+  JPY: 0.00526,
+  CHF: 0.8929,
+  HKD: 0.101,
+  CNY: 0.1087,
+};
 
-export function toGBP(value: number, currency?: string | null, rates: FxRates = DEFAULT_FX_RATES): number {
+export function toGBP(
+  value: number,
+  currency?: string | null,
+  rates: FxRates = DEFAULT_FX_RATES,
+): number {
   if (currency === "GBX" || currency === "GBp") return value / 100;
   const code = currency?.toUpperCase() ?? "GBP";
   if (code === "GBP") return value;
@@ -142,7 +159,10 @@ export function valueChangeOverRange(
   // caller hands us unordered rows.
   let ascending = true;
   for (let i = 1; i < ordered.length; i++) {
-    if (ordered[i - 1].date > ordered[i].date) { ascending = false; break; }
+    if (ordered[i - 1].date > ordered[i].date) {
+      ascending = false;
+      break;
+    }
   }
   if (!ascending) ordered.sort((a, b) => a.date.localeCompare(b.date));
 
@@ -151,7 +171,10 @@ export function valueChangeOverRange(
   // or before the cutoff.
   let baseline = ordered[0];
   for (let i = ordered.length - 1; i >= 0; i--) {
-    if (ordered[i].date <= cutoff) { baseline = ordered[i]; break; }
+    if (ordered[i].date <= cutoff) {
+      baseline = ordered[i];
+      break;
+    }
   }
   const amount = currentValue - baseline.value;
 
@@ -166,7 +189,10 @@ export function valueChangeOverRange(
 export type DatedValue = { date: string; value: number };
 
 /** Forward cursor over one ascending series. */
-export type SeriesCursor<T extends DatedValue = DatedValue> = { points: readonly T[]; index: number };
+export type SeriesCursor<T extends DatedValue = DatedValue> = {
+  points: readonly T[];
+  index: number;
+};
 
 export function seriesCursor<T extends DatedValue>(points: readonly T[]): SeriesCursor<T> {
   return { points, index: -1 };
@@ -177,7 +203,10 @@ export function seriesCursor<T extends DatedValue>(points: readonly T[]): Series
  * Queries must be in non-decreasing date order and `points` must be ascending,
  * which makes walking a merged date axis a single pass per series.
  */
-export function carryForward<T extends DatedValue>(cursor: SeriesCursor<T>, date: string): number | undefined {
+export function carryForward<T extends DatedValue>(
+  cursor: SeriesCursor<T>,
+  date: string,
+): number | undefined {
   const { points } = cursor;
   let index = cursor.index;
   while (index + 1 < points.length && points[index + 1].date <= date) index++;
@@ -197,7 +226,10 @@ export function valueByDate<T extends DatedValue>(points: readonly T[]): Map<str
  * last known value on days it has no snapshot; `currentValue` closes the series
  * when the latest snapshot predates today.
  */
-export function combineHistories(histories: ReadonlyArray<readonly DatedValue[]>, currentValue: number): DatedValue[] {
+export function combineHistories(
+  histories: ReadonlyArray<readonly DatedValue[]>,
+  currentValue: number,
+): DatedValue[] {
   const populated = histories.filter((history) => history.length > 0);
   const dates = new Set<string>();
   for (const history of populated) for (const point of history) dates.add(point.date);
@@ -265,7 +297,8 @@ export function fmtSignedGBP(n: number): string {
 export const SUPPORTED_CURRENCIES = ["GBP", "USD", "EUR"] as const;
 
 export function fmtPrice(n: number, currency?: string | null): string {
-  if (currency === "GBX" || currency === "GBp") return `${numberFormat("en-GB").format(Math.round(n))}p`;
+  if (currency === "GBX" || currency === "GBp")
+    return `${numberFormat("en-GB").format(Math.round(n))}p`;
   if (currency === "GBP") {
     return numberFormat("en-GB", {
       style: "currency",
@@ -282,14 +315,18 @@ export function fmtPrice(n: number, currency?: string | null): string {
 export function fmtSnapshotDate(iso: string, locale = "en-GB"): string {
   const [year, month, day] = iso.split("-").map(Number);
   if (!year || !month || !day) return iso;
-  return dateFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(year, month - 1, day));
+  return dateFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(
+    new Date(year, month - 1, day),
+  );
 }
 
 /** ISO day ("2026-01-05") → "5 Jan" in the user's locale. */
 export function fmtDayMonth(iso: string, locale = "en-GB"): string {
   const [year, month, day] = iso.split("-").map(Number);
   if (!year || !month || !day) return iso;
-  return dateFormat(locale, { day: "numeric", month: "short" }).format(new Date(year, month - 1, day));
+  return dateFormat(locale, { day: "numeric", month: "short" }).format(
+    new Date(year, month - 1, day),
+  );
 }
 
 /** Unix seconds → localised date and time (holding row tooltip; same text as `toLocaleString`). */
@@ -364,7 +401,20 @@ export function isListedSymbol(symbol: string): boolean {
   return /^[A-Z0-9.\-]{1,12}$/i.test(symbol);
 }
 
-const AXIS_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+const AXIS_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sept",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 /** ISO day ("2026-09-20") → chart axis label ("Sept 20"; other years get a suffix: "Sept 20 '25"). */
 export function chartDateLabel(iso: string): string {
@@ -422,14 +472,18 @@ export function paddedDomain(values: number[]): [number, number] | undefined {
  * domain and the ticks are derived from one nice step, so every grid line sits
  * the same distance from the last and the labels stay round numbers.
  */
-export function evenAxisTicks(values: number[], tickCount = 4): { domain: [number, number]; ticks: number[] } | undefined {
+export function evenAxisTicks(
+  values: number[],
+  tickCount = 4,
+): { domain: [number, number]; ticks: number[] } | undefined {
   const nums = values.filter((n) => Number.isFinite(n));
   if (!nums.length) return undefined;
   const { min, max, span } = extent(nums);
   const pad = span * 0.08;
   const lo = min - pad;
   const hi = max + pad;
-  const magnitude = 10 ** Math.floor(Math.log10(Math.max((hi - lo) / Math.max(1, tickCount), Number.EPSILON)));
+  const magnitude =
+    10 ** Math.floor(Math.log10(Math.max((hi - lo) / Math.max(1, tickCount), Number.EPSILON)));
 
   // Candidate round steps, from a tenth of the rough step up to ten times it.
   // Pick the one landing nearest the wanted number of gaps, then the one that
@@ -443,16 +497,19 @@ export function evenAxisTicks(values: number[], tickCount = 4): { domain: [numbe
       const end = Math.ceil(hi / step) * step;
       const gaps = Math.round((end - start) / step);
       if (gaps < 2) continue;
-      const better = !best
-        || Math.abs(gaps - tickCount) < Math.abs(best.gaps - tickCount)
-        || (Math.abs(gaps - tickCount) === Math.abs(best.gaps - tickCount) && end - start < best.end - best.start);
+      const better =
+        !best ||
+        Math.abs(gaps - tickCount) < Math.abs(best.gaps - tickCount) ||
+        (Math.abs(gaps - tickCount) === Math.abs(best.gaps - tickCount) &&
+          end - start < best.end - best.start);
       if (better) best = { start, end, step, gaps };
     }
   }
   if (!best) return undefined;
 
   const ticks: number[] = [];
-  for (let i = 0; i <= best.gaps; i++) ticks.push(Number((best.start + i * best.step).toPrecision(12)));
+  for (let i = 0; i <= best.gaps; i++)
+    ticks.push(Number((best.start + i * best.step).toPrecision(12)));
   return { domain: [ticks[0], ticks[ticks.length - 1]], ticks };
 }
 
@@ -466,14 +523,18 @@ export function gbpAxisFormatter(values: number[]): (v: number) => string {
   const { max, span } = extent(nums);
   if (max < 10_000) return (v) => fmtGBP(v);
   // A relative axis that happens to reach zero should say "£0", not "£0k".
-  const thousands = (v: number, digits: number) => v === 0 ? "£0" : `£${(v / 1000).toFixed(digits)}k`;
+  const thousands = (v: number, digits: number) =>
+    v === 0 ? "£0" : `£${(v / 1000).toFixed(digits)}k`;
   if (span >= 10_000) return (v) => thousands(v, 0);
   if (span >= 1_000) return (v) => thousands(v, 1);
   return (v) => thousands(v, 2);
 }
 
 /** Price axis ticks: full precision only when the visible range is tight enough to need it. */
-export function priceAxisFormatter(values: number[], currency?: string | null): (v: number) => string {
+export function priceAxisFormatter(
+  values: number[],
+  currency?: string | null,
+): (v: number) => string {
   const nums = values.filter((n) => Number.isFinite(n));
   if (!nums.length) return (v) => fmtPrice(v, currency);
   const { span } = extent(nums);

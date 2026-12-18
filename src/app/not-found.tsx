@@ -26,10 +26,25 @@ export default function NotFound() {
     >
       <Logo size={32} showText={false} />
       <div>
-        <p style={{ margin: 0, fontSize: 11, letterSpacing: "0.13em", textTransform: "uppercase", color: "#71717a" }}>
+        <p
+          style={{
+            margin: 0,
+            fontSize: 11,
+            letterSpacing: "0.13em",
+            textTransform: "uppercase",
+            color: "#71717a",
+          }}
+        >
           404
         </p>
-        <h1 style={{ margin: "0.75rem 0 0", fontSize: "1.5rem", fontWeight: 600, letterSpacing: "-0.02em" }}>
+        <h1
+          style={{
+            margin: "0.75rem 0 0",
+            fontSize: "1.5rem",
+            fontWeight: 600,
+            letterSpacing: "-0.02em",
+          }}
+        >
           This page could not be found.
         </h1>
       </div>

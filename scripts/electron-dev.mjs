@@ -46,7 +46,8 @@ function optionalPort(argv, names, fallback) {
 function parsePort(raw, label) {
   if (raw === null) return null;
   const port = Number(raw);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`${label} must be a port between 1 and 65535.`);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error(`${label} must be a port between 1 and 65535.`);
   return port;
 }
 
@@ -73,14 +74,16 @@ const demo = hasFlag(args, "--demo");
 const refreshDemo = hasFlag(args, "--refresh-demo");
 const freshProfile = hasFlag(args, "--fresh-profile");
 const lowMemory = hasFlag(args, "--low-memory") || process.env.OLANTIS_DEV_LOW_MEMORY === "1";
-const port = parsePort(optionValue(args, "--port") ?? process.env.OLANTIS_DEV_PORT ?? "3000", "--port");
-const cdpPort = parsePort(
-  optionalPort(args, ["--cdp", "--remote-debugging-port"], 9222),
-  "--cdp",
+const port = parsePort(
+  optionValue(args, "--port") ?? process.env.OLANTIS_DEV_PORT ?? "3000",
+  "--port",
 );
+const cdpPort = parsePort(optionalPort(args, ["--cdp", "--remote-debugging-port"], 9222), "--cdp");
 const appUrl = `http://localhost:${port}`;
 const profileDir = path.resolve(
-  optionValue(args, "--profile") ?? process.env.OLANTIS_ELECTRON_PROFILE ?? path.join(devDir, "electron-profile"),
+  optionValue(args, "--profile") ??
+    process.env.OLANTIS_ELECTRON_PROFILE ??
+    path.join(devDir, "electron-profile"),
 );
 
 let nextServer;
@@ -92,7 +95,9 @@ function resolveElectronBinary() {
     const electronRequire = createRequire(path.join(electronDir, "package.json"));
     return electronRequire("electron");
   } catch {
-    throw new Error("Electron is not installed in electron/. Run `npm run dev:setup` or `npm --prefix electron ci`.");
+    throw new Error(
+      "Electron is not installed in electron/. Run `npm run dev:setup` or `npm --prefix electron ci`.",
+    );
   }
 }
 
@@ -155,7 +160,8 @@ try {
     );
     ownsServer = true;
     nextServer.once("exit", (code) => {
-      if (!shuttingDown && electronApp && electronApp.exitCode === null) killProcessTree(electronApp);
+      if (!shuttingDown && electronApp && electronApp.exitCode === null)
+        killProcessTree(electronApp);
       if (!shuttingDown && code) process.exitCode = code;
     });
 

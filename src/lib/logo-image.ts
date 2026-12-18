@@ -10,7 +10,11 @@ const BACKGROUND_DISTANCE = 24;
 const BACKGROUND_FADE = 56;
 const MIN_CONTENT_SHARE = 0.02;
 
-function borderBackground(data: Buffer, width: number, height: number): [number, number, number] | null {
+function borderBackground(
+  data: Buffer,
+  width: number,
+  height: number,
+): [number, number, number] | null {
   const cornerPoints: Array<[number, number]> = [
     [1, 1],
     [width - 2, 1],
@@ -27,11 +31,14 @@ function borderBackground(data: Buffer, width: number, height: number): [number,
   // (e.g. Microsoft's four coloured squares).
   if (corners.every((corner) => corner.a > 200)) {
     const [first] = corners;
-    const same = corners.every((corner) => Math.max(
-      Math.abs(corner.r - first.r),
-      Math.abs(corner.g - first.g),
-      Math.abs(corner.b - first.b),
-    ) < 26);
+    const same = corners.every(
+      (corner) =>
+        Math.max(
+          Math.abs(corner.r - first.r),
+          Math.abs(corner.g - first.g),
+          Math.abs(corner.b - first.b),
+        ) < 26,
+    );
     if (same) {
       return [
         Math.round(corners.reduce((sum, corner) => sum + corner.r, 0) / corners.length),
@@ -79,7 +86,11 @@ function borderBackground(data: Buffer, width: number, height: number): [number,
     if (!best || entry.count > best.count) best = entry;
   }
   if (!best || best.count < opaque * 0.45) return null;
-  return [Math.round(best.r / best.count), Math.round(best.g / best.count), Math.round(best.b / best.count)];
+  return [
+    Math.round(best.r / best.count),
+    Math.round(best.g / best.count),
+    Math.round(best.b / best.count),
+  ];
 }
 
 function opaqueBounds(data: Buffer, width: number, height: number) {
@@ -228,8 +239,10 @@ function decontaminateFringe(
         const alpha = snapshot[at + 3];
         if (alpha === 0) continue;
         const edge =
-          snapshotAlpha(x - 1, y) < 200 || snapshotAlpha(x + 1, y) < 200 ||
-          snapshotAlpha(x, y - 1) < 200 || snapshotAlpha(x, y + 1) < 200;
+          snapshotAlpha(x - 1, y) < 200 ||
+          snapshotAlpha(x + 1, y) < 200 ||
+          snapshotAlpha(x, y - 1) < 200 ||
+          snapshotAlpha(x, y + 1) < 200;
         if (!edge) continue;
 
         let nearest = -1;
@@ -260,7 +273,8 @@ function decontaminateFringe(
         if (denom < 2500) continue;
 
         const coverage =
-          ((snapshot[at] - br) * vr + (snapshot[at + 1] - bg) * vg + (snapshot[at + 2] - bb) * vb) / denom;
+          ((snapshot[at] - br) * vr + (snapshot[at + 1] - bg) * vg + (snapshot[at + 2] - bb) * vb) /
+          denom;
         const clamped = Math.min(1, Math.max(0, coverage));
         const residual = Math.hypot(
           snapshot[at] - (br + clamped * vr),
@@ -286,7 +300,8 @@ function tintMonochrome(data: Buffer, tint: [number, number, number]) {
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 40) continue;
     opaque += 1;
-    const spread = Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]);
+    const spread =
+      Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]);
     if (spread <= 10) monochrome += 1;
   }
   if (!opaque || monochrome / opaque < 0.85) return;
@@ -305,7 +320,13 @@ function tintMonochrome(data: Buffer, tint: [number, number, number]) {
  */
 export async function normalizeLogo(
   input: Buffer,
-  options: { size?: number; tint?: string; aggressiveSpecks?: boolean; minSourceSize?: number; allowWideMark?: boolean } = {},
+  options: {
+    size?: number;
+    tint?: string;
+    aggressiveSpecks?: boolean;
+    minSourceSize?: number;
+    allowWideMark?: boolean;
+  } = {},
 ): Promise<Buffer | null> {
   const size = options.size ?? 64;
   const { data, info } = await sharp(input)
@@ -325,10 +346,16 @@ export async function normalizeLogo(
     for (let i = 0; i < transparent.length; i += 4) {
       const alpha = transparent[i + 3];
       if (alpha === 0) continue;
-      const distance = Math.hypot(transparent[i] - br, transparent[i + 1] - bg, transparent[i + 2] - bb);
+      const distance = Math.hypot(
+        transparent[i] - br,
+        transparent[i + 1] - bg,
+        transparent[i + 2] - bb,
+      );
       if (distance < BACKGROUND_DISTANCE) transparent[i + 3] = 0;
       else if (distance < BACKGROUND_FADE) {
-        transparent[i + 3] = Math.round(alpha * ((distance - BACKGROUND_DISTANCE) / (BACKGROUND_FADE - BACKGROUND_DISTANCE)));
+        transparent[i + 3] = Math.round(
+          alpha * ((distance - BACKGROUND_DISTANCE) / (BACKGROUND_FADE - BACKGROUND_DISTANCE)),
+        );
       }
     }
     decontaminateFringe(transparent, width, height, background);
@@ -336,9 +363,10 @@ export async function normalizeLogo(
 
   const before = opaqueBounds(pixels, width, height).count;
   const after = opaqueBounds(transparent, width, height).count;
-  const cleaned = background && after / Math.max(1, width * height) < MIN_CONTENT_SHARE
-    ? pixels // The "background" was the mark itself; keep the original.
-    : transparent;
+  const cleaned =
+    background && after / Math.max(1, width * height) < MIN_CONTENT_SHARE
+      ? pixels // The "background" was the mark itself; keep the original.
+      : transparent;
 
   // Lift near-black marks (Apple, iShares, dark wordmarks) so they read on the
   // dark surface. Saturated blues/reds keep their colour.
@@ -390,7 +418,11 @@ export async function normalizeLogo(
   }
   const output = await sharp(cleaned, { raw: { width, height, channels: 4 } })
     .extract({ left: bounds.minX, top: bounds.minY, width: markWidth, height: markHeight })
-    .resize(inner, inner, { fit: "contain", kernel: "lanczos3", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .resize(inner, inner, {
+      fit: "contain",
+      kernel: "lanczos3",
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
     .extend({
       top: padding,
       bottom: padding,

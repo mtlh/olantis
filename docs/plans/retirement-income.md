@@ -11,21 +11,21 @@ Status: **implemented 15 Dec 2026** (updated 17 Dec 2026: named plan profiles, s
 
 One question, in one number:
 
-> *"If I keep saving £600/mo, what income will my current portfolio support in retirement — in today's money?"*
+> _"If I keep saving £600/mo, what income will my current portfolio support in retirement — in today's money?"_
 
 Example used throughout the mockups (verified by monthly simulation):
 
-| Input | Value |
-|---|---|
-| Current age → retire at → plan to | 35 → 67 → 90 |
-| Current pot (live workspace total) | £84,250 |
-| Monthly contribution | £600 |
-| Assumed growth / inflation / withdrawal | 5.0% / 2.5% / 4.0% of pot at 67 per year |
-| **Pot at 67** | **£983k nominal · £446k in today's money** |
-| **Withdrawal income** | **£1,487/mo in today's money** (first month ≈ £3,276 nominal at 67, rising with inflation; at 4%/yr the pot outlasts 90 with ~£248k left in today's money) |
-| Scenarios | Cautious 3.5% → £682k / £1,031/mo · Optimistic 6.5% → £1,442k / £2,180/mo |
-| Gap insight | £2,500/mo target needs £1,310/mo → **+£710/mo** |
-| State Pension (toggle, on by default) | +£1,046/mo today → £2,533/mo total (UK 2026/27 full new rate, §4) |
+| Input                                   | Value                                                                                                                                                      |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Current age → retire at → plan to       | 35 → 67 → 90                                                                                                                                               |
+| Current pot (live workspace total)      | £84,250                                                                                                                                                    |
+| Monthly contribution                    | £600                                                                                                                                                       |
+| Assumed growth / inflation / withdrawal | 5.0% / 2.5% / 4.0% of pot at 67 per year                                                                                                                   |
+| **Pot at 67**                           | **£983k nominal · £446k in today's money**                                                                                                                 |
+| **Withdrawal income**                   | **£1,487/mo in today's money** (first month ≈ £3,276 nominal at 67, rising with inflation; at 4%/yr the pot outlasts 90 with ~£248k left in today's money) |
+| Scenarios                               | Cautious 3.5% → £682k / £1,031/mo · Optimistic 6.5% → £1,442k / £2,180/mo                                                                                  |
+| Gap insight                             | £2,500/mo target needs £1,310/mo → **+£710/mo**                                                                                                            |
+| State Pension (toggle, on by default)   | +£1,046/mo today → £2,533/mo total (UK 2026/27 full new rate, §4)                                                                                          |
 
 ## 2. Design (chosen: A + B)
 
@@ -38,7 +38,7 @@ Follows the existing Olantis grammar exactly — no new visual language:
   money toggleable to nominal. Vertical marker at retirement age. Reuses `ValueTimeChart` patterns/colours
   from `usePalette()`; colour only for data series, per `src/app/base.css` design rule.
 - **Assumptions rail**: current age, retire-at age, plan-to age, monthly contribution, growth %, inflation %,
-  withdrawal %/yr (default 4%), State Pension toggle + monthly amount, target income/mo (optional, drives the gap insight + widget %). 
+  withdrawal %/yr (default 4%), State Pension toggle + monthly amount, target income/mo (optional, drives the gap insight + widget %).
   Sliders + number inputs in sync (derived state, no `useEffect` syncing — lint contract).
 - **Widget `retirement`** (design B): half-width, read-only summary (income/mo, % of target, pot at 67,
   lasts-to), links to `/retirement`. Added to `DASHBOARD_WIDGET_TYPES`/`DASHBOARD_WIDGETS` in
@@ -113,15 +113,15 @@ The UI labels the figure ("UK 2026/27 rules") so a pinned older plan is visibly 
 
 UK-2026-27 snapshot (verified Dec 2026 against DWP/HMRC reporting):
 
-| Figure | 2026/27 |
-|---|---|
-| Full new State Pension | £241.30/week = £12,547.60/yr ≈ **£1,046/mo** (£965.20 per 4 weeks) |
-| State Pension age (ruleset assumption) | 67 (rising 66→67 phased by DOB; 68 scheduled 2044–46) |
-| Personal Allowance | £12,570 (frozen) |
-| Higher-rate threshold | £50,270 |
-| ISA allowance | £20,000 |
-| Pension annual allowance / money-purchase AA | £60,000 / £10,000 |
-| CGT annual exempt amount / dividend allowance | £3,000 / £500 |
+| Figure                                        | 2026/27                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| Full new State Pension                        | £241.30/week = £12,547.60/yr ≈ **£1,046/mo** (£965.20 per 4 weeks) |
+| State Pension age (ruleset assumption)        | 67 (rising 66→67 phased by DOB; 68 scheduled 2044–46)              |
+| Personal Allowance                            | £12,570 (frozen)                                                   |
+| Higher-rate threshold                         | £50,270                                                            |
+| ISA allowance                                 | £20,000                                                            |
+| Pension annual allowance / money-purchase AA  | £60,000 / £10,000                                                  |
+| CGT annual exempt amount / dividend allowance | £3,000 / £500                                                      |
 
 Only the State Pension figures feed the v1 maths (toggle on by default; starts at the ruleset
 State Pension age, so retiring earlier shows the private pot bridging the gap). The rest are
@@ -132,15 +132,15 @@ override column.
 
 ## 5. Files touched
 
-| Area | Files |
-|---|---|
-| Model + ruleset + tests | `src/lib/retirement.ts` (new), `src/lib/retirement-rules.ts` (new, versioned UK rulesets), `tests/` (new retirement tests — check existing test setup) |
-| DB/API | `src/lib/db/schema.ts`, `drizzle/*`, `src/app/api/retirement/route.ts` (new), `src/lib/demo-cleanup.ts`, `src/app/api/demo/route.ts` |
-| Store/bootstrap | `src/lib/store.ts`, `src/lib/bootstrap.ts` (`retirementPlan` field) |
-| Page | `src/app/(workspace)/retirement/page.tsx` (new), `src/components/RetirementPanel.tsx` (new, dynamic-imported in `Dashboard.tsx` like `GoalPanel`), `src/components/dashboard/DashboardRetirementCard.tsx` (new widget body) |
-| Widget catalogue | `src/lib/dashboards.ts` (+`"retirement"`), `src/components/dashboard/CustomDashboard.tsx` (render case) |
-| Nav/shell | `src/components/Sidebar.tsx` (icon row, both layouts), `src/components/Dashboard.tsx` (`"retirement"` section + fallback skeleton) |
-| Shared | `src/components/shared/MetricStrip.tsx` (`"retirement"` variant if grid differs from `goals`) |
+| Area                    | Files                                                                                                                                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model + ruleset + tests | `src/lib/retirement.ts` (new), `src/lib/retirement-rules.ts` (new, versioned UK rulesets), `tests/` (new retirement tests — check existing test setup)                                                                      |
+| DB/API                  | `src/lib/db/schema.ts`, `drizzle/*`, `src/app/api/retirement/route.ts` (new), `src/lib/demo-cleanup.ts`, `src/app/api/demo/route.ts`                                                                                        |
+| Store/bootstrap         | `src/lib/store.ts`, `src/lib/bootstrap.ts` (`retirementPlan` field)                                                                                                                                                         |
+| Page                    | `src/app/(workspace)/retirement/page.tsx` (new), `src/components/RetirementPanel.tsx` (new, dynamic-imported in `Dashboard.tsx` like `GoalPanel`), `src/components/dashboard/DashboardRetirementCard.tsx` (new widget body) |
+| Widget catalogue        | `src/lib/dashboards.ts` (+`"retirement"`), `src/components/dashboard/CustomDashboard.tsx` (render case)                                                                                                                     |
+| Nav/shell               | `src/components/Sidebar.tsx` (icon row, both layouts), `src/components/Dashboard.tsx` (`"retirement"` section + fallback skeleton)                                                                                          |
+| Shared                  | `src/components/shared/MetricStrip.tsx` (`"retirement"` variant if grid differs from `goals`)                                                                                                                               |
 
 Lint contract applies throughout: no new `useEffect` for derived values, no `any`/non-null assertions,
 `@/ ` imports only, every promise awaited/`void`ed, client components never import DB/Drizzle.

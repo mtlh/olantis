@@ -1,6 +1,15 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const path = require("node:path");
-const { app, BrowserWindow, Menu, WebContentsView, ipcMain, net, session, shell } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  WebContentsView,
+  ipcMain,
+  net,
+  session,
+  shell,
+} = require("electron");
 const { isAllowedNavigation, isSafeExternalUrl, isShellDocument } = require("./url-policy.cjs");
 const { resolveEntryUrl } = require("./entry-url.cjs");
 const telemetry = require("./telemetry.cjs");
@@ -38,7 +47,8 @@ const STARTUP_TRACE_FILE = process.env.OLANTIS_STARTUP_TRACE_FILE || "";
 // Dev-only switch for reviewing the recent-changes panel without hitting
 // GitHub: OLANTIS_CHANGES_PREVIEW=1 seeds a small release feed in an
 // unpackaged shell. A packaged app ignores it.
-const CHANGES_PREVIEW = !app.isPackaged && Boolean(Number(process.env.OLANTIS_CHANGES_PREVIEW || 0));
+const CHANGES_PREVIEW =
+  !app.isPackaged && Boolean(Number(process.env.OLANTIS_CHANGES_PREVIEW || 0));
 // Wait this long after DOM ready before reading the page's paint timings: the
 // first frame of a freshly revealed view is composited after the load event.
 const PAINT_METRICS_DELAY_MS = 500;
@@ -62,7 +72,11 @@ function trace(event, detail) {
   }
   process.stdout.write(line);
 }
-trace("main:module-loaded", { url: APP_URL, packaged: app.isPackaged, timeOrigin: Date.now() - performance.now() });
+trace("main:module-loaded", {
+  url: APP_URL,
+  packaged: app.isPackaged,
+  timeOrigin: Date.now() - performance.now(),
+});
 // Dev-only CLI switches must be applied before Electron becomes ready. The
 // dev-support helpers are no-ops in a packaged build.
 const DEV_SWITCHES = applyDevSwitches({
@@ -136,7 +150,9 @@ if (!app.requestSingleInstanceLock()) {
       trace("entry:resolved", { url, cookies: cookies.length });
       return url;
     } catch (error) {
-      trace("entry:resolve-failed", { message: error instanceof Error ? error.message : String(error) });
+      trace("entry:resolve-failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
       return APP_URL;
     }
   }
@@ -186,14 +202,25 @@ if (!app.requestSingleInstanceLock()) {
       );
       const appViewVisible = appView.getVisible();
       if (!integratedToolbar || !toolbarIsIntegrated) {
-        console.error("Electron smoke test: integrated desktop toolbar was not rendered above the app.");
+        console.error(
+          "Electron smoke test: integrated desktop toolbar was not rendered above the app.",
+        );
       }
       if (!renderedApp) console.error("Electron smoke test: Olantis content was not rendered.");
-      if (!brandIconLoaded) console.error("Electron smoke test: the Olantis brand icon did not load in the title bar.");
+      if (!brandIconLoaded)
+        console.error("Electron smoke test: the Olantis brand icon did not load in the title bar.");
       if (!splashMarkLoaded) console.error("Electron smoke test: the startup mark did not load.");
-      if (!appViewVisible) console.error("Electron smoke test: the app view was still hidden behind the startup mark.");
+      if (!appViewVisible)
+        console.error(
+          "Electron smoke test: the app view was still hidden behind the startup mark.",
+        );
       app.exit(
-        renderedApp && integratedToolbar && toolbarIsIntegrated && brandIconLoaded && splashMarkLoaded && appViewVisible
+        renderedApp &&
+          integratedToolbar &&
+          toolbarIsIntegrated &&
+          brandIconLoaded &&
+          splashMarkLoaded &&
+          appViewVisible
           ? 0
           : 1,
       );
@@ -218,7 +245,9 @@ if (!app.requestSingleInstanceLock()) {
       const metrics = await appView.webContents.executeJavaScript(PAGE_METRICS_SNIPPET);
       trace(`view:metrics:${label}`, metrics);
     } catch (error) {
-      trace(`view:metrics:${label}:error`, { message: error instanceof Error ? error.message : String(error) });
+      trace(`view:metrics:${label}:error`, {
+        message: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -300,7 +329,12 @@ if (!app.requestSingleInstanceLock()) {
       );
   }
 
-  ipcMain.handle("olantis:window:is-maximized", tracedHandle("olantis:window:is-maximized", (event) => Boolean(shellWindowFor(event)?.isMaximized())));
+  ipcMain.handle(
+    "olantis:window:is-maximized",
+    tracedHandle("olantis:window:is-maximized", (event) =>
+      Boolean(shellWindowFor(event)?.isMaximized()),
+    ),
+  );
   // The shell asks once after loading, so a reveal that happened before it was
   // listening still tears the startup mark down.
   ipcMain.handle("olantis:app:is-ready", (event) => Boolean(shellWindowFor(event)) && appRevealed);
@@ -314,7 +348,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   function appViewWindowFor(event) {
-    if (!appView || appView.webContents.isDestroyed() || event.sender !== appView.webContents) return false;
+    if (!appView || appView.webContents.isDestroyed() || event.sender !== appView.webContents)
+      return false;
     // The recent-changes bridge belongs to the app page itself, not to a frame
     // it embeds: a third-party iframe must not read the release feed.
     return event.senderFrame === appView.webContents.mainFrame;
@@ -322,15 +357,18 @@ if (!app.requestSingleInstanceLock()) {
 
   // Manual "refresh" from the sidebar. It only reads recent published changes:
   // there is no download, no install and no way to restart the app from here.
-  ipcMain.handle("olantis:changes:check", tracedHandle("olantis:changes:check", async (event) => {
-    if (!appViewWindowFor(event)) return emptyChangesPayload();
-    try {
-      return await fetchRecentChanges();
-    } catch (error) {
-      logError("recent changes check failed", { message: errorMessage(error) });
-      throw new Error("Could not reach GitHub releases.");
-    }
-  }));
+  ipcMain.handle(
+    "olantis:changes:check",
+    tracedHandle("olantis:changes:check", async (event) => {
+      if (!appViewWindowFor(event)) return emptyChangesPayload();
+      try {
+        return await fetchRecentChanges();
+      } catch (error) {
+        logError("recent changes check failed", { message: errorMessage(error) });
+        throw new Error("Could not reach GitHub releases.");
+      }
+    }),
+  );
 
   function navigationHistory() {
     return appView?.webContents.navigationHistory;
@@ -368,11 +406,17 @@ if (!app.requestSingleInstanceLock()) {
       void appView.webContents.loadURL(url);
     });
   });
-  ipcMain.handle("olantis:nav:state", tracedHandle("olantis:nav:state", (event) => {
-    if (!shellWindowFor(event)) return { canGoBack: false, canGoForward: false };
-    const history = navigationHistory();
-    return { canGoBack: Boolean(history?.canGoBack()), canGoForward: Boolean(history?.canGoForward()) };
-  }));
+  ipcMain.handle(
+    "olantis:nav:state",
+    tracedHandle("olantis:nav:state", (event) => {
+      if (!shellWindowFor(event)) return { canGoBack: false, canGoForward: false };
+      const history = navigationHistory();
+      return {
+        canGoBack: Boolean(history?.canGoBack()),
+        canGoForward: Boolean(history?.canGoForward()),
+      };
+    }),
+  );
 
   // Zoom applies to the embedded app only: the shell page's title bar has fixed
   // pixel dimensions and must stay at 1x (see electron/shell.css).
@@ -388,7 +432,10 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     const step = direction === "in" ? ZOOM_STEP : -ZOOM_STEP;
-    const level = Math.min(ZOOM_MAX_LEVEL, Math.max(ZOOM_MIN_LEVEL, contents.getZoomLevel() + step));
+    const level = Math.min(
+      ZOOM_MAX_LEVEL,
+      Math.max(ZOOM_MIN_LEVEL, contents.getZoomLevel() + step),
+    );
     contents.setZoomLevel(level);
   }
 
@@ -464,7 +511,12 @@ if (!app.requestSingleInstanceLock()) {
     // Reliability: crashes, hangs and failed loads share one recovery path.
     // nextRecoveryDelay bounds how often a crash loop may reload; failed loads
     // use the same backoff table and are explained once the budget is spent.
-    const { RETRY_DELAYS_MS, isRetryableLoadError, nextRecoveryDelay, nextRetryDelay } = require("./recovery.cjs");
+    const {
+      RETRY_DELAYS_MS,
+      isRetryableLoadError,
+      nextRecoveryDelay,
+      nextRetryDelay,
+    } = require("./recovery.cjs");
     const recoverableReasons = new Set(["crashed", "oom", "killed", "abnormal-exit"]);
     const recoveryAttempts = [];
     const LOAD_ERROR_MESSAGE = "Olantis could not be reached. Check your connection, then reload.";
@@ -500,7 +552,8 @@ if (!app.requestSingleInstanceLock()) {
     appView.webContents.on("render-process-gone", (_event, details) => {
       logError("app renderer gone", { reason: details?.reason, exitCode: details?.exitCode });
       if (!recoverableReasons.has(details?.reason)) return;
-      const delayMs = RETRY_DELAYS_MS[Math.min(recoveryAttempts.length, RETRY_DELAYS_MS.length - 1)];
+      const delayMs =
+        RETRY_DELAYS_MS[Math.min(recoveryAttempts.length, RETRY_DELAYS_MS.length - 1)];
       const decision = nextRecoveryDelay(recoveryAttempts, Date.now(), { delayMs });
       if (!decision.recover) {
         logError("app recovery budget exhausted", {
@@ -511,7 +564,10 @@ if (!app.requestSingleInstanceLock()) {
         return;
       }
       recoveryAttempts.push(Date.now());
-      logWarn("app recovery reload scheduled", { attempt: recoveryAttempts.length, delayMs: decision.delayMs });
+      logWarn("app recovery reload scheduled", {
+        attempt: recoveryAttempts.length,
+        delayMs: decision.delayMs,
+      });
       const recovery = setTimeout(reloadAppView, decision.delayMs);
       recovery.unref?.();
     });
@@ -611,7 +667,9 @@ if (!app.requestSingleInstanceLock()) {
       })
       .catch((error) => {
         // A load failure also fires did-fail-load, which reveals the error page.
-        trace("view:navigate-failed", { message: error instanceof Error ? error.message : String(error) });
+        trace("view:navigate-failed", {
+          message: error instanceof Error ? error.message : String(error),
+        });
       });
 
     // Geometry comes from the last session (electron/window-state.cjs): clamped
@@ -696,7 +754,9 @@ if (!app.requestSingleInstanceLock()) {
     syncAppBounds();
     mainWindow.on("resize", syncAppBounds);
     mainWindow.on("maximize", () => mainWindow.webContents.send("olantis:window:maximized", true));
-    mainWindow.on("unmaximize", () => mainWindow.webContents.send("olantis:window:maximized", false));
+    mainWindow.on("unmaximize", () =>
+      mainWindow.webContents.send("olantis:window:maximized", false),
+    );
     // Geometry is saved on a debounce, so dragging or resizing does not write the
     // disk on every pixel; closing flushes synchronously to keep the last state.
     const persistWindowState = () => {
@@ -864,7 +924,11 @@ if (!app.requestSingleInstanceLock()) {
     try {
       const refs = await fetchGithubJson("/git/refs/tags?per_page=100");
       const installed = Array.isArray(refs)
-        ? refs.find((ref) => typeof ref?.ref === "string" && ref.ref.startsWith(`refs/tags/desktop-${currentBuild}-`))
+        ? refs.find(
+            (ref) =>
+              typeof ref?.ref === "string" &&
+              ref.ref.startsWith(`refs/tags/desktop-${currentBuild}-`),
+          )
         : null;
       const installedSha = readSha(installed?.object?.sha);
       // A build too old to be in the recent tags still deserves the newer
@@ -898,7 +962,12 @@ if (!app.requestSingleInstanceLock()) {
       currentVersion,
       releases: publicReleases(releases),
       checkedAt: new Date().toISOString(),
-      update: desktopUpdate({ currentVersion, releases, platform: process.platform, desktopChanged }),
+      update: desktopUpdate({
+        currentVersion,
+        releases,
+        platform: process.platform,
+        desktopChanged,
+      }),
     };
   }
 
@@ -944,7 +1013,11 @@ if (!app.requestSingleInstanceLock()) {
       });
     });
     startFileLogging();
-    logInfo("session started", { version: app.getVersion(), url: APP_URL, packaged: app.isPackaged });
+    logInfo("session started", {
+      version: app.getVersion(),
+      url: APP_URL,
+      packaged: app.isPackaged,
+    });
     // The shell and the app are dark-only, so native chrome (menus, scrollbars,
     // form controls) must not follow a light OS theme.
     require("electron").nativeTheme.themeSource = "dark";

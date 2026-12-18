@@ -73,7 +73,10 @@ const MAX_PRICE_UPDATES = 5_000;
  * Invalid entries are dropped rather than written: these values go straight
  * into the numeric/currency columns and drive FX conversion and formatting.
  */
-export function parsePriceUpdates(value: unknown, limit = MAX_PRICE_UPDATES): Map<string, { price: number; currency: string }> {
+export function parsePriceUpdates(
+  value: unknown,
+  limit = MAX_PRICE_UPDATES,
+): Map<string, { price: number; currency: string }> {
   const updates = new Map<string, { price: number; currency: string }>();
   if (!value || typeof value !== "object") return updates;
   for (const [symbol, entry] of Object.entries(value as Record<string, unknown>).slice(0, limit)) {
@@ -90,5 +93,8 @@ export function parsePriceUpdates(value: unknown, limit = MAX_PRICE_UPDATES): Ma
 /** Cap a free-text field and strip control characters that break rendering. */
 export function cleanText(value: unknown, maxLength: number): string {
   if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, maxLength);
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, maxLength);
 }

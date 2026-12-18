@@ -43,9 +43,11 @@ export function findBrowserExecutable({
   }
   const found = candidates.find((candidate) => candidate && exists(candidate));
   if (!found) {
-    throw new Error(`No Chrome or Edge executable found. Set OLANTIS_BROWSER_PATH to a Chromium-based browser.${
-      candidates.length ? ` Checked: ${candidates.join(", ")}` : ""
-    }`);
+    throw new Error(
+      `No Chrome or Edge executable found. Set OLANTIS_BROWSER_PATH to a Chromium-based browser.${
+        candidates.length ? ` Checked: ${candidates.join(", ")}` : ""
+      }`,
+    );
   }
   return found;
 }

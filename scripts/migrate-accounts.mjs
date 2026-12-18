@@ -13,7 +13,9 @@ try {
   await sql`ALTER TABLE portfolios ADD COLUMN IF NOT EXISTS account_id TEXT`;
   console.log("add column without fk ok");
 }
-const tables = await sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_name='portfolios'`;
+const tables =
+  await sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_name='portfolios'`;
 console.log(tables);
-const accts = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema='public'`;
+const accts =
+  await sql`SELECT table_name FROM information_schema.tables WHERE table_schema='public'`;
 console.log(accts);

@@ -4,7 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
 
-const bench = fs.readFileSync(path.join(__dirname, "..", "scripts", "electron-startup-bench.mjs"), "utf8");
+const bench = fs.readFileSync(
+  path.join(__dirname, "..", "scripts", "electron-startup-bench.mjs"),
+  "utf8",
+);
 
 test("the startup benchmark launches the app from the electron workspace", () => {
   // The desktop toolchain moved into electron/, and resolving it from the root

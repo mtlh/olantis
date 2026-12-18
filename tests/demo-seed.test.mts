@@ -52,9 +52,18 @@ test("demoSeedPlaceholderFor matches old hardcoded prices regardless of exchange
 });
 
 test("demoSeedLegacyCostFor only matches old seeded cost bases", () => {
-  assert.equal(demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 420, purchaseDate: "2024-05-20" })?.symbol, "NVDA");
-  assert.equal(demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 94.78, purchaseDate: "2024-05-20" }), null);
-  assert.equal(demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 420, purchaseDate: "2025-01-01" }), null);
+  assert.equal(
+    demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 420, purchaseDate: "2024-05-20" })?.symbol,
+    "NVDA",
+  );
+  assert.equal(
+    demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 94.78, purchaseDate: "2024-05-20" }),
+    null,
+  );
+  assert.equal(
+    demoSeedLegacyCostFor({ symbol: "NVDA", avgPrice: 420, purchaseDate: "2025-01-01" }),
+    null,
+  );
 });
 
 test("seed dataset lists VWCE on XETRA so its quote resolves", () => {

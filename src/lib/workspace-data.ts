@@ -9,7 +9,8 @@
  *
  * Kept pure so the route matrix is unit-testable without a browser harness.
  */
-export type WorkspaceSection = "dashboard" | "watchlist" | "goals" | "retirement" | "performance" | "settings" | "dashboards";
+export type WorkspaceSection =
+  "dashboard" | "watchlist" | "goals" | "retirement" | "performance" | "settings" | "dashboards";
 
 export type WorkspaceDataNeeds = {
   /** Full total/portfolio/holding snapshot history (/api/snapshots). */

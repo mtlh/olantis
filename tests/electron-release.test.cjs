@@ -9,7 +9,10 @@ const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "ut
 
 const rootPackage = readJson("package.json");
 const desktopPackage = readJson(path.join("electron", "package.json"));
-const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "electron-release.yml"), "utf8");
+const workflow = fs.readFileSync(
+  path.join(root, ".github", "workflows", "electron-release.yml"),
+  "utf8",
+);
 
 test("Windows installer keeps a name that survives GitHub releases", () => {
   const artifactName = rootPackage.build?.win?.artifactName;
@@ -48,18 +51,46 @@ test("the builder resolves the electron version from the electron workspace", ()
 test("desktop release is skipped unless desktop files changed", () => {
   const trigger = workflow.slice(0, workflow.indexOf("permissions:"));
 
-  assert.match(trigger, /paths:/, "the release must be path-filtered instead of rebuilding on every push");
+  assert.match(
+    trigger,
+    /paths:/,
+    "the release must be path-filtered instead of rebuilding on every push",
+  );
   assert.match(trigger, /- "electron\/\*\*"/);
-  assert.match(trigger, /- "scripts\/run-electron-builder\.mjs"/, "builder changes must rebuild the installers");
+  assert.match(
+    trigger,
+    /- "scripts\/run-electron-builder\.mjs"/,
+    "builder changes must rebuild the installers",
+  );
   assert.match(trigger, /- "public\/brand\/\*\*"/);
-  assert.doesNotMatch(trigger, /- "src\/\*\*"/, "web-only changes ship through Vercel, not a new installer");
-  assert.match(trigger, /workflow_dispatch:/, "a skipped release still needs a manual way to rebuild");
+  assert.doesNotMatch(
+    trigger,
+    /- "src\/\*\*"/,
+    "web-only changes ship through Vercel, not a new installer",
+  );
+  assert.match(
+    trigger,
+    /workflow_dispatch:/,
+    "a skipped release still needs a manual way to rebuild",
+  );
 });
 
 test("the desktop shell does not package a self-updater", () => {
-  assert.equal(desktopPackage.dependencies?.["electron-updater"], undefined, "the shell never downloads or installs an update");
-  assert.equal(rootPackage.build.publish, undefined, "nothing publishes an update feed the shell would install from");
-  assert.equal(rootPackage.build.beforeBuild, undefined, "electron-builder has to install the desktop dependencies itself");
+  assert.equal(
+    desktopPackage.dependencies?.["electron-updater"],
+    undefined,
+    "the shell never downloads or installs an update",
+  );
+  assert.equal(
+    rootPackage.build.publish,
+    undefined,
+    "nothing publishes an update feed the shell would install from",
+  );
+  assert.equal(
+    rootPackage.build.beforeBuild,
+    undefined,
+    "electron-builder has to install the desktop dependencies itself",
+  );
 });
 
 test("the desktop package excludes the web app's node_modules", () => {
@@ -68,11 +99,18 @@ test("the desktop package excludes the web app's node_modules", () => {
   // tree (~500 MB unpacked) into the installer.
   const files = rootPackage.build.files;
   assert.ok(Array.isArray(files), "the build must set an explicit files list");
-  assert.ok(files.includes("!**/node_modules/**"), "the packaged app must not include node_modules");
+  assert.ok(
+    files.includes("!**/node_modules/**"),
+    "the packaged app must not include node_modules",
+  );
 });
 
 test("the desktop package keeps only the locales it ships", () => {
   assert.deepEqual(rootPackage.build.electronLanguages, ["en-GB", "en-US"]);
   assert.equal(rootPackage.build.compression, "maximum");
-  assert.equal(rootPackage.build.nsis?.differentialPackage, false, "there is no updater to read a differential blockmap");
+  assert.equal(
+    rootPackage.build.nsis?.differentialPackage,
+    false,
+    "there is no updater to read a differential blockmap",
+  );
 });

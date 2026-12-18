@@ -41,7 +41,10 @@ export function newDemoSessionId(): string {
 }
 
 /** Signed cookie value for a session id, or null when no signing key is set. */
-export function signDemoSessionToken(sessionId: string, env: DemoSecretEnv = process.env): string | null {
+export function signDemoSessionToken(
+  sessionId: string,
+  env: DemoSecretEnv = process.env,
+): string | null {
   if (!DEMO_SESSION_ID_PATTERN.test(sessionId)) return null;
   const secret = demoCookieSecret(env);
   if (!secret) return null;

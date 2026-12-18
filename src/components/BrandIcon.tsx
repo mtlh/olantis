@@ -88,7 +88,9 @@ function Mark({ src, monogram, size, shape, className }: MarkProps) {
       className="relative inline-grid shrink-0 place-items-center"
       style={{ width: size, height: size }}
     >
-      {state !== "ready" && <Monogram monogram={monogram} size={size} shape={shape} className={className} />}
+      {state !== "ready" && (
+        <Monogram monogram={monogram} size={size} shape={shape} className={className} />
+      )}
       {/* The mark sits straight on the surface: the icon route already stripped
           the source's white/coloured square and trimmed to the artwork. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -177,7 +179,11 @@ function CashMark({
       style={{
         width: size,
         height: size,
-        fontSize: glyph ? (glyph.length > 1 ? Math.round(size * 0.5) : Math.round(size * 0.9)) : size,
+        fontSize: glyph
+          ? glyph.length > 1
+            ? Math.round(size * 0.5)
+            : Math.round(size * 0.9)
+          : size,
         lineHeight: 1,
       }}
     >
@@ -208,7 +214,13 @@ export const BrandIcon = memo(function BrandIcon({
   const monogram = useMemo(() => monogramFor({ provider, symbol, name }), [name, provider, symbol]);
 
   if (!provider && isCashSymbol(symbol)) {
-    return <CashMark currency={holdingCurrency({ symbol, currency })} size={size} className={className} />;
+    return (
+      <CashMark
+        currency={holdingCurrency({ symbol, currency })}
+        size={size}
+        className={className}
+      />
+    );
   }
 
   return (

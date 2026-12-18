@@ -13,16 +13,24 @@ import { cn } from "@/lib/utils";
 export const PANEL_SELECTED_ROW_CLASS = "bg-white/[0.09] ring-1 ring-inset ring-white/[0.10]";
 export const PANEL_ROW_HOVER_CLASS = "hover:bg-white/[0.04]";
 
-export function PanelTop({ title, meta, actions }: {
+export function PanelTop({
+  title,
+  meta,
+  actions,
+}: {
   title: string;
   meta?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <div className="mb-3 flex min-h-7 items-center gap-2 px-1">
-      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-300">{title}</span>
+      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-300">
+        {title}
+      </span>
       {meta != null ? (
-        <span className="min-w-0 flex-1 truncate text-[10px] tabular-nums text-zinc-500">{meta}</span>
+        <span className="min-w-0 flex-1 truncate text-[10px] tabular-nums text-zinc-500">
+          {meta}
+        </span>
       ) : (
         <span className="flex-1" />
       )}
@@ -31,7 +39,14 @@ export function PanelTop({ title, meta, actions }: {
   );
 }
 
-export function PanelSection({ label, meta, first = false, groupRole, groupLabel, children }: {
+export function PanelSection({
+  label,
+  meta,
+  first = false,
+  groupRole,
+  groupLabel,
+  children,
+}: {
   label: string;
   meta?: ReactNode;
   first?: boolean;
@@ -42,15 +57,28 @@ export function PanelSection({ label, meta, first = false, groupRole, groupLabel
   return (
     <section className={cn(!first && "mt-5")}>
       <div className="mb-1.5 flex items-center gap-2 px-1">
-        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">{label}</span>
-        {meta != null && <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">{meta}</span>}
+        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+          {label}
+        </span>
+        {meta != null && (
+          <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">
+            {meta}
+          </span>
+        )}
       </div>
-      <div className="space-y-0.5" role={groupRole} aria-label={groupLabel}>{children}</div>
+      <div className="space-y-0.5" role={groupRole} aria-label={groupLabel}>
+        {children}
+      </div>
     </section>
   );
 }
 
-export function PanelRowButton({ selected = false, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
+export function PanelRowButton({
+  selected = false,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
   selected?: boolean;
 }) {
   return (
@@ -68,7 +96,12 @@ export function PanelRowButton({ selected = false, className, children, ...rest 
   );
 }
 
-export function PanelRailButton({ title, active = false, onClick, children }: {
+export function PanelRailButton({
+  title,
+  active = false,
+  onClick,
+  children,
+}: {
   title: string;
   active?: boolean;
   onClick: () => void;
@@ -126,7 +159,11 @@ export function PanelRadio({ selected }: { selected: boolean }) {
   );
 }
 
-export function PanelEmpty({ title, description, action }: {
+export function PanelEmpty({
+  title,
+  description,
+  action,
+}: {
   title: string;
   description?: string;
   action?: ReactNode;
@@ -134,7 +171,9 @@ export function PanelEmpty({ title, description, action }: {
   return (
     <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-5 text-center">
       <p className="text-xs text-zinc-300">{title}</p>
-      {description && <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">{description}</p>}
+      {description && (
+        <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">{description}</p>
+      )}
       {action != null && <div className="mt-3 flex justify-center">{action}</div>}
     </div>
   );

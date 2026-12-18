@@ -96,23 +96,27 @@ function launch({ profileDir, entry }) {
       `run-${Date.now()}-${Math.random().toString(36).slice(2)}.jsonl`,
     );
     writeFileSync(traceFile, "");
-    const child = spawn(exePath ? path.resolve(String(exePath)) : electronBinary, exePath ? [] : [entry ? String(entry) : "electron"], {
-      cwd: repoRoot,
-      env: (() => {
-        const env = {
-          ...process.env,
-          OLANTIS_ELECTRON_URL: appUrl,
-          OLANTIS_STARTUP_TRACE: "1",
-          OLANTIS_STARTUP_TRACE_FILE: traceFile,
-          ...(profileDir ? { OLANTIS_ELECTRON_PROFILE: profileDir } : {}),
-        };
-        // Some terminals (and coding agents) export this; it turns Electron into
-        // plain Node and the app never starts.
-        delete env.ELECTRON_RUN_AS_NODE;
-        return env;
-      })(),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const child = spawn(
+      exePath ? path.resolve(String(exePath)) : electronBinary,
+      exePath ? [] : [entry ? String(entry) : "electron"],
+      {
+        cwd: repoRoot,
+        env: (() => {
+          const env = {
+            ...process.env,
+            OLANTIS_ELECTRON_URL: appUrl,
+            OLANTIS_STARTUP_TRACE: "1",
+            OLANTIS_STARTUP_TRACE_FILE: traceFile,
+            ...(profileDir ? { OLANTIS_ELECTRON_PROFILE: profileDir } : {}),
+          };
+          // Some terminals (and coding agents) export this; it turns Electron into
+          // plain Node and the app never starts.
+          delete env.ELECTRON_RUN_AS_NODE;
+          return env;
+        })(),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
 
     let stderr = "";
     let settled = false;
@@ -186,12 +190,14 @@ function measuresFor(result) {
     const found = firstMark(result, event);
     return found ? toSpawn(processEpoch + found.ms) : null;
   };
-  const pageMark = (metrics, key) => (metrics && typeof metrics[key] === "number" ? toSpawn(metrics.timeOrigin + metrics[key]) : null);
+  const pageMark = (metrics, key) =>
+    metrics && typeof metrics[key] === "number" ? toSpawn(metrics.timeOrigin + metrics[key]) : null;
   // Paint milestones come from the page's own PerformancePaintTiming entries:
   // Chromium does not rasterise a hidden view, so they only exist once the view
   // has been revealed (see dom-ready in electron/main.cjs).
   const paints = new Map(Array.isArray(painted?.paints) ? painted.paints : []);
-  const paintMark = (name) => (paints.has(name) ? toSpawn(painted.timeOrigin + paints.get(name)) : null);
+  const paintMark = (name) =>
+    paints.has(name) ? toSpawn(painted.timeOrigin + paints.get(name)) : null;
 
   return {
     "process start → main script": toSpawn(processEpoch),
@@ -216,7 +222,9 @@ function measuresFor(result) {
 }
 
 function summarize(values) {
-  const sorted = values.filter((value) => typeof value === "number" && Number.isFinite(value)).sort((a, b) => a - b);
+  const sorted = values
+    .filter((value) => typeof value === "number" && Number.isFinite(value))
+    .sort((a, b) => a - b);
   if (!sorted.length) return null;
   const pick = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * (sorted.length - 1)))];
   return {
@@ -290,14 +298,18 @@ for (let index = 0; index < runs + warmupRuns; index += 1) {
   const fcp = row["→ app first contentful paint"];
   const prefix = variant ? `${variant.padEnd(4)} ` : "";
   if (isWarmup) {
-    console.log(`${prefix}warmup: ${result.reason}, reveal ${reveal ? reveal.toFixed(0) : "-"}ms (not counted)`);
+    console.log(
+      `${prefix}warmup: ${result.reason}, reveal ${reveal ? reveal.toFixed(0) : "-"}ms (not counted)`,
+    );
   } else {
     results.push(row);
     rowsByVariant.get(variant).push(row);
     console.log(
       `${prefix}run ${String(index - warmupRuns + 1).padStart(2)}: ${result.reason.padEnd(7)} visible ${(
         row["→ window visible"] ?? 0
-      ).toFixed(0)}ms, reveal ${reveal ? reveal.toFixed(0) : "-"}ms${fcp ? `, fcp ${fcp.toFixed(0)}ms` : ""} — ${
+      ).toFixed(
+        0,
+      )}ms, reveal ${reveal ? reveal.toFixed(0) : "-"}ms${fcp ? `, fcp ${fcp.toFixed(0)}ms` : ""} — ${
         page.href ?? "no page"
       } (${page.textLength ?? 0} chars)`,
     );
@@ -322,7 +334,9 @@ if (compareEntry) {
     const stats = summarize(values);
     return stats ? stats.p50 : null;
   };
-  console.log(`${"milestone (ms from launch)".padEnd(30)} ${"base p50".padStart(8)} ${"new p50".padStart(8)} ${"delta".padStart(8)}`);
+  console.log(
+    `${"milestone (ms from launch)".padEnd(30)} ${"base p50".padStart(8)} ${"new p50".padStart(8)} ${"delta".padStart(8)}`,
+  );
   console.log("-".repeat(58));
   for (const name of names) {
     const base = delta(a.map((row) => row[name]));
@@ -333,7 +347,9 @@ if (compareEntry) {
     }
     const change = next - base;
     const sign = change > 0 ? "+" : "";
-    console.log(`${name.padEnd(30)} ${base.toFixed(0).padStart(8)} ${next.toFixed(0).padStart(8)} ${(sign + change.toFixed(0)).padStart(8)}`);
+    console.log(
+      `${name.padEnd(30)} ${base.toFixed(0).padStart(8)} ${next.toFixed(0).padStart(8)} ${(sign + change.toFixed(0)).padStart(8)}`,
+    );
   }
   console.log("");
 }
@@ -357,7 +373,9 @@ if (jsonTarget) {
         summary,
         rows: results,
         variants: compareEntry
-          ? Object.fromEntries(entries.map((entry) => [entry.variant, rowsByVariant.get(entry.variant)]))
+          ? Object.fromEntries(
+              entries.map((entry) => [entry.variant, rowsByVariant.get(entry.variant)]),
+            )
           : undefined,
       },
       null,

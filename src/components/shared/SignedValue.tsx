@@ -27,10 +27,13 @@ type SignedValueProps = {
  * Signed currency or percentage with the dashboard's tone rules. Replaces the
  * local `SignedGain`, `GainValue` and `SignedAmount` helpers that had drifted.
  */
-export function SignedValue({ value, format = "gbp", zero = "neutral", className }: SignedValueProps) {
-  const text = format === "pct"
-    ? fmtPct(value)
-    : fmtSignedGBP(value);
+export function SignedValue({
+  value,
+  format = "gbp",
+  zero = "neutral",
+  className,
+}: SignedValueProps) {
+  const text = format === "pct" ? fmtPct(value) : fmtSignedGBP(value);
 
   return <span className={cn("tabular-nums", signedTone(value, zero), className)}>{text}</span>;
 }

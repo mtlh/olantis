@@ -19,7 +19,8 @@ const geistSans = Geist({
 });
 export const metadata: Metadata = {
   title: "Olantis — Portfolio Dashboard",
-  description: "Your portfolios, beautifully simple. Personal finance portfolio dashboard for your ISA, pension and shares.",
+  description:
+    "Your portfolios, beautifully simple. Personal finance portfolio dashboard for your ISA, pension and shares.",
   // Icons come from the metadata file conventions (app/favicon.ico, app/icon.png,
   // app/apple-icon.png) so Next serves content-hashed URLs. Hardcoding them here
   // pinned browsers to stale, un-hashed URLs and kept showing the old icon.
@@ -32,9 +33,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${geistSans.variable} h-full dark`}>
       <body className="min-h-full antialiased">
-        <a href="#main-content" className="skip-link">Skip to main content</a>
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         {children}
-        <DeferredDeploymentBanner deploymentId={deployment.deploymentId} commitSha={deployment.commitSha} />
+        <DeferredDeploymentBanner
+          deploymentId={deployment.deploymentId}
+          commitSha={deployment.commitSha}
+        />
       </body>
     </html>
   );

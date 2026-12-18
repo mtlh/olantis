@@ -38,7 +38,10 @@ let currentDeployment: { deploymentId: string | null; commitSha: string | null }
   commitSha: null,
 };
 
-export function setCurrentDeployment(info: { deploymentId: string | null; commitSha: string | null }): void {
+export function setCurrentDeployment(info: {
+  deploymentId: string | null;
+  commitSha: string | null;
+}): void {
   currentDeployment = info;
 }
 

@@ -77,13 +77,24 @@ export function buildSharesTimeline(params: {
   const ledger = params.transactions
     .flatMap((t) => {
       const date = isoDay(t.date);
-      if ((t.type !== "buy" && t.type !== "sell") || !Number.isFinite(t.shares) || t.shares <= 0 || !date) return [];
+      if (
+        (t.type !== "buy" && t.type !== "sell") ||
+        !Number.isFinite(t.shares) ||
+        t.shares <= 0 ||
+        !date
+      )
+        return [];
       return [{ ...t, date }];
     })
     .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
   const firstTrade = ledger[0]?.date ?? null;
-  const start = purchase && firstTrade ? (purchase < firstTrade ? purchase : firstTrade) : (purchase ?? firstTrade);
+  const start =
+    purchase && firstTrade
+      ? purchase < firstTrade
+        ? purchase
+        : firstTrade
+      : (purchase ?? firstTrade);
   if (!start) return null;
 
   if (!ledger.length) {
@@ -218,7 +229,9 @@ export function buildConstantValueSeries(params: {
  * Sum several ascending series onto their shared date axis, carrying each
  * series' last value forward. Used for portfolio and account totals.
  */
-export function aggregateValueSeries(seriesList: ReadonlyArray<readonly DatedValue[]>): DatedValue[] {
+export function aggregateValueSeries(
+  seriesList: ReadonlyArray<readonly DatedValue[]>,
+): DatedValue[] {
   const populated = seriesList.filter((series) => series.length > 0);
   if (!populated.length) return [];
 
@@ -235,7 +248,11 @@ export function aggregateValueSeries(seriesList: ReadonlyArray<readonly DatedVal
   for (const date of ordered) {
     let value = 0;
     for (const cursor of cursors) {
-      while (cursor.index + 1 < cursor.points.length && cursor.points[cursor.index + 1].date <= date) cursor.index += 1;
+      while (
+        cursor.index + 1 < cursor.points.length &&
+        cursor.points[cursor.index + 1].date <= date
+      )
+        cursor.index += 1;
       if (cursor.index >= 0) value += cursor.points[cursor.index].value;
     }
     out.push({ date, value });
@@ -269,6 +286,8 @@ export function downsampleForStorage(
     else older.set(isoWeekKey(point.date), point);
   }
 
-  const weekly = [...older.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, point]) => point);
+  const weekly = [...older.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, point]) => point);
   return [...weekly, ...recent].sort((a, b) => a.date.localeCompare(b.date));
 }

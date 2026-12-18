@@ -8,7 +8,10 @@ type ZoomRange<T> = { data: T[]; i1: number; i2: number } | null;
 type DragState<T> = { data: T[]; base: number; a: number; b: number } | null;
 type ChartMouseEvent = { activeTooltipIndex?: unknown; activeLabel?: string | number | undefined };
 
-function indexFromEvent(e: ChartMouseEvent | undefined, rows: ReadonlyArray<{ date: string }>): number {
+function indexFromEvent(
+  e: ChartMouseEvent | undefined,
+  rows: ReadonlyArray<{ date: string }>,
+): number {
   const i = e?.activeTooltipIndex;
   if (typeof i === "number" && i >= 0 && i < rows.length) return i;
   const label = e?.activeLabel;
@@ -37,7 +40,10 @@ export function useChartZoom<T extends { date: string }>(data: T[]) {
 
   const zoomed = zoom?.data === data ? zoom : null;
   const base = zoomed ? zoomed.i1 : 0;
-  const visible = useMemo(() => (zoomed ? data.slice(zoomed.i1, zoomed.i2 + 1) : data), [data, zoomed]);
+  const visible = useMemo(
+    () => (zoomed ? data.slice(zoomed.i1, zoomed.i2 + 1) : data),
+    [data, zoomed],
+  );
   const activeDrag = drag?.data === data ? drag : null;
 
   const cancelPendingFrame = useCallback(() => {
@@ -77,9 +83,12 @@ export function useChartZoom<T extends { date: string }>(data: T[]) {
     return () => window.removeEventListener("mouseup", commit);
   }, [data, cancelPendingFrame]);
 
-  useEffect(() => () => {
-    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    },
+    [],
+  );
 
   const onMouseDown = (e: ChartMouseEvent) => {
     const i = indexFromEvent(e, visible);
@@ -129,7 +138,15 @@ export function useChartZoom<T extends { date: string }>(data: T[]) {
 /** Shaded band over the dragged region while a zoom selection is in progress. */
 export function ZoomSelectionArea({ labels }: { labels: [string, string] | null }) {
   if (!labels) return null;
-  return <ReferenceArea x1={labels[0]} x2={labels[1]} stroke="rgba(255,255,255,0.35)" fill="#ffffff" fillOpacity={0.08} />;
+  return (
+    <ReferenceArea
+      x1={labels[0]}
+      x2={labels[1]}
+      stroke="rgba(255,255,255,0.35)"
+      fill="#ffffff"
+      fillOpacity={0.08}
+    />
+  );
 }
 
 /** Shown only when the chart is not at its default period. */

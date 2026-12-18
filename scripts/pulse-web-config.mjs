@@ -20,7 +20,9 @@ function parseBaseUrl(value) {
     throw new Error("PULSE_BASE_URL must use http:// or https://");
   }
   if (parsed.pathname !== "/" || parsed.search.length > 0 || parsed.hash.length > 0) {
-    throw new Error(`PULSE_BASE_URL must be a bare origin such as http://127.0.0.1:4173 (got "${value}")`);
+    throw new Error(
+      `PULSE_BASE_URL must be a bare origin such as http://127.0.0.1:4173 (got "${value}")`,
+    );
   }
   return parsed;
 }
@@ -56,7 +58,11 @@ function localizeAction(action) {
   if (!action || typeof action !== "object" || typeof action.url !== "string") return action;
   const sourceOrigin = new URL(action.url).origin;
   const next = { ...action, url: localizeUrl(action.url) };
-  if (action.expect && typeof action.expect === "object" && typeof action.expect.finalUrl === "string") {
+  if (
+    action.expect &&
+    typeof action.expect === "object" &&
+    typeof action.expect.finalUrl === "string"
+  ) {
     next.expect = {
       ...action.expect,
       finalUrl: localizeSameOriginUrl(action.expect.finalUrl, sourceOrigin),
@@ -77,9 +83,7 @@ if (Array.isArray(config.urls)) {
   config.urls = config.urls.map(localizeUrl);
 }
 if (Array.isArray(config.actions)) {
-  config.actions = config.actions
-    .filter((action) => action?.kind !== "probe")
-    .map(localizeAction);
+  config.actions = config.actions.filter((action) => action?.kind !== "probe").map(localizeAction);
 }
 writeFileSync(out, `${JSON.stringify(config, null, 2)}\n`);
 console.warn(`wrote ${out} (web targets localized to ${base.origin}; probe actions removed)`);

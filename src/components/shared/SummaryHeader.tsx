@@ -55,7 +55,8 @@ type SummaryHeaderProps = {
 };
 
 const SUMMARY_ROW_CLASS = "flex flex-wrap items-end justify-between gap-x-12 gap-y-6";
-const SUMMARY_SIDE_CLASS = "flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12";
+const SUMMARY_SIDE_CLASS =
+  "flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12";
 
 /**
  * The standard top section for the dashboard and every portfolio, account,
@@ -65,7 +66,15 @@ const SUMMARY_SIDE_CLASS = "flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border
  * amounts stay white, and signed percents ride in a pill beside the amount
  * they belong to.
  */
-export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, className }: SummaryHeaderProps) {
+export function SummaryHeader({
+  ariaLabel,
+  label,
+  value,
+  sub,
+  bar,
+  metrics,
+  className,
+}: SummaryHeaderProps) {
   // Statement bar shares: the smaller of value/cost is the base slice and
   // the difference is the gain/loss slice, coloured by direction.
   const barTotal = bar ? Math.max(bar.value, bar.cost) : 0;
@@ -79,10 +88,15 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
     <section aria-label={ariaLabel} className={cn(SUMMARY_ROW_CLASS, className)}>
       <div className="min-w-0">
         <p className="text-[13px] text-zinc-500">{label}</p>
-        <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">{value}</p>
+        <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
+          {value}
+        </p>
         {sub != null && <p className="mt-2.5 text-[13px] text-zinc-500">{sub}</p>}
         {bar != null && barTotal > 0 && (
-          <div className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+          <div
+            className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
+            aria-hidden="true"
+          >
             <div className="h-full bg-zinc-500/70" style={{ width: `${baseShare}%` }} />
             <div
               className={cn("h-full", barGain >= 0 ? "bg-emerald-400/80" : "bg-red-400/80")}
@@ -98,10 +112,19 @@ export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, clas
             <div key={metric.label} className={cn("min-w-0", metric.className)}>
               <dt className="text-[13px] text-zinc-500">{metric.label}</dt>
               <dd className="mt-1.5 flex items-center gap-2">
-                <span className={cn("text-lg font-medium leading-none tracking-tight text-white tabular-nums", metric.tone)}>{metric.value}</span>
+                <span
+                  className={cn(
+                    "text-lg font-medium leading-none tracking-tight text-white tabular-nums",
+                    metric.tone,
+                  )}
+                >
+                  {metric.value}
+                </span>
                 {metric.pillPercent != null && <DeltaPill percent={metric.pillPercent} />}
               </dd>
-              {metric.sub != null && <dd className="mt-1.5 text-[11px] text-zinc-500">{metric.sub}</dd>}
+              {metric.sub != null && (
+                <dd className="mt-1.5 text-[11px] text-zinc-500">{metric.sub}</dd>
+              )}
             </div>
           ))}
         </dl>
@@ -133,8 +156,9 @@ export function SummaryHeaderSkeleton({
   metrics?: readonly SummaryHeaderSkeletonMetric[];
   className?: string;
 }) {
-  const items: readonly SummaryHeaderSkeletonMetric[] = metrics
-    ?? Array.from({ length: sideCount }, (_, index) => ({
+  const items: readonly SummaryHeaderSkeletonMetric[] =
+    metrics ??
+    Array.from({ length: sideCount }, (_, index) => ({
       pill: true,
       sub: index === sideCount - 1,
     }));
@@ -155,7 +179,10 @@ export function SummaryHeaderSkeleton({
         <p className="mt-2.5 text-[13px] text-zinc-500">
           <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
         </p>
-        <div className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+        <div
+          className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
+          aria-hidden="true"
+        >
           <Skeleton className="h-full w-2/3 bg-white/5" />
         </div>
       </div>

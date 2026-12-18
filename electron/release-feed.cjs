@@ -95,7 +95,9 @@ function latestDesktopRelease(releases) {
 function platformInstaller(assets, platform) {
   const extensions = INSTALLER_EXTENSIONS[platform] ?? [];
   for (const extension of extensions) {
-    const match = assets.find((asset) => asset.name.toLowerCase().endsWith(extension.toLowerCase()));
+    const match = assets.find((asset) =>
+      asset.name.toLowerCase().endsWith(extension.toLowerCase()),
+    );
     if (match) return match;
   }
   return null;

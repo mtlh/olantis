@@ -36,7 +36,10 @@ test("windowSeries keeps recent points daily, sorts, and does not mutate input",
     ];
     const snapshot = [...input];
     const out = windowSeries(input);
-    assert.deepEqual(out.map((p) => p.value), [2, 3, 4]);
+    assert.deepEqual(
+      out.map((p) => p.value),
+      [2, 3, 4],
+    );
     assert.deepEqual(input, snapshot);
   });
 });
@@ -68,7 +71,10 @@ test("windowSeries keeps the point exactly at the daily cutoff as recent", () =>
       { date: "2023-07-03", value: 2 },
       { date: "2023-07-05", value: 3 },
     ];
-    assert.deepEqual(windowSeries(input).map((p) => p.value), [1, 2, 3]);
+    assert.deepEqual(
+      windowSeries(input).map((p) => p.value),
+      [1, 2, 3],
+    );
   });
 });
 
@@ -84,6 +90,9 @@ test("windowSeries dedupes by date keeping the first, and survives invalid dates
       { date: "1999-13-40", value: 9 },
       { date: daysAgo(1), value: 5 },
     ];
-    assert.deepEqual(windowSeries(withInvalid).map((p) => p.value), [9, 5]);
+    assert.deepEqual(
+      windowSeries(withInvalid).map((p) => p.value),
+      [9, 5],
+    );
   });
 });

@@ -4,7 +4,10 @@
 
 function devRemoteDebuggingPort({ isPackaged, env = process.env }) {
   if (isPackaged) return null;
-  const raw = typeof env.OLANTIS_REMOTE_DEBUGGING_PORT === "string" ? env.OLANTIS_REMOTE_DEBUGGING_PORT.trim() : "";
+  const raw =
+    typeof env.OLANTIS_REMOTE_DEBUGGING_PORT === "string"
+      ? env.OLANTIS_REMOTE_DEBUGGING_PORT.trim()
+      : "";
   if (!/^\d+$/.test(raw)) return null;
   const port = Number(raw);
   return Number.isInteger(port) && port > 0 && port < 65536 ? port : null;

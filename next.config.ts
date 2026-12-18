@@ -49,11 +49,15 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/api/snapshots",
-        headers: [{ key: "Cache-Control", value: "private, max-age=30, stale-while-revalidate=300" }],
+        headers: [
+          { key: "Cache-Control", value: "private, max-age=30, stale-while-revalidate=300" },
+        ],
       },
       {
         source: "/api/fx",
-        headers: [{ key: "Cache-Control", value: "private, max-age=30, stale-while-revalidate=300" }],
+        headers: [
+          { key: "Cache-Control", value: "private, max-age=30, stale-while-revalidate=300" },
+        ],
       },
     ];
   },

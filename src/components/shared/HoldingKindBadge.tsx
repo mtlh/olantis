@@ -1,7 +1,13 @@
 import { cn } from "@/lib/utils";
 
 /** Small "Live"/"Manual" pill for a holding's own page: whether its price refreshes automatically or is entered manually. Lists omit it. */
-export function HoldingKindBadge({ manual = false, className }: { manual?: boolean; className?: string }) {
+export function HoldingKindBadge({
+  manual = false,
+  className,
+}: {
+  manual?: boolean;
+  className?: string;
+}) {
   return (
     <span
       title={manual ? "Price entered manually" : "Price updates automatically"}

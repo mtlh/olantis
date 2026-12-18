@@ -1,5 +1,10 @@
 import { getUserId } from "@/lib/auth";
-import { BENCHMARKS, earliestPortfolioDate, ensureBenchmarkSeries, isBenchmarkSymbol } from "@/lib/benchmark";
+import {
+  BENCHMARKS,
+  earliestPortfolioDate,
+  ensureBenchmarkSeries,
+  isBenchmarkSymbol,
+} from "@/lib/benchmark";
 import { rateLimited } from "@/lib/rate-limit";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
 
@@ -13,12 +18,18 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const limited = rateLimited(req, { scope: "benchmark", limit: 60, windowMs: 60_000, key: userId });
+  const limited = rateLimited(req, {
+    scope: "benchmark",
+    limit: 60,
+    windowMs: 60_000,
+    key: userId,
+  });
   if (limited) return limited;
 
   const { searchParams } = new URL(req.url);
   const symbol = searchParams.get("symbol") ?? "";
-  if (!isBenchmarkSymbol(symbol)) return Response.json({ error: "unknown benchmark" }, { status: 400 });
+  if (!isBenchmarkSymbol(symbol))
+    return Response.json({ error: "unknown benchmark" }, { status: 400 });
 
   const fromParam = searchParams.get("from");
   // Never fetch earlier than the oldest portfolio history in the database: the

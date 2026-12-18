@@ -3,37 +3,35 @@ import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { createRequire } from "node:module";
 const loadModule = createRequire(import.meta.url);
-const {
-  buildConfig,
-  createTelemetry,
-  sanitizeAttributes,
-  sanitizeSpanName,
-  sanitizeUrlValue,
-} = loadModule("../electron/telemetry.cjs") as {
-  buildConfig: (env: Record<string, string | undefined>) => {
-    resourceAttributes: Record<string, string>;
-    serviceVersion: string | null;
-    headers: Record<string, string>;
-    compression: string;
-  } | null;
-  createTelemetry: (options?: {
-    env?: Record<string, string | undefined>;
-    fetchImpl?: (url: string, init: { headers: Record<string, string>; body: Buffer | string }) => Promise<{ ok: boolean; status: number }>;
-    appVersion?: string | null;
-  }) => {
-    enabled: boolean;
-    withSpan: <T>(
-      name: string,
-      attrs: Record<string, string>,
-      fn: (span: unknown) => T | Promise<T>,
-    ) => Promise<T>;
-    flush: () => Promise<void>;
-    shutdown: () => Promise<void>;
+const { buildConfig, createTelemetry, sanitizeAttributes, sanitizeSpanName, sanitizeUrlValue } =
+  loadModule("../electron/telemetry.cjs") as {
+    buildConfig: (env: Record<string, string | undefined>) => {
+      resourceAttributes: Record<string, string>;
+      serviceVersion: string | null;
+      headers: Record<string, string>;
+      compression: string;
+    } | null;
+    createTelemetry: (options?: {
+      env?: Record<string, string | undefined>;
+      fetchImpl?: (
+        url: string,
+        init: { headers: Record<string, string>; body: Buffer | string },
+      ) => Promise<{ ok: boolean; status: number }>;
+      appVersion?: string | null;
+    }) => {
+      enabled: boolean;
+      withSpan: <T>(
+        name: string,
+        attrs: Record<string, string>,
+        fn: (span: unknown) => T | Promise<T>,
+      ) => Promise<T>;
+      flush: () => Promise<void>;
+      shutdown: () => Promise<void>;
+    };
+    sanitizeAttributes: (attrs: Record<string, unknown>) => Record<string, unknown>;
+    sanitizeSpanName: (name: string) => string;
+    sanitizeUrlValue: (value: string) => string;
   };
-  sanitizeAttributes: (attrs: Record<string, unknown>) => Record<string, unknown>;
-  sanitizeSpanName: (name: string) => string;
-  sanitizeUrlValue: (value: string) => string;
-};
 
 test("desktop telemetry is a no-op without an OTLP traces endpoint", async () => {
   let fetched = false;
@@ -106,8 +104,14 @@ test("desktop redaction keeps allowlisted attributes and strips secrets/URL quer
       "http.target": "/releases",
     },
   );
-  assert.equal(sanitizeUrlValue("https://user:pass@example.test/path?q=1#frag"), "https://example.test/path");
-  assert.equal(sanitizeSpanName("fetch https://example.test/search?q=personal"), "fetch https://example.test/search");
+  assert.equal(
+    sanitizeUrlValue("https://user:pass@example.test/path?q=1#frag"),
+    "https://example.test/path",
+  );
+  assert.equal(
+    sanitizeSpanName("fetch https://example.test/search?q=personal"),
+    "fetch https://example.test/search",
+  );
   assert.equal(sanitizeSpanName(""), "(unnamed)");
 });
 
@@ -138,7 +142,8 @@ test("desktop exporter posts gzipped OTLP JSON with redacted spans", async () =>
       OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer test-key",
       OTEL_EXPORTER_OTLP_COMPRESSION: "gzip",
       OTEL_SERVICE_NAME: "olantis-desktop",
-      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=desktop,service.version=0.1.0,user.email=x%40y.test",
+      OTEL_RESOURCE_ATTRIBUTES:
+        "deployment.environment=desktop,service.version=0.1.0,user.email=x%40y.test",
     },
     appVersion: "0.1.0",
     fetchImpl: (url, init) => {
@@ -175,11 +180,17 @@ test("desktop exporter posts gzipped OTLP JSON with redacted spans", async () =>
   assert.match(request.init.headers["Content-Type"], /^application\/json/);
 
   const raw = gunzipSync(Buffer.from(request.init.body)).toString("utf8");
-  assert.doesNotMatch(raw, /Alice|alice@example\.test|Bearer secret|password|token=secret|user:pass|x@y\.test/);
+  assert.doesNotMatch(
+    raw,
+    /Alice|alice@example\.test|Bearer secret|password|token=secret|user:pass|x@y\.test/,
+  );
 
   const payload = JSON.parse(raw) as OtlpPayload;
   const resource = new Map(
-    payload.resourceSpans[0].resource.attributes.map((entry) => [entry.key, entry.value.stringValue]),
+    payload.resourceSpans[0].resource.attributes.map((entry) => [
+      entry.key,
+      entry.value.stringValue,
+    ]),
   );
   assert.equal(resource.get("service.name"), "olantis-desktop");
   assert.equal(resource.get("service.version"), "0.1.0");
@@ -190,7 +201,9 @@ test("desktop exporter posts gzipped OTLP JSON with redacted spans", async () =>
   assert.equal(spans.length, 2);
   const success = spans[0];
   assert.equal(success.name, "github.fetch https://api.github.com/repos/mtlh/olantis/releases");
-  const attrs = new Map(success.attributes.map((entry) => [entry.key, entry.value.stringValue ?? entry.value]));
+  const attrs = new Map(
+    success.attributes.map((entry) => [entry.key, entry.value.stringValue ?? entry.value]),
+  );
   assert.equal(attrs.has("authorization"), false);
   assert.equal(attrs.has("user.email"), false);
   assert.equal(attrs.get("http.url"), "https://api.github.com/repos/mtlh/olantis/releases");
@@ -200,7 +213,8 @@ test("desktop exporter posts gzipped OTLP JSON with redacted spans", async () =>
   const failure = spans[1];
   assert.equal(failure.name, "ipc failure");
   assert.equal(failure.status.code, 2);
-  const failureAttrs = new Map(failure.attributes.map((entry) => [entry.key, entry.value.stringValue ?? entry.value]));
+  const failureAttrs = new Map(
+    failure.attributes.map((entry) => [entry.key, entry.value.stringValue ?? entry.value]),
+  );
   assert.equal(failureAttrs.get("error.type"), "TypeError");
 });
-

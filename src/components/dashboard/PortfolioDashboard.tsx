@@ -40,21 +40,24 @@ export function PortfolioDashboard({
   children,
 }: PortfolioDashboardProps) {
   const provider = portfolio.providerId
-    ? providers.find((item) => item.id === portfolio.providerId) ?? null
+    ? (providers.find((item) => item.id === portfolio.providerId) ?? null)
     : null;
   const holdingCount = portfolio.holdings.length;
-  const latestRefresh = Math.max(...portfolio.holdings.map((holding) => holding.lastRefreshedAt ?? 0), 0) || null;
+  const latestRefresh =
+    Math.max(...portfolio.holdings.map((holding) => holding.lastRefreshedAt ?? 0), 0) || null;
 
   return (
     <DashboardLevel label={`${portfolio.name} portfolio`}>
       <PageHeader
         icon={provider && <ProviderIcon provider={provider} size={24} />}
         title={portfolio.name}
-        titleAdornment={portfolio.accountId && (
-          <span className="text-[11px] text-zinc-400">
-            {accounts.find((account) => account.id === portfolio.accountId)?.name ?? ""}
-          </span>
-        )}
+        titleAdornment={
+          portfolio.accountId && (
+            <span className="text-[11px] text-zinc-400">
+              {accounts.find((account) => account.id === portfolio.accountId)?.name ?? ""}
+            </span>
+          )
+        }
         actions={
           <>
             <Button
@@ -67,7 +70,11 @@ export function PortfolioDashboard({
             >
               <Pencil className="h-4 w-4" />
             </Button>
-            <Button size="sm" className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200" onClick={onAddHolding}>
+            <Button
+              size="sm"
+              className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200"
+              onClick={onAddHolding}
+            >
               <Plus className="h-3.5 w-3.5" />
               Add holding
             </Button>

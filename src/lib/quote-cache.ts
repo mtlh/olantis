@@ -24,11 +24,13 @@ export async function readQuoteDailyBatch(symbols: string[]): Promise<Map<string
         currency: quoteDaily.currency,
       })
       .from(quoteDaily)
-      .where(and(
-        inArray(quoteDaily.symbol, syms),
-        eq(quoteDaily.date, todayISODate()),
-        gte(quoteDaily.updatedAt, cutoff),
-      ));
+      .where(
+        and(
+          inArray(quoteDaily.symbol, syms),
+          eq(quoteDaily.date, todayISODate()),
+          gte(quoteDaily.updatedAt, cutoff),
+        ),
+      );
     for (const r of rows) {
       const price = typeof r.price === "string" ? Number(r.price) : r.price;
       if (!Number.isFinite(price)) continue;
@@ -41,7 +43,9 @@ export async function readQuoteDailyBatch(symbols: string[]): Promise<Map<string
   return out;
 }
 
-export async function writeQuoteDailyBatch(entries: Array<{ symbol: string; price: number; currency: string }>): Promise<void> {
+export async function writeQuoteDailyBatch(
+  entries: Array<{ symbol: string; price: number; currency: string }>,
+): Promise<void> {
   try {
     if (!entries.length) return;
     const db = getDb();
@@ -59,14 +63,17 @@ export async function writeQuoteDailyBatch(entries: Array<{ symbol: string; pric
       currency: e.currency,
       updatedAt: now,
     }));
-    await db.insert(quoteDaily).values(values).onConflictDoUpdate({
-      target: [quoteDaily.symbol, quoteDaily.date],
-      set: {
-        price: sql`excluded.price`,
-        currency: sql`excluded.currency`,
-        updatedAt: sql`excluded.updated_at`,
-      },
-    });
+    await db
+      .insert(quoteDaily)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [quoteDaily.symbol, quoteDaily.date],
+        set: {
+          price: sql`excluded.price`,
+          currency: sql`excluded.currency`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
   } catch {
     /* table may not exist yet; fall back silently to in-memory cache */
   }

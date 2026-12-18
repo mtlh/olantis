@@ -3,7 +3,8 @@ import { fmtGBP } from "@/lib/format";
 import { SignedValue } from "@/components/shared/SignedValue";
 import { cn } from "@/lib/utils";
 
-export const BREAKDOWN_COLS = "grid-cols-[minmax(0,1fr)_5.5rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]";
+export const BREAKDOWN_COLS =
+  "grid-cols-[minmax(0,1fr)_5.5rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]";
 export const BREAKDOWN_HEADER_CLASS = `grid ${BREAKDOWN_COLS} gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-500`;
 export const BREAKDOWN_ROW_CLASS = `grid w-full ${BREAKDOWN_COLS} items-center gap-3 px-1 py-4 text-left transition-colors hover:bg-white/[0.025]`;
 
@@ -31,14 +32,24 @@ type BreakdownRowProps = {
 };
 
 /** A provider/portfolio/holding line inside an account or provider drill-down. */
-export function BreakdownRow({ icon, title, subtitle, value, gain, onClick, className }: BreakdownRowProps) {
+export function BreakdownRow({
+  icon,
+  title,
+  subtitle,
+  value,
+  gain,
+  onClick,
+  className,
+}: BreakdownRowProps) {
   const content = (
     <>
       <span className="flex min-w-0 items-center gap-2.5">
         {icon}
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium text-white">{title}</span>
-          <span className="mt-0.5 block truncate text-[11px] tabular-nums text-zinc-400">{subtitle}</span>
+          <span className="mt-0.5 block truncate text-[11px] tabular-nums text-zinc-400">
+            {subtitle}
+          </span>
         </span>
       </span>
       <span className="text-right">

@@ -22,7 +22,8 @@ function isPermissionAllowed(permission, requestingUrl, appUrl) {
 }
 
 function installPermissionHandlers({ session, appUrl }) {
-  const allow = (permission, requestingUrl) => isPermissionAllowed(permission, requestingUrl, appUrl);
+  const allow = (permission, requestingUrl) =>
+    isPermissionAllowed(permission, requestingUrl, appUrl);
 
   // Every request is answered explicitly: an unanswered request would fall back
   // to Electron's default, which is what this handler exists to override.

@@ -90,7 +90,10 @@ const SYMBOL_SECTORS: Record<string, string> = {
 };
 
 function symbolWithoutExchangeSuffix(symbol: string): string {
-  return symbol.trim().toUpperCase().replace(/\.(L|US|DE|PA|AS)$/i, "");
+  return symbol
+    .trim()
+    .toUpperCase()
+    .replace(/\.(L|US|DE|PA|AS)$/i, "");
 }
 
 /** Static classification for a ticker, or `null` when we don't know it. */

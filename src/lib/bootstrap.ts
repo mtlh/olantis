@@ -19,7 +19,12 @@ import { isDemoUserId } from "@/lib/auth";
 import { hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { ensureDemoMarketHistory } from "@/lib/demo-history-store";
 import { demoBootstrapRepairMode, demoHistoryNeedsDailyRebuild } from "@/lib/demo-history";
-import { holdingValueGBP, valueChangeOverRange, todayISODate, withDefaultFxRates } from "@/lib/format";
+import {
+  holdingValueGBP,
+  valueChangeOverRange,
+  todayISODate,
+  withDefaultFxRates,
+} from "@/lib/format";
 import type {
   Account,
   Holding,
@@ -69,8 +74,18 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       db.select().from(accounts).where(eq(accounts.userId, userId)),
       db.select().from(providersTable).where(eq(providersTable.userId, userId)),
       db.select().from(portfoliosTable).where(eq(portfoliosTable.userId, userId)),
-      db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
-      db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+      db
+        .select({ date: snapshotsTable.date, value: snapshotsTable.value })
+        .from(snapshotsTable)
+        .where(eq(snapshotsTable.userId, userId)),
+      db
+        .select({
+          holdingId: holdingSnapshots.holdingId,
+          date: holdingSnapshots.date,
+          value: holdingSnapshots.value,
+        })
+        .from(holdingSnapshots)
+        .where(eq(holdingSnapshots.userId, userId)),
       db.select().from(userSettings).where(eq(userSettings.userId, userId)),
       db
         .select()
@@ -78,7 +93,15 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
         .where(eq(retirementPlanProfiles.userId, userId))
         .orderBy(asc(retirementPlanProfiles.sortOrder), asc(retirementPlanProfiles.createdAt)),
       ownedHoldingsQuery(db, userId),
-      db.select({ id: goalsTable.id, name: goalsTable.name, targetValue: goalsTable.targetValue, targetDate: goalsTable.targetDate }).from(goalsTable).where(eq(goalsTable.userId, userId)),
+      db
+        .select({
+          id: goalsTable.id,
+          name: goalsTable.name,
+          targetValue: goalsTable.targetValue,
+          targetDate: goalsTable.targetDate,
+        })
+        .from(goalsTable)
+        .where(eq(goalsTable.userId, userId)),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
   ]);
@@ -142,7 +165,8 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
           list.push({ date: row.date, value: row.value });
           existingSeries.set(row.holdingId, list);
         }
-        for (const list of existingSeries.values()) list.sort((a, b) => a.date.localeCompare(b.date));
+        for (const list of existingSeries.values())
+          list.sort((a, b) => a.date.localeCompare(b.date));
         const repaired = await ensureDemoMarketHistory(userId, repairedRows, {
           rates: demoRates,
           force: sparseDemoHistory,
@@ -161,8 +185,18 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
         holdingRows = result.rows;
         if (result.changed) {
           const [freshTotal, freshHoldingRows] = await db.batch([
-            db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
-            db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+            db
+              .select({ date: snapshotsTable.date, value: snapshotsTable.value })
+              .from(snapshotsTable)
+              .where(eq(snapshotsTable.userId, userId)),
+            db
+              .select({
+                holdingId: holdingSnapshots.holdingId,
+                date: holdingSnapshots.date,
+                value: holdingSnapshots.value,
+              })
+              .from(holdingSnapshots)
+              .where(eq(holdingSnapshots.userId, userId)),
           ]);
           totalSnapshots = freshTotal;
           perHoldingSnapshots = freshHoldingRows;
@@ -228,7 +262,12 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const goalRows = typed[8];
 
   return {
-    goals: goalRows.map((row) => ({ id: row.id, name: row.name, targetValue: Number(row.targetValue), targetDate: row.targetDate })),
+    goals: goalRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      targetValue: Number(row.targetValue),
+      targetDate: row.targetDate,
+    })),
     accounts: accountRows as unknown as Account[],
     providers: providerRows as unknown as Provider[],
     portfolios: portfolioRows.map((p) => ({
@@ -256,7 +295,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       statePensionMonthly: row.statePensionMonthly,
       rulesetVersion: row.rulesetVersion,
     })),
-    settings: (settingsRows[0] ?? {}),
+    settings: settingsRows[0] ?? {},
     fx: { date: fx.date, rates: fx.rates },
     snapshotsFresh,
     snapshotsDeferred: true,

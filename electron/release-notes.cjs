@@ -19,17 +19,23 @@ function decodeHtmlEntity(entity) {
   if (named) return named;
   if (entity.startsWith("#x")) {
     const codePoint = Number.parseInt(entity.slice(2), 16);
-    return Number.isInteger(codePoint) && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : `&${entity};`;
+    return Number.isInteger(codePoint) && codePoint <= 0x10ffff
+      ? String.fromCodePoint(codePoint)
+      : `&${entity};`;
   }
   if (entity.startsWith("#")) {
     const codePoint = Number.parseInt(entity.slice(1), 10);
-    return Number.isInteger(codePoint) && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : `&${entity};`;
+    return Number.isInteger(codePoint) && codePoint <= 0x10ffff
+      ? String.fromCodePoint(codePoint)
+      : `&${entity};`;
   }
   return `&${entity};`;
 }
 
 function decodeHtmlEntities(input) {
-  return input.replace(/&([a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);/g, (_match, entity) => decodeHtmlEntity(entity));
+  return input.replace(/&([a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);/g, (_match, entity) =>
+    decodeHtmlEntity(entity),
+  );
 }
 
 /** GitHub release bodies arrive as Markdown, occasionally wrapped in HTML tags. */

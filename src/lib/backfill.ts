@@ -1,7 +1,21 @@
 import { and, eq, isNotNull, isNull, notLike, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { holdings, holdingSnapshots, portfolioSnapshots, portfolios, snapshots, transactions } from "@/lib/db/schema";
-import { holdingCurrency, holdingValueGBP, isCashSymbol, isListedSymbol, withDefaultFxRates, type FxRates } from "@/lib/format";
+import {
+  holdings,
+  holdingSnapshots,
+  portfolioSnapshots,
+  portfolios,
+  snapshots,
+  transactions,
+} from "@/lib/db/schema";
+import {
+  holdingCurrency,
+  holdingValueGBP,
+  isCashSymbol,
+  isListedSymbol,
+  withDefaultFxRates,
+  type FxRates,
+} from "@/lib/format";
 import { earliestFxDates, getFxRateSeries, getLatestFxRates, importFxHistory } from "@/lib/fx";
 import { loadOwnedHoldings } from "@/lib/ownership";
 import { fetchDailyHistory } from "@/lib/yahoo";
@@ -46,7 +60,12 @@ export type BackfillSummary = {
   pending: number;
 };
 
-const EMPTY: BackfillSummary = { holdingsBackfilled: 0, holdingsSkipped: 0, holdingsFailed: 0, pending: 0 };
+const EMPTY: BackfillSummary = {
+  holdingsBackfilled: 0,
+  holdingsSkipped: 0,
+  holdingsFailed: 0,
+  pending: 0,
+};
 
 function yesterdayUTC(now: Date): string {
   return new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
@@ -57,20 +76,34 @@ function ledgerFor(holding: HoldingRow, rows: readonly TransactionRow[]): Ledger
     .filter(
       (t) =>
         t.holdingId === holding.id ||
-        (!t.holdingId && t.symbol === holding.symbol && (t.portfolioId ?? null) === (holding.portfolioId ?? null)),
+        (!t.holdingId &&
+          t.symbol === holding.symbol &&
+          (t.portfolioId ?? null) === (holding.portfolioId ?? null)),
     )
     .map((t) => ({ type: t.type, shares: t.shares, date: t.date, createdAt: t.createdAt }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
 }
 
-async function replaceHoldingSeries(userId: string, holdingId: string, series: readonly DatedValue[]) {
+async function replaceHoldingSeries(
+  userId: string,
+  holdingId: string,
+  series: readonly DatedValue[],
+) {
   await clearHoldingSeries(userId, holdingId);
   const db = getDb();
   for (let i = 0; i < series.length; i += INSERT_CHUNK) {
     const chunk = series.slice(i, i + INSERT_CHUNK);
     await db
       .insert(holdingSnapshots)
-      .values(chunk.map((point) => ({ userId, holdingId, date: point.date, value: point.value, origin: "backfilled" })))
+      .values(
+        chunk.map((point) => ({
+          userId,
+          holdingId,
+          date: point.date,
+          value: point.value,
+          origin: "backfilled",
+        })),
+      )
       .onConflictDoNothing();
   }
 }
@@ -102,7 +135,11 @@ async function rebuildAggregates(
 ): Promise<void> {
   const db = getDb();
   const rows = await db
-    .select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value })
+    .select({
+      holdingId: holdingSnapshots.holdingId,
+      date: holdingSnapshots.date,
+      value: holdingSnapshots.value,
+    })
     .from(holdingSnapshots)
     .where(eq(holdingSnapshots.userId, userId));
 
@@ -133,7 +170,9 @@ async function rebuildAggregates(
     series: downsampleForStorage(aggregateValueSeries(parts), { now, endDate }),
   }));
 
-  await db.delete(snapshots).where(and(eq(snapshots.userId, userId), eq(snapshots.origin, "backfilled")));
+  await db
+    .delete(snapshots)
+    .where(and(eq(snapshots.userId, userId), eq(snapshots.origin, "backfilled")));
   await db
     .delete(portfolioSnapshots)
     .where(and(eq(portfolioSnapshots.userId, userId), eq(portfolioSnapshots.origin, "backfilled")));
@@ -142,7 +181,14 @@ async function rebuildAggregates(
     const chunk = totalSeries.slice(i, i + INSERT_CHUNK);
     await db
       .insert(snapshots)
-      .values(chunk.map((point) => ({ userId, date: point.date, value: point.value, origin: "backfilled" })))
+      .values(
+        chunk.map((point) => ({
+          userId,
+          date: point.date,
+          value: point.value,
+          origin: "backfilled",
+        })),
+      )
       .onConflictDoNothing();
   }
 
@@ -151,7 +197,15 @@ async function rebuildAggregates(
       const chunk = series.slice(i, i + INSERT_CHUNK);
       await db
         .insert(portfolioSnapshots)
-        .values(chunk.map((point) => ({ userId, portfolioId, date: point.date, value: point.value, origin: "backfilled" })))
+        .values(
+          chunk.map((point) => ({
+            userId,
+            portfolioId,
+            date: point.date,
+            value: point.value,
+            origin: "backfilled",
+          })),
+        )
         .onConflictDoNothing();
     }
   }
@@ -168,7 +222,8 @@ async function applyHoldingUpdates(updates: readonly HoldingUpdate[]) {
   if (!updates.length) return;
   const db = getDb();
   const values = updates.map(
-    (u) => sql`(${u.id}::text, ${u.backfilledAt}::integer, ${u.attempts}::integer, ${u.error}::text)`,
+    (u) =>
+      sql`(${u.id}::text, ${u.backfilledAt}::integer, ${u.attempts}::integer, ${u.error}::text)`,
   );
   await db.execute(sql`
     UPDATE holdings SET
@@ -184,7 +239,10 @@ async function applyHoldingUpdates(updates: readonly HoldingUpdate[]) {
  * Backfill one user's missing history. Safe to call repeatedly: completed
  * holdings are skipped and recorded rows are never overwritten.
  */
-export async function backfillUserHistory(userId: string, opts?: { limit?: number; now?: Date }): Promise<BackfillSummary> {
+export async function backfillUserHistory(
+  userId: string,
+  opts?: { limit?: number; now?: Date },
+): Promise<BackfillSummary> {
   if (!userId || userId.startsWith("demo:")) return EMPTY;
 
   const db = getDb();
@@ -196,20 +254,29 @@ export async function backfillUserHistory(userId: string, opts?: { limit?: numbe
 
   const [allHoldings, portfolioRows, txRows, latestFx] = await Promise.all([
     loadOwnedHoldings(db, userId, { includeEmpty: true }),
-    db.select({ id: portfolios.id, type: portfolios.type }).from(portfolios).where(eq(portfolios.userId, userId)),
+    db
+      .select({ id: portfolios.id, type: portfolios.type })
+      .from(portfolios)
+      .where(eq(portfolios.userId, userId)),
     db.select().from(transactions).where(eq(transactions.userId, userId)),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
   ]);
 
-  const manualPortfolioIds = new Set(portfolioRows.filter((p) => p.type === "manual").map((p) => p.id));
+  const manualPortfolioIds = new Set(
+    portfolioRows.filter((p) => p.type === "manual").map((p) => p.id),
+  );
   const pending = allHoldings
     .filter((h) => h.historyBackfilledAt == null)
-    .sort((a, b) => (isoDay(a.purchaseDate) ?? "9999").localeCompare(isoDay(b.purchaseDate) ?? "9999"));
+    .sort((a, b) =>
+      (isoDay(a.purchaseDate) ?? "9999").localeCompare(isoDay(b.purchaseDate) ?? "9999"),
+    );
 
   const batch = pending.slice(0, limit);
   const currentFx: FxRates = withDefaultFxRates(latestFx.rates);
   const isConstantHolding = (h: HoldingRow) =>
-    (h.portfolioId != null && manualPortfolioIds.has(h.portfolioId)) || isCashSymbol(h.symbol) || !isListedSymbol(h.symbol);
+    (h.portfolioId != null && manualPortfolioIds.has(h.portfolioId)) ||
+    isCashSymbol(h.symbol) ||
+    !isListedSymbol(h.symbol);
 
   // One FX window for every market holding in this batch, so we import at most
   // one range instead of one request per holding.
@@ -265,8 +332,13 @@ export async function backfillUserHistory(userId: string, opts?: { limit?: numbe
 
     let series: DatedValue[];
     if (isConstantHolding(holding)) {
-      const perShare = holding.shares > 0 ? holdingValueGBP(holding, currentFx) / holding.shares : 1;
-      series = buildConstantValueSeries({ sharesTimeline: timeline, gbpPerShare: perShare, endDate });
+      const perShare =
+        holding.shares > 0 ? holdingValueGBP(holding, currentFx) / holding.shares : 1;
+      series = buildConstantValueSeries({
+        sharesTimeline: timeline,
+        gbpPerShare: perShare,
+        endDate,
+      });
     } else {
       const start = timeline[0].date;
       const from = start > floor ? start : floor;
@@ -309,7 +381,8 @@ export async function backfillUserHistory(userId: string, opts?: { limit?: numbe
   }
 
   await applyHoldingUpdates(updates);
-  if (backfilled > 0 || purged > 0) await rebuildAggregates(userId, allHoldings, endDate, now.getTime());
+  if (backfilled > 0 || purged > 0)
+    await rebuildAggregates(userId, allHoldings, endDate, now.getTime());
 
   const resolved = updates.filter((u) => u.backfilledAt != null).length;
   return {
@@ -336,9 +409,12 @@ export async function refreshAggregatesForUser(userId: string, now = new Date())
  * failed or interrupted on-demand run completes within a day. Bounded per tick
  * because the cron function runs under the platform's timeout.
  */
-export async function backfillPending(
-  opts?: { limit?: number; now?: Date },
-): Promise<{ users: number; holdingsBackfilled: number; holdingsFailed: number; pending: number }> {
+export async function backfillPending(opts?: { limit?: number; now?: Date }): Promise<{
+  users: number;
+  holdingsBackfilled: number;
+  holdingsFailed: number;
+  pending: number;
+}> {
   const db = getDb();
   const limit = Math.max(1, opts?.limit ?? 5);
   const rows = await db

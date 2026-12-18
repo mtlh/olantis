@@ -1,4 +1,5 @@
 import { defineConfig, globalIgnores } from "eslint/config";
+import prettier from "eslint-config-prettier/flat";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
@@ -36,18 +37,14 @@ const SERVER_ONLY_IMPORT = {
     "@neondatabase/serverless",
     "yahoo-finance2",
   ],
-  message:
-    "Server-only module. Client code calls /api/* or reads the workspace bootstrap store.",
+  message: "Server-only module. Client code calls /api/* or reads the workspace bootstrap store.",
 };
 
 // Correctness rules that need the TypeScript type checker. Keep this list to
 // rules whose findings are either bugs or dead code, so a red build is always
 // a real problem rather than a style preference.
 const TYPE_AWARE_RULES = {
-  "@typescript-eslint/no-unnecessary-condition": [
-    "error",
-    { allowConstantLoopConditions: true },
-  ],
+  "@typescript-eslint/no-unnecessary-condition": ["error", { allowConstantLoopConditions: true }],
   "@typescript-eslint/no-unnecessary-type-assertion": "error",
   "@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
   "@typescript-eslint/no-unnecessary-type-arguments": "error",
@@ -122,7 +119,7 @@ const eslintConfig = defineConfig([
 
   {
     name: "olantis/guardrails",
-    files: ["**/*.{ts,tsx}"],
+    files: ["**/*.{ts,tsx,mts,cts}"],
     rules: {
       // Next's config only swaps in the TS parser; these rules are not enabled by it.
       "@typescript-eslint/no-unused-vars": [
@@ -161,9 +158,19 @@ const eslintConfig = defineConfig([
         "error",
         { allowShortCircuit: true, allowTernary: true },
       ],
-      // Repo uses the @/ alias everywhere; keep it that way.
-      "no-restricted-imports": ["error", { patterns: [PARENT_IMPORT] }],
+      // Repo uses the @/ alias everywhere outside tests; keep it that way.
       "no-console": ["error", { allow: ["warn", "error"] }],
+    },
+  },
+
+  {
+    name: "olantis/imports",
+    files: ["**/*.{ts,tsx,mts,cts}"],
+    // Tests run through Node's type stripping, which cannot resolve the @/
+    // alias, so they import the modules under test by relative path.
+    ignores: ["tests/**"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [PARENT_IMPORT] }],
     },
   },
 
@@ -242,6 +249,10 @@ const eslintConfig = defineConfig([
     },
     rules: TYPE_AWARE_RULES,
   },
+
+  // Turn off rules that conflict with Prettier. Formatting is checked by
+  // `prettier --check` (npm run format:check), not by ESLint.
+  prettier,
 
   // Override default ignores of eslint-config-next.
   globalIgnores([

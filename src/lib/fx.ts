@@ -37,7 +37,8 @@ export async function importFxHistory(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
     for (const code of codes) {
       const value = rates[code];
-      if (Number.isFinite(value) && value > 0) rows.push({ currency: code, date, rateToGbp: 1 / value });
+      if (Number.isFinite(value) && value > 0)
+        rows.push({ currency: code, date, rateToGbp: 1 / value });
     }
   }
   if (!rows.length) return 0;
@@ -47,7 +48,10 @@ export async function importFxHistory(
     await db
       .insert(fxRates)
       .values(rows.slice(i, i + FX_CHUNK))
-      .onConflictDoUpdate({ target: [fxRates.currency, fxRates.date], set: { rateToGbp: sql`excluded.rate_to_gbp` } });
+      .onConflictDoUpdate({
+        target: [fxRates.currency, fxRates.date],
+        set: { rateToGbp: sql`excluded.rate_to_gbp` },
+      });
   }
   invalidateLatestFxRates();
   return rows.length;
@@ -68,7 +72,9 @@ export async function earliestFxDates(currencies: readonly string[]): Promise<Ma
 }
 
 /** Ascending daily rates per currency, for as-of-date lookups during backfill. */
-export async function getFxRateSeries(currencies: readonly string[]): Promise<Map<string, DatedRate[]>> {
+export async function getFxRateSeries(
+  currencies: readonly string[],
+): Promise<Map<string, DatedRate[]>> {
   const codes = foreignCodes(currencies);
   const out = new Map<string, DatedRate[]>();
   if (!codes.length) return out;
@@ -98,11 +104,15 @@ export async function refreshFxRates() {
     .filter(([, value]) => Number.isFinite(value) && value > 0)
     .map(([currency, value]) => ({ currency, date, rateToGbp: 1 / value }));
   rates.push({ currency: "GBP", date, rateToGbp: 1 });
-  if (!rates.some((row) => row.currency === "USD") || !rates.some((row) => row.currency === "EUR")) throw new Error("FX provider omitted supported currencies");
-  await db.insert(fxRates).values(rates).onConflictDoUpdate({
-    target: [fxRates.currency, fxRates.date],
-    set: { rateToGbp: sql`excluded.rate_to_gbp` },
-  });
+  if (!rates.some((row) => row.currency === "USD") || !rates.some((row) => row.currency === "EUR"))
+    throw new Error("FX provider omitted supported currencies");
+  await db
+    .insert(fxRates)
+    .values(rates)
+    .onConflictDoUpdate({
+      target: [fxRates.currency, fxRates.date],
+      set: { rateToGbp: sql`excluded.rate_to_gbp` },
+    });
   const rateMap: FxRates = Object.fromEntries(rates.map((row) => [row.currency, row.rateToGbp]));
   // The freshly written rates are exactly what getLatestFxRates() would read
   // back, so prime the hot-path cache instead of leaving the next reader to
@@ -133,7 +143,10 @@ export async function getLatestFxRates(): Promise<LatestFx> {
   if (latestInflight) return latestInflight;
   const run = (async () => {
     const db = getDb();
-    const rows = await db.selectDistinctOn([fxRates.currency]).from(fxRates).orderBy(fxRates.currency, desc(fxRates.date));
+    const rows = await db
+      .selectDistinctOn([fxRates.currency])
+      .from(fxRates)
+      .orderBy(fxRates.currency, desc(fxRates.date));
     const rates: FxRates = { GBP: 1 };
     let date: string | null = null;
     for (const row of rows) {
