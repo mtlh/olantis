@@ -40,6 +40,7 @@ import {
 import { usePalette } from "@/lib/palette";
 import { filterByRange, fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
 import { useRetirementPlan } from "@/lib/use-retirement-plan";
+import { parseSymbolSearchResults, resolveNewHoldingSymbol, type ResolvedNewHolding } from "@/lib/holding-symbol";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
 import type { HoldingFormData } from "@/components/dashboard/HoldingDialog";
@@ -1393,19 +1394,39 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     const created = await handleCreate(name, type, accountId, providerId);
     if (extra?.symbol && created.id) {
       try {
-        let price = 100;
-        try{ const q = await fetch(`/api/quote?symbol=${encodeURIComponent(extra.symbol)}`).then(r=>r.json()); const hit=lookupQuote(q, extra.symbol); if(hit?.price) price=hit.price; } catch{}
+        const input = extra.symbol.toUpperCase().trim();
+        let resolved: ResolvedNewHolding | null = null;
+        try {
+          const response = await fetch(`/api/search?q=${encodeURIComponent(input)}`);
+          if (response.ok) resolved = resolveNewHoldingSymbol(input, parseSymbolSearchResults(await response.json()));
+        } catch {}
+        let price = resolved?.price ?? null;
+        if (price == null) {
+          try {
+            const params = new URLSearchParams({ symbol: resolved?.symbol ?? input });
+            if (resolved?.exchange) params.set("exchange", resolved.exchange);
+            const response = await fetch(`/api/quote?${params.toString()}`);
+            const data: unknown = await response.json();
+            const quotes = data && typeof data === "object" && !Array.isArray(data)
+              ? data as Record<string, { price?: number } | undefined>
+              : {};
+            const hit = lookupQuote(quotes, resolved?.symbol ?? input, resolved?.exchange);
+            if (typeof hit?.price === "number" && Number.isFinite(hit.price) && hit.price > 0) price = hit.price;
+          } catch {}
+        }
+        const finalPrice = price ?? 100;
         await fetch("/api/holdings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             portfolioId: created.id,
-            symbol: extra.symbol.toUpperCase().trim(),
-            name: extra.symbol.toUpperCase().trim(),
+            symbol: resolved?.symbol ?? input,
+            name: resolved?.name ?? input,
             shares: Number(extra.shares ?? 1),
-            avgPrice: price,
-            currentPrice: price,
-            currency: settings.currency || "GBP",
+            avgPrice: finalPrice,
+            currentPrice: finalPrice,
+            currency: resolved?.currency ?? (settings.currency || "GBP"),
+            exchange: resolved?.exchange ?? undefined,
             purchaseDate: todayISODate(),
           }),
         });
