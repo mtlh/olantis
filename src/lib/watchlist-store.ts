@@ -61,7 +61,7 @@ const SERVER_SNAPSHOT: WatchlistState = {
   removingId: "",
   error: "",
   quotes: EMPTY_QUOTES,
-  range: "1M",
+  range: "1Y",
   charts: null,
   stats: EMPTY_STATS,
 };
