@@ -1,9 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { fetchQuotes, fetchSectors, lookupQuote } from "@/lib/yahoo";
 import { getDb } from "@/lib/db";
-import { holdings, snapshots, portfolioSnapshots, holdingSnapshots, portfolios } from "@/lib/db/schema";
-import { eq, sql } from "drizzle-orm";
-import { holdingValueGBP, holdingsValueGBP, isCashSymbol, quoteKey, todayISODate, withDefaultFxRates, DEFAULT_FX_RATES } from "@/lib/format";
+import { holdings, portfolios } from "@/lib/db/schema";
+import { sql } from "drizzle-orm";
+import { isCashSymbol, quoteKey, todayISODate, withDefaultFxRates, DEFAULT_FX_RATES } from "@/lib/format";
+import { buildCronSnapshotRows } from "@/lib/cron-snapshots";
 import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
 import { backfillPending } from "@/lib/backfill";
@@ -44,11 +45,11 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   // frozen made the sidebar's "Tickers updated …" label drift for a day or
   // more. Demo tenants share a small symbol set, which the dedupe below
   // collapses into a handful of Yahoo calls, so the extra work is negligible.
-  const [targetHoldings, manualRows] = await db.batch([
+  const [targetHoldings, allPortfolios] = await db.batch([
     db.select().from(holdings),
-    db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.type, "manual")),
+    db.select().from(portfolios),
   ]);
-  const manualPortfolioIds = new Set(manualRows.map((p) => p.id));
+  const manualPortfolioIds = new Set(allPortfolios.filter((p) => p.type === "manual").map((p) => p.id));
   const refreshableHoldings = targetHoldings.filter((h) => !h.portfolioId || !manualPortfolioIds.has(h.portfolioId));
 
   if (!symbols.length) {
@@ -100,7 +101,7 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
     const a = applied.get(h.id);
     return a ? { ...h, currentPrice: a.price, currency: a.currency, lastRefreshedAt: unixNow } : h;
   });
-  await createSnapshots(refreshedHoldings, fxRates);
+  await createSnapshots(refreshedHoldings, allPortfolios, fxRates);
 
   // Positions still missing a sector get one here, so the allocation view can
   // group them without the user typing a value. Each lookup is a separate
@@ -142,67 +143,45 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   return { success: true, symbolsUpdated: updated, skipped, sectorsFilled, failed: [...new Set(failed)], updatedAt: new Date().toISOString(), backfill };
 }
 
-async function createSnapshots(allHoldings: HoldingRow[], fxRates: Record<string, number>) {
+async function createSnapshots(
+  allHoldings: HoldingRow[],
+  allPortfolios: Array<typeof portfolios.$inferSelect>,
+  fxRates: Record<string, number>,
+) {
   const db = getDb();
   const today = todayISODate();
-  const userHoldings = new Map<string, HoldingRow[]>();
-  for (const h of allHoldings) {
-    if (!h.userId) continue;
-    const arr = userHoldings.get(h.userId) ?? [];
-    arr.push(h);
-    userHoldings.set(h.userId, arr);
-  }
+  const { snapshotRows, portfolioSnapshotRows, holdingSnapshotRows } = buildCronSnapshotRows(
+    allHoldings,
+    allPortfolios,
+    fxRates,
+    today,
+  );
+  if (!snapshotRows.length && !portfolioSnapshotRows.length && !holdingSnapshotRows.length) return;
 
-  const valGBP = (h: HoldingRow) => holdingValueGBP(h, fxRates);
-
-  // Hoist a single portfolios query for all users instead of one per user.
-  const allPortfolios = await db.select().from(portfolios);
-  const portfoliosByUser = new Map<string, Array<typeof portfolios.$inferSelect>>();
-  for (const p of allPortfolios) {
-    const arr = portfoliosByUser.get(p.userId) ?? [];
-    arr.push(p);
-    portfoliosByUser.set(p.userId, arr);
-  }
-
-  const snapshotRows: Array<{ userId: string; date: string; value: number }> = [];
-  const portfolioSnapshotRows: Array<{ userId: string; portfolioId: string; date: string; value: number }> = [];
-  const holdingSnapshotRows: Array<{ userId: string; holdingId: string; date: string; value: number }> = [];
-
-  for (const [userId, hs] of userHoldings) {
-    const totalValue = holdingsValueGBP(hs, fxRates);
-    snapshotRows.push({ userId, date: today, value: totalValue });
-
-    const userPortfolios = portfoliosByUser.get(userId) ?? [];
-    const pidToHoldings = new Map<string, HoldingRow[]>();
-    for (const h of hs) {
-      if (!h.portfolioId) continue;
-      const arr = pidToHoldings.get(h.portfolioId) ?? [];
-      arr.push(h);
-      pidToHoldings.set(h.portfolioId, arr);
-    }
-    for (const p of userPortfolios) {
-      const phs = pidToHoldings.get(p.id) ?? [];
-      portfolioSnapshotRows.push({ userId, portfolioId: p.id, date: today, value: holdingsValueGBP(phs, fxRates) });
-    }
-
-    for (const h of hs) {
-      holdingSnapshotRows.push({ userId, holdingId: h.id, date: today, value: valGBP(h) });
-    }
-  }
-
-  // Independent tables: send the three upserts together instead of paying a
-  // round trip for each empty/non-empty step in sequence.
-  const writes: Array<Promise<unknown>> = [];
-  if (snapshotRows.length) {
-    writes.push(db.insert(snapshots).values(snapshotRows).onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
-  }
-  if (portfolioSnapshotRows.length) {
-    writes.push(db.insert(portfolioSnapshots).values(portfolioSnapshotRows).onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
-  }
-  if (holdingSnapshotRows.length) {
-    writes.push(db.insert(holdingSnapshots).values(holdingSnapshotRows).onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: sql`excluded.value`, origin: "recorded" } }));
-  }
-  if (writes.length) await Promise.all(writes);
+  // One jsonb-backed statement for all three tables. Drizzle's row-by-row
+  // `.values([...])` built ~8,500 bind parameters for the ~1,700 holding rows,
+  // which made the Neon HTTP upsert take ~2s; jsonb_to_recordset carries the
+  // same rows as three payloads and keeps all three writes in one round trip
+  // (and one atomic statement) without dropping demo tenants from the refresh.
+  await db.execute(sql`
+    WITH total_rows AS (
+      INSERT INTO snapshots (user_id, date, value, origin)
+      SELECT v."userId", v."date", v."value", 'recorded'
+      FROM jsonb_to_recordset(${JSON.stringify(snapshotRows)}::jsonb) AS v("userId" text, "date" text, "value" numeric)
+      ON CONFLICT (user_id, date) DO UPDATE SET value = EXCLUDED.value, origin = EXCLUDED.origin
+      RETURNING 1
+    ), portfolio_rows AS (
+      INSERT INTO portfolio_snapshots (user_id, portfolio_id, date, value, origin)
+      SELECT v."userId", v."portfolioId", v."date", v."value", 'recorded'
+      FROM jsonb_to_recordset(${JSON.stringify(portfolioSnapshotRows)}::jsonb) AS v("userId" text, "portfolioId" text, "date" text, "value" numeric)
+      ON CONFLICT (user_id, portfolio_id, date) DO UPDATE SET value = EXCLUDED.value, origin = EXCLUDED.origin
+      RETURNING 1
+    )
+    INSERT INTO holding_snapshots (user_id, holding_id, date, value, origin)
+    SELECT v."userId", v."holdingId", v."date", v."value", 'recorded'
+    FROM jsonb_to_recordset(${JSON.stringify(holdingSnapshotRows)}::jsonb) AS v("userId" text, "holdingId" text, "date" text, "value" numeric)
+    ON CONFLICT (user_id, holding_id, date) DO UPDATE SET value = EXCLUDED.value, origin = EXCLUDED.origin
+  `);
 }
 
 async function POST_unwrapped(req: Request) {
@@ -220,10 +199,10 @@ async function GET_unwrapped(req: Request) {
     const quotes = await fetchQuotes([{ symbol: s }], { disambiguate: true });
     return Response.json({ success: true, quotes });
   }
-  const result = await doRefresh({});
-  // Demo housekeeping rides along with the scheduled refresh instead of running
-  // on every "Try demo" click.
+  // Reclaim expired demo tenants before the refresh reads holdings, so a
+  // tenant about to be deleted is not quoted and snapshotted first.
   await pruneDemoSessions();
+  const result = await doRefresh({});
   return Response.json(result);
 }
 
