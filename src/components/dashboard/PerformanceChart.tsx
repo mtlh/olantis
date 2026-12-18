@@ -5,7 +5,7 @@ import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Too
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useChartZoom, ZoomResetButton, ZoomSelectionArea } from "@/components/ChartZoom";
 import { useChartAnimation } from "@/lib/use-chart-animation";
-import { chartDateLabel, carryForward, evenAxisTicks, rangeCutoff, paddedDomain, fmtPct, seriesCursor, type SeriesCursor } from "@/lib/format";
+import { chartDateLabel, carryForward, evenAxisTicks, rangeCutoff, paddedDomain, fmtPct, percentAxisTick, seriesCursor, type SeriesCursor } from "@/lib/format";
 import { NO_BENCHMARK, benchmarkLabel, type PerformanceSeries } from "@/lib/performance";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
@@ -182,10 +182,9 @@ export const PerformanceChart = memo(function PerformanceChart({
     }
     return values;
   }, [chartZoom.visible, visibleKeys]);
-  // Evenly spaced ticks with round labels. Recharts' own ticks against a padded
-  // domain gave one short band at the top whose label was the raw padded
-  // maximum (`+1 / +26 / +51 / +65`), so every value read off the grid — the
-  // benchmark's included — was off by up to half a step.
+  // Evenly spaced ticks with round labels, with the top of the scale hugging
+  // the highest visible series (rounded out to the next nice step) instead of
+  // leaving a whole empty grid band above it.
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
   const yDomain = axis?.domain ?? paddedDomain(axisValues);
   const hasData = data.length > 0;
@@ -265,7 +264,7 @@ export const PerformanceChart = memo(function PerformanceChart({
                     <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" syncWithTicks />
                     <ZoomSelectionArea labels={chartZoom.selectionLabels} />
                     <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} minTickGap={24} />
-                    <YAxis domain={yDomain ?? ["auto", "auto"]} ticks={axis?.ticks} tickFormatter={(value: number) => `${value > 0 ? "+" : ""}${value.toFixed(0)}%`} tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} width={52} />
+                    <YAxis domain={yDomain ?? ["auto", "auto"]} ticks={axis?.ticks} tickFormatter={percentAxisTick} tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} width={52} />
                     <Tooltip
                       contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff" }}
                       formatter={(value) => fmtPct(Number(value))}

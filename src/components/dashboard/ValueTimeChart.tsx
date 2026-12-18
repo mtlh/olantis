@@ -9,7 +9,7 @@ import { useChartZoom, ZoomResetButton, ZoomSelectionArea } from "@/components/C
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
 import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { useChartAnimation } from "@/lib/use-chart-animation";
-import { evenAxisTicks, fmtGBP, fmtPct, fmtPrice, gbpAxisFormatter, numericValues, paddedDomain, priceAxisFormatter } from "@/lib/format";
+import { evenAxisTicks, fmtGBP, fmtPct, fmtPrice, gbpAxisFormatter, numericValues, paddedDomain, percentAxisTick, priceAxisFormatter } from "@/lib/format";
 import { Maximize2 } from "lucide-react";
 
 export type ValueTimeChartRow = {
@@ -149,11 +149,11 @@ export const ValueTimeChart = memo(function ValueTimeChart({
     }
     return values;
   }, [chartZoom.visible, showSeriesToggle, totalVisible, visibleSeries]);
-  const axisFormatter = useMemo(() => {
-    if (mode === "percent") return (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(0)}%`;
-    return currency ? priceAxisFormatter(axisValues, currency) : gbpAxisFormatter(axisValues);
-  }, [mode, currency, axisValues]);
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
+  const axisFormatter = useMemo(() => {
+    if (mode === "percent") return percentAxisTick;
+    return currency ? priceAxisFormatter(axisValues, currency) : gbpAxisFormatter(axisValues, axis?.ticks);
+  }, [mode, currency, axis, axisValues]);
   const yDomain = axis?.domain ?? paddedDomain(axisValues);
   const canShowDots = showTradeMarkers && (!showSeriesToggle || totalVisible);
   const visibleDates = useMemo(() => new Set(chartZoom.visible.map((row) => row.date)), [chartZoom.visible]);

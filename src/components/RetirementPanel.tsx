@@ -12,7 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { fmtGBP, gbpAxisFormatter, holdingCostGBP, holdingValueGBP, holdingsCostGBP, holdingsValueGBP, withDefaultFxRates } from "@/lib/format";
+import { evenAxisTicks, fmtGBP, gbpAxisFormatter, holdingCostGBP, holdingValueGBP, holdingsCostGBP, holdingsValueGBP, withDefaultFxRates } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { useChartAnimation } from "@/lib/use-chart-animation";
 import {
@@ -112,10 +112,12 @@ export function RetirementPanel({ currentValue, plan }: {
 
   const series = moneyMode === "today" ? valid?.seriesToday : valid?.seriesNominal;
   const animateSeries = useChartAnimation(series?.length ?? 0);
-  const axisFormatter = useMemo(
-    () => gbpAxisFormatter((series ?? []).flatMap((point) => [point.expected, point.cautious, point.optimistic])),
+  const axisValues = useMemo(
+    () => [0, ...(series ?? []).flatMap((point) => [point.expected, point.cautious, point.optimistic])],
     [series],
   );
+  const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
+  const axisFormatter = useMemo(() => gbpAxisFormatter(axisValues, axis?.ticks), [axis, axisValues]);
   const ageTicks = [...new Set([plan.currentAge, plan.retireAge, plan.planToAge])];
 
   return (
@@ -282,6 +284,8 @@ export function RetirementPanel({ currentValue, plan }: {
                           tickFormatter={(value: number) => `Age ${value}`}
                         />
                         <YAxis
+                          domain={axis?.domain ?? ["auto", "auto"]}
+                          ticks={axis?.ticks}
                           tickFormatter={axisFormatter}
                           tick={{ fontSize: 11, fill: "#8b8b94" }}
                           axisLine={false}

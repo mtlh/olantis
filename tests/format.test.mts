@@ -29,6 +29,7 @@ import {
   numericValues,
   paddedDomain,
   pctChange,
+  percentAxisTick,
   pctOf,
   percentOf,
   plural,
@@ -88,9 +89,29 @@ test("axis ticks for a value chart are evenly spaced and cover the data", () => 
   assert.ok(flat && flat.ticks.length >= 2);
 });
 
+test("relative axis hugs the data and rounds ends to the nearest nice step", () => {
+  const percent = evenAxisTicks([-4, 23.5, 12]);
+  assert.ok(percent);
+  assert.deepEqual(percent.domain, [-5, 25]);
+  assert.deepEqual(percent.ticks, [-5, 0, 5, 10, 15, 20, 25]);
+
+  const value = evenAxisTicks([34000, 46000, 52000, 39500]);
+  assert.ok(value);
+  assert.deepEqual(value.domain, [32500, 52500]);
+});
+
+test("percent axis ticks keep decimals only when needed", () => {
+  assert.equal(percentAxisTick(0), "0%");
+  assert.equal(percentAxisTick(10), "+10%");
+  assert.equal(percentAxisTick(-5), "-5%");
+  assert.equal(percentAxisTick(0.25), "+0.25%");
+  assert.equal(percentAxisTick(-0.001), "0%");
+});
+
 test("GBP axis labels zero without a trailing k", () => {
   assert.equal(gbpAxisFormatter([0, 20_000, 40_000])(0), "£0");
   assert.equal(gbpAxisFormatter([0, 20_000, 40_000])(20_000), "£20k");
+  assert.equal(gbpAxisFormatter([30_000, 32_500, 35_000], [30_000, 32_500, 35_000])(32_500), "£32.5k");
 });
 
 test("period value change uses the last saved value at or before the range start", () => {
