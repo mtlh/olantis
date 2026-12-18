@@ -12,6 +12,7 @@ import {
 import { normalizeLogo } from "@/lib/logo-image";
 import { isCashSymbol, isListedSymbol } from "@/lib/format";
 import { rateLimited } from "@/lib/rate-limit";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 export const runtime = "nodejs";
 
@@ -175,7 +176,7 @@ function cached(key: string, load: () => Promise<Buffer | null>): Promise<Buffer
   return entry.promise;
 }
 
-export async function GET(request: Request) {
+async function GET_unwrapped(request: Request) {
   const limited = rateLimited(request, { scope: "brand-icon", limit: 300, windowMs: 60_000 });
   if (limited) return limited;
 
@@ -233,3 +234,5 @@ export async function GET(request: Request) {
     },
   });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
