@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   buildDemoHistory,
   buildDemoHistoryFromSeries,
   dailyDates,
+  demoBootstrapRepairMode,
   demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsDailyRebuild,
@@ -127,6 +129,36 @@ test("demoHistoryNeedsDailyRebuild flags weekly-seeded tenants only", () => {
   assert.equal(demoHistoryNeedsDailyRebuild(weekly.length), true);
   assert.equal(demoHistoryNeedsDailyRebuild(0), true);
   assert.equal(demoHistoryNeedsDailyRebuild(dailyDates(DEMO_HISTORY_YEARS, NOW).length), false);
+});
+
+test("demoBootstrapRepairMode only blocks sparse or incomplete histories", () => {
+  const holdings = [{ id: "h1", historyBackfilledAt: 100 }, { id: "h2", historyBackfilledAt: 100 }];
+  const complete = new Map([["h1", DEMO_HISTORY_MIN_POINTS], ["h2", DEMO_HISTORY_MIN_POINTS]]);
+  const dailyPoints = DEMO_HISTORY_MIN_DAILY_POINTS;
+
+  assert.equal(demoBootstrapRepairMode({ totalPoints: dailyPoints, holdings, holdingPoints: complete, hasPlaceholders: false }), "none");
+
+  // A seed whose live quote timed out still has the complete daily series but
+  // a null completion marker / fallback prices: refresh it after the response.
+  assert.equal(demoBootstrapRepairMode({
+    totalPoints: dailyPoints,
+    holdings: [{ id: "h1", historyBackfilledAt: 100 }, { id: "h2", historyBackfilledAt: null }],
+    holdingPoints: complete,
+    hasPlaceholders: true,
+  }), "background");
+  assert.equal(demoBootstrapRepairMode({ totalPoints: dailyPoints, holdings, holdingPoints: complete, hasPlaceholders: true }), "background");
+
+  assert.equal(demoBootstrapRepairMode({ totalPoints: dailyPoints - 1, holdings, holdingPoints: complete, hasPlaceholders: false }), "blocking");
+  const partial = new Map(complete);
+  partial.set("h2", DEMO_HISTORY_MIN_POINTS - 1);
+  assert.equal(demoBootstrapRepairMode({ totalPoints: dailyPoints, holdings, holdingPoints: partial, hasPlaceholders: false }), "blocking");
+});
+
+test("bootstrap keeps complete demo repairs off the render path", () => {
+  const source = readFileSync(new URL("../src/lib/bootstrap.ts", import.meta.url), "utf8");
+  assert.match(source, /demoBootstrapRepairMode\(\{/);
+  assert.match(source, /if \(repairMode === "blocking"\)/);
+  assert.match(source, /after\(run\)/);
 });
 
 /** Daily closes over the demo window, shaped like the stored benchmark series. */

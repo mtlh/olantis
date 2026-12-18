@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
@@ -6,7 +5,6 @@ import { verifyDemoSessionToken } from "@/lib/demo-session";
 import { loadWorkspaceBootstrap } from "@/lib/bootstrap";
 import { WorkspaceDataProvider } from "@/lib/store";
 import { Dashboard } from "@/components/Dashboard";
-import WorkspaceLoading from "@/app/(workspace)/loading";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
@@ -51,33 +49,18 @@ export async function AuthenticatedDashboardLayout() {
 
   if (!user) redirect("/login");
 
-  // Stream the workspace: auth resolves here (fast, no DB) so the shell can
-  // paint immediately. The bootstrap (Neon db.batch + FX) resolves in the
-  // Suspense child below, so first HTML is the WorkspaceLoading skeleton and
-  // the dashboard streams in when the data lands. Previously this await
-  // blocked the whole response and loading.tsx never painted.
-  //
-  // Demo + auth behaviour is unchanged: demo still bypasses WorkOS via the
-  // olantis_demo cookie, unauthenticated users still redirect to /login.
+  // Resolve the workspace before returning the page. Keeping the bootstrap in
+  // a Suspense boundary streamed the skeleton in a hidden React template that
+  // only swapped in after the hydration scripts ran; Lighthouse's simulated
+  // mobile LCP waited for that swap (~3.2s) even though the data arrived in
+  // ~200ms. Awaiting it here ships the real SummaryHeader value in the first
+  // HTML, so FCP and LCP paint before the client chunks execute.
+  const bootstrap = await loadWorkspaceBootstrap(user.id).catch(() => null);
   return (
     <ToastProvider>
-      <WorkspaceDataProvider value={null}>
-        <Suspense fallback={<WorkspaceLoading />}>
-          <WorkspaceBootstrapView userId={user.id} isDemo={isDemo} />
-        </Suspense>
+      <WorkspaceDataProvider value={bootstrap}>
+        <Dashboard isDemo={isDemo} />
       </WorkspaceDataProvider>
     </ToastProvider>
-  );
-}
-
-async function WorkspaceBootstrapView({ userId, isDemo }: { userId: string; isDemo: boolean }) {
-  // Null falls back to the client-side loaders (each hook fetches its own
-  // /api/* route when the bootstrap is missing), so a DB outage still paints.
-  const bootstrap = await loadWorkspaceBootstrap(userId).catch(() => null);
-
-  return (
-    <WorkspaceDataProvider value={bootstrap}>
-      <Dashboard isDemo={isDemo} />
-    </WorkspaceDataProvider>
   );
 }
