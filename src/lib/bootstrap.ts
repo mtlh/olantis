@@ -32,9 +32,9 @@ import type {
 
 /**
  * First-paint workspace data (the `WorkspaceBootstrap` type lives in
- * lib/store with the client hooks that consume it), resolved on the server
- * inside a Suspense boundary (see AuthenticatedDashboardLayout) so the shell
- * streams instantly. The payload is trimmed for FCP: accounts/providers/
+ * lib/store with the client hooks that consume it), resolved on the server in
+ * AuthenticatedDashboardLayout before the page HTML is sent. The payload is
+ * trimmed for FCP: accounts/providers/
  * portfolios/holdings, settings, fx, goals, the windowed total series and
  * precomputed moverChanges travel in the first HTML. Full per-portfolio /
  * per-holding history and transactions are fetched client-side after

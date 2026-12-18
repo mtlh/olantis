@@ -27,6 +27,10 @@ function assertShared(sourceA: string, sourceB: string, snippets: readonly strin
 }
 
 test("workspace loading mirrors the dashboard shell and overview grids", () => {
+  const layout = read("src/components/AuthenticatedDashboardLayout.tsx");
+  assert.match(layout, /const bootstrap = await loadWorkspaceBootstrap\(user\.id\)/, "the real workspace HTML ships without a Suspense hidden-template swap");
+  assert.doesNotMatch(layout, /<Suspense\b/, "the summary hero must paint before hydration scripts run");
+
   const dashboard = read("src/components/Dashboard.tsx");
   const loading = read("src/app/(workspace)/loading.tsx");
   const level = read("src/components/dashboard/shared/DashboardLevel.tsx");
