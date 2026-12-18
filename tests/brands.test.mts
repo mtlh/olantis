@@ -62,7 +62,10 @@ test("matches ETF issuers only for fund-like holding names", () => {
 
 test("puts the issuer mark first for an ETF", () => {
   const sources = holdingLogoSources({ symbol: "VWRP", name: "Vanguard FTSE All-World", exchange: "LSE" });
-  assert.match(sources[0].src, /vanguard\.com\/apple-touch-icon\.png/);
+  // Vanguard blocks its apple-touch-icon (403), so the favicon service is the
+  // first working source instead of paying the failed request on every cold cache.
+  assert.match(sources[0].src, /www\.google\.com\/s2\/favicons\?domain=vanguard\.com/);
+  assert.ok(sources.every((source) => !source.src.includes("apple-touch-icon")));
   assert.ok(sources.some((source) => source.src.includes("/symbol/VWRP.L?")));
 });
 

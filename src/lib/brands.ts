@@ -50,7 +50,7 @@ export const BRAND_ICON_VERSION = "11";
  */
 const BRANDS: Brand[] = [
   // Brokers, platforms and banks -------------------------------------------------
-  { key: "vanguard", label: "Vanguard", kind: "both", aliases: ["vanguard", "vanguard investor", "vanguard asset management"], domain: "vanguard.com", monogram: "V", iconUrls: ["https://www.vanguard.com/apple-touch-icon.png"], markColor: "#96151d" },
+  { key: "vanguard", label: "Vanguard", kind: "both", aliases: ["vanguard", "vanguard investor", "vanguard asset management"], domain: "vanguard.com", monogram: "V", markColor: "#96151d" },
   { key: "invesco", label: "Invesco", kind: "both", aliases: ["invesco"], domain: "invesco.com", monogram: "IVZ", iconUrls: ["https://www.invesco.com/etc.clientlibs/invesco/clientlibs/main/resources/images/apple-touch-icon.png"] },
   { key: "ishares", label: "iShares", kind: "issuer", aliases: ["ishares", "i shares"], domain: "ishares.com", monogram: "iS", iconUrls: ["https://a.storyblok.com/f/41481/640x640/f4f2d280db/ishares-new.png"], allowWideMark: true },
   { key: "blackrock", label: "BlackRock", kind: "both", aliases: ["blackrock", "black rock"], domain: "blackrock.com", monogram: "BLK" },
