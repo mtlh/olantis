@@ -4,6 +4,7 @@ import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { dashboards } from "@/lib/db/schema";
 import { normalizeDashboardColor, normalizeDashboardName, parseDashboardWidgets, type DashboardWidget } from "@/lib/dashboards";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 type DashboardBody = {
   id?: string;
@@ -12,7 +13,7 @@ type DashboardBody = {
   widgets?: unknown;
 };
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   try {
@@ -23,7 +24,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
 
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
   return Response.json({ id });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
@@ -85,3 +86,7 @@ export async function DELETE(req: Request) {
   if (!deleted.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);

@@ -3,6 +3,7 @@ import { getUserId } from "@/lib/auth";
 import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { retirementPlanProfiles } from "@/lib/db/schema";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 import {
   DEFAULT_RETIREMENT_PLAN,
   nextRetirementCopyName,
@@ -102,7 +103,7 @@ async function readBody(req: Request): Promise<Record<string, unknown> | Respons
   return raw as Record<string, unknown>;
 }
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   try {
@@ -113,7 +114,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = await readBody(req);
@@ -278,3 +279,6 @@ export async function POST(req: Request) {
     return serverError("retirement:save", error, { message: "Unable to save your retirement plans" });
   }
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);

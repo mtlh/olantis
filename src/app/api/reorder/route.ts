@@ -2,10 +2,11 @@ import { getDb } from "@/lib/db";
 import { accounts, providers, portfolios } from "@/lib/db/schema";
 import { sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 const TABLES = { accounts, providers, portfolios } as const;
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
 
@@ -33,3 +34,5 @@ export async function POST(req: Request) {
   `);
   return Response.json({ ok: true });
 }
+
+export const POST = withTelemetryFlush(POST_unwrapped);

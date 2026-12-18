@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import test, { mock } from "node:test";
+import { gunzipSync } from "node:zlib";
+import {
+  buildTelemetryConfig,
+  isTelemetryActive,
+  isTelemetryConfigured,
+  parseOtlpHeaders,
+  parseResourceAttributes,
+  sanitizeSpanAttributes,
+  sanitizeSpanName,
+  sanitizeSpanStatus,
+  sanitizeUrlValue,
+  startTelemetry,
+  withSpan,
+} from "../src/lib/telemetry.ts";
+
+test("is disabled and zero-overhead without an OTLP traces endpoint", async () => {
+  assert.equal(buildTelemetryConfig({}), null);
+  assert.equal(isTelemetryConfigured({}), false);
+  assert.equal(isTelemetryActive(), false);
+
+  const handle = await startTelemetry({});
+  assert.equal(handle.enabled, false);
+  assert.equal(await withSpan("noop", {}, () => Promise.resolve(42)), 42);
+  await handle.flush();
+  await handle.shutdown();
+});
+
+test("honours OTEL_SDK_DISABLED and rejects non-JSON protocols", () => {
+  const warn = mock.method(console, "warn", () => {});
+  try {
+    const endpoint = "https://pulse-trace.example.test/v1/traces";
+    assert.equal(buildTelemetryConfig({ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint, OTEL_SDK_DISABLED: "true" }), null);
+    assert.equal(
+      buildTelemetryConfig({
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint,
+        OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
+      }),
+      null,
+    );
+    assert.equal(warn.mock.callCount(), 1);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
+test("builds service resource, headers, compression, sampler and batch config", () => {
+  const config = buildTelemetryConfig({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://pulse.example.test/v1/traces",
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer test-key,X-Env=base",
+    OTEL_EXPORTER_OTLP_TRACES_HEADERS: "X-Env=traces",
+    OTEL_EXPORTER_OTLP_COMPRESSION: "gzip",
+    OTEL_SERVICE_NAME: "olantis-api",
+    OTEL_RESOURCE_ATTRIBUTES:
+      "deployment.environment=staging,service.version=1.2.3,user.email=leak%40example.test,host.name=secret-host",
+    OTEL_TRACES_SAMPLER: "parentbased_traceidratio",
+    OTEL_TRACES_SAMPLER_ARG: "0.25",
+    OTEL_BSP_MAX_QUEUE_SIZE: "100",
+    OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "500",
+    OTEL_BSP_SCHEDULE_DELAY: "2500",
+    OTEL_BSP_EXPORT_TIMEOUT: "9000",
+  });
+  assert.ok(config);
+  assert.equal(config.serviceName, "olantis-api");
+  assert.equal(config.serviceVersion, "1.2.3");
+  assert.deepEqual(config.resourceAttributes, {
+    "deployment.environment": "staging",
+    "service.version": "1.2.3",
+    "service.name": "olantis-api",
+  });
+  assert.equal(config.endpoint, "https://pulse.example.test/v1/traces");
+  assert.deepEqual(config.headers, { Authorization: "Bearer test-key", "X-Env": "traces" });
+  assert.equal(config.compression, "gzip");
+  assert.deepEqual(config.sampler, { type: "parentbased_traceidratio", ratio: 0.25 });
+  assert.equal(config.batch.maxQueueSize, 100);
+  assert.equal(config.batch.maxExportBatchSize, 100);
+  assert.equal(config.batch.scheduledDelayMillis, 2500);
+  assert.equal(config.batch.exportTimeoutMillis, 9000);
+});
+
+test("defaults service name to olantis and parses helpers safely", () => {
+  const config = buildTelemetryConfig({ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://pulse.example.test/v1/traces" });
+  assert.ok(config);
+  assert.equal(config.serviceName, "olantis");
+  assert.equal(config.compression, "none");
+  assert.equal(config.sampler.type, "parentbased_always_on");
+  assert.deepEqual(parseOtlpHeaders({ OTEL_EXPORTER_OTLP_HEADERS: "not-a-pair,=empty,A=1" }), { A: "1" });
+  assert.deepEqual(parseResourceAttributes({ OTEL_RESOURCE_ATTRIBUTES: "service.name=from-attrs,secret.value=%ZZ" }), {
+    "service.name": "from-attrs",
+  });
+});
+
+test("redacts sensitive attributes, URLs, span names and status messages", () => {
+  const attrs = sanitizeSpanAttributes({
+    "http.request.method": "GET",
+    "http.route": "/api/search",
+    "http.target": "/api/search?q=personal%20name&token=abc",
+    "http.url": "https://alice:password@example.test:8443/v1/finance/search?q=personal#frag",
+    "url.full": "https://example.test/chart/AAPL?period1=1",
+    "authorization": "Bearer secret",
+    "http.request.header.authorization": "Bearer secret",
+    "http.request.header.cookie": "olantis_demo=secret",
+    "cookie": "secret",
+    "http.request.body": "{\"password\":\"hunter2\"}",
+    "db.statement": "select * from holdings where user_id = 'u1'",
+    "db.query.parameter.0": "u1",
+    "user.email": "alice@example.test",
+    "user.id": "user_123",
+    "next.route": "/api/search",
+    "olantis.provider": "yahoo",
+    "error.type": "TypeError",
+    "array.safe": ["a"],
+    "http.response.status_code": 200,
+  });
+  assert.deepEqual(attrs, {
+    "http.request.method": "GET",
+    "http.route": "/api/search",
+    "http.target": "/api/search",
+    "http.url": "https://example.test:8443/v1/finance/search",
+    "url.full": "https://example.test/chart/AAPL",
+    "next.route": "/api/search",
+    "olantis.provider": "yahoo",
+    "error.type": "TypeError",
+    "http.response.status_code": 200,
+  });
+  assert.equal(sanitizeUrlValue("postgres://user:pass@db.example.test:5432/app?sslmode=require"), "postgres://db.example.test:5432/app");
+  assert.equal(sanitizeSpanName("fetch GET https://query.example.test/v8/chart/AAPL?period1=1&crumb=secret"), "fetch GET https://query.example.test/v8/chart/AAPL");
+  assert.equal(sanitizeSpanName("GET /api/search?q=personal"), "GET /api/search");
+  assert.equal(sanitizeSpanName("   "), "(unnamed)");
+  assert.deepEqual(sanitizeSpanStatus({ code: 2, message: "SQL error near 'holdings'" }), { code: 2 });
+});
+
+test("exports OTLP/HTTP JSON to a local endpoint with resource attributes and redaction", async () => {
+  const requests: Array<{ headers: Record<string, string | string[] | undefined>; body: Buffer }> = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push({ headers: req.headers, body: Buffer.concat(chunks) });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  const handle = await startTelemetry({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `http://127.0.0.1:${address.port}/v1/traces`,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer test-ingest-key",
+    OTEL_EXPORTER_OTLP_COMPRESSION: "gzip",
+    OTEL_SERVICE_NAME: "olantis-test",
+    OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=test,service.version=9.9.9,user.email=drop%40example.test",
+    OTEL_TRACES_SAMPLER: "always_on",
+    OTEL_BSP_SCHEDULE_DELAY: "60000",
+    OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "16",
+  });
+
+  try {
+    assert.equal(handle.enabled, true);
+    assert.equal(isTelemetryActive(), true);
+
+    const result = await withSpan(
+      "GET /api/search?q=personal-name",
+      {
+        "http.request.method": "GET",
+        "http.route": "/api/search",
+        "http.target": "/api/search?q=personal-name&token=secret-token",
+        "http.url": "https://user:pass@example.test/api/search?q=personal-name#frag",
+        "olantis.provider": "yahoo",
+        "authorization": "Bearer should-not-leave",
+        "http.request.header.cookie": "olantis_demo=should-not-leave",
+        "user.email": "alice@example.test",
+        "db.statement": "select * from holdings where user_id = 'u1'",
+      },
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return "ok";
+      },
+    );
+    assert.equal(result, "ok");
+    await handle.flush();
+
+    const request = requests[0];
+    assert.ok(request, "expected one OTLP export request");
+    assert.equal(request.headers.authorization, "Bearer test-ingest-key");
+    assert.equal(request.headers["content-encoding"], "gzip");
+    assert.match(String(request.headers["content-type"]), /^application\/json/);
+
+    const rawBody = gunzipSync(request.body).toString("utf8");
+    assert.doesNotMatch(rawBody, /should-not-leave|alice@example\.test|personal-name|secret-token|user:pass|select \*/);
+    assert.doesNotMatch(rawBody, /drop@example\.test/);
+
+    const payload = JSON.parse(rawBody) as {
+      resourceSpans: Array<{
+        resource: { attributes: Array<{ key: string; value: { stringValue?: string } }> };
+        scopeSpans: Array<{
+          spans: Array<{ name: string; attributes: Array<{ key: string; value: Record<string, unknown> }> }>;
+        }>;
+      }>;
+    };
+    const resourceSpans = payload.resourceSpans[0];
+    assert.ok(resourceSpans);
+    const resourceMap = new Map(
+      resourceSpans.resource.attributes.map((entry) => [entry.key, entry.value.stringValue]),
+    );
+    assert.equal(resourceMap.get("service.name"), "olantis-test");
+    assert.equal(resourceMap.get("service.version"), "9.9.9");
+    assert.equal(resourceMap.get("deployment.environment"), "test");
+    assert.equal(resourceMap.has("user.email"), false);
+
+    const spans = resourceSpans.scopeSpans.flatMap((scope) => scope.spans);
+    assert.ok(spans.length >= 1);
+    const span = spans[0];
+    assert.ok(span);
+    assert.equal(span.name, "GET /api/search");
+    const attrs = new Map(span.attributes.map((entry) => [entry.key, entry.value]));
+    assert.deepEqual(attrs.get("http.request.method"), { stringValue: "GET" });
+    assert.deepEqual(attrs.get("http.route"), { stringValue: "/api/search" });
+    assert.deepEqual(attrs.get("http.target"), { stringValue: "/api/search" });
+    assert.deepEqual(attrs.get("http.url"), { stringValue: "https://example.test/api/search" });
+    assert.deepEqual(attrs.get("olantis.provider"), { stringValue: "yahoo" });
+    for (const forbidden of [
+      "authorization",
+      "http.request.header.cookie",
+      "user.email",
+      "db.statement",
+    ]) {
+      assert.equal(attrs.has(forbidden), false, `${forbidden} must not be exported`);
+    }
+  } finally {
+    await handle.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

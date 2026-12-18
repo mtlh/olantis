@@ -1,6 +1,7 @@
 import { getUserId } from "@/lib/auth";
 import { BENCHMARKS, earliestPortfolioDate, ensureBenchmarkSeries, isBenchmarkSymbol } from "@/lib/benchmark";
 import { rateLimited } from "@/lib/rate-limit";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -9,7 +10,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
  * when a new trading day has closed. The chart anchors the series to the first
  * portfolio snapshot, so `from` is the caller's earliest history date.
  */
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const limited = rateLimited(req, { scope: "benchmark", limit: 60, windowMs: 60_000, key: userId });
@@ -36,3 +37,5 @@ export async function GET(req: Request) {
     return Response.json({ error: "benchmark unavailable" }, { status: 502 });
   }
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);

@@ -2,10 +2,11 @@ import { fetchQuotes } from "@/lib/yahoo";
 import { getUserId } from "@/lib/auth";
 import { isListedSymbol } from "@/lib/format";
 import { rateLimited } from "@/lib/rate-limit";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 const EXCHANGE = /^[A-Z0-9 .-]{0,16}$/i;
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const limited = rateLimited(req, { scope: "quote:batch", limit: 30, windowMs: 60_000, key: userId });
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
   return Response.json(await fetchQuotes(valid, { disambiguate: true }));
 }
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const limited = rateLimited(req, { scope: "quote:single", limit: 60, windowMs: 60_000, key: userId });
@@ -35,3 +36,6 @@ export async function GET(req: Request) {
   const withPreviousClose = searchParams.get("withPreviousClose") === "1";
   return Response.json(await fetchQuotes([{ symbol: s, exchange }], { disambiguate: true, requirePreviousClose: withPreviousClose }));
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);

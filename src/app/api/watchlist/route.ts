@@ -5,8 +5,9 @@ import { watchlistItems } from "@/lib/db/schema";
 import { isListedSymbol } from "@/lib/format";
 import { cleanText, MAX_NAME_LENGTH, parseHoldingCurrency } from "@/lib/validation";
 import { serverError } from "@/lib/api-error";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   try {
@@ -17,7 +18,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   let body: { symbol?: string; name?: string; exchange?: string; currency?: string };
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   return Response.json({ id });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
@@ -49,3 +50,7 @@ export async function DELETE(req: Request) {
   await getDb().delete(watchlistItems).where(and(eq(watchlistItems.id, id), eq(watchlistItems.userId, userId)));
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);

@@ -2,8 +2,9 @@ import { searchSymbols, fetchQuotes } from "@/lib/yahoo";
 import { getUserId } from "@/lib/auth";
 import { isListedSymbol } from "@/lib/format";
 import { rateLimited } from "@/lib/rate-limit";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const limited = rateLimited(req, { scope: "search", limit: 60, windowMs: 60_000, key: userId });
@@ -24,3 +25,5 @@ export async function GET(req: Request) {
   });
   return Response.json(enriched);
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);

@@ -3,8 +3,9 @@ import { userSettings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { parseSettingCurrency } from "@/lib/validation";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json({});
   const db = getDb();
@@ -12,7 +13,7 @@ export async function GET() {
   return Response.json(rows[0] ?? { userId, currency: "GBP", dateFormat: "en-GB", defaultRange: "1Y", showTradeMarkers: 1, showCustomDashboards: 0 });
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = (await req.json()) as { currency?: string; dateFormat?: string; defaultRange?: string; showTradeMarkers?: boolean | number; showCustomDashboards?: boolean | number };
@@ -45,3 +46,6 @@ export async function POST(req: Request) {
   });
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);

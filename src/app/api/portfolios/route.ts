@@ -3,8 +3,9 @@ import { portfolios, holdings, accounts, providers } from "@/lib/db/schema";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { normalizeColor } from "@/lib/validation";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json([]);
   const db = getDb();
@@ -39,7 +40,7 @@ function validName(name: unknown): string | null {
   return t;
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { name, type, id, accountId, providerId, color } = (await req.json()) as { name?: string; type?: string; id?: string; accountId?: string | null; providerId?: string | null; color?: string | null };
@@ -112,7 +113,7 @@ export async function POST(req: Request) {
   return Response.json({ id: nid });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
@@ -125,3 +126,7 @@ export async function DELETE(req: Request) {
   if (!deleted.length) return Response.json({ error: "not found" }, { status: 404 });
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);

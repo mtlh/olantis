@@ -139,6 +139,35 @@ Installers are written to `release/` (Windows NSIS, macOS DMG/ZIP, Linux AppImag
 
 A push to `master` that touches the desktop shell (`electron/**`, the brand icons, the packaging config in `package.json`, or the electron scripts) runs `.github/workflows/electron-release.yml`, which builds Windows, macOS, and Linux installers and publishes them in a uniquely tagged GitHub Release. Web-only changes skip the workflow entirely, since the installed app already loads the deployed site; run the workflow manually from the Actions tab when you want a fresh installer anyway.
 
+## Tracing (opt-in)
+
+Olantis can export OpenTelemetry traces over OTLP/HTTP JSON to
+[pulse-trace](https://pulse-trace.matthewtlharvey.workers.dev). Tracing is off by
+default: with `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` unset, `src/instrumentation.ts`
+returns before loading any OpenTelemetry package and the Electron main process
+emits nothing.
+
+| Variable | Example / default | Notes |
+| --- | --- | --- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | `https://pulse-trace.matthewtlharvey.workers.dev/v1/traces` | Setting it enables server-side tracing. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/json` | Required; pulse-trace rejects protobuf/gRPC with `415`. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | `Authorization=Bearer ptk_…` | **Secret** ingest key. Server/Vercel env only; never `NEXT_PUBLIC_*` or committed. |
+| `OTEL_SERVICE_NAME` | `olantis` | Node service name (`olantis-desktop` is the Electron default). |
+| `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment=production,service.version=0.1.0` | Only `service.*` and `deployment.environment*` keys are kept. |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` | Optional; `none` by default. |
+| `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` / `1.0` | Standard OTel sampler env. |
+| `OTEL_BSP_*` | e.g. `OTEL_BSP_MAX_EXPORT_BATCH_SIZE=512`, `OTEL_BSP_SCHEDULE_DELAY=5000` | Batch processor queue, batch size, delay and timeout. |
+| `OTEL_SDK_DISABLED` | `true` | Hard off switch even when the endpoint is set. |
+
+Traces cover Next.js server spans (routes, renders, `fetch` calls to Yahoo
+Finance, Neon and WorkOS), manual Yahoo Finance operation spans, and Electron
+main-process startup/IPC/GitHub release-feed spans. API routes flush spans after
+the response with `after()` so Vercel serverless functions do not freeze with a
+buffered batch. The exporter only sends allowlisted attributes, strips URL
+credentials/query strings/fragments, drops span events and status messages, and
+never instruments browser code. Add these variables to the Vercel project
+(Production/Preview) or local `.env.local`; never commit real keys.
+
 ## Checks
 
 ```bash

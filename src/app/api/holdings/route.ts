@@ -8,8 +8,9 @@ import { loadOwnedHolding, loadOwnedHoldings, ownedHoldingQuery, ownedHoldingsQu
 import { isCashSymbol } from "@/lib/format";
 import { isIsoDate, normalizeSymbol, parseHoldingCurrency, parsePriceUpdates } from "@/lib/validation";
 import { refreshAggregatesForUser } from "@/lib/backfill";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json([]);
   const { searchParams } = new URL(req.url);
@@ -30,7 +31,7 @@ function capStr(v: unknown, max: number): string {
   return typeof v === "string" ? v.slice(0, max) : "";
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = (await req.json()) as { id?: string; portfolioId?: string | null; providerId?: string | null; accountId?: string | null; symbol?: string; name?: string; shares?: number; avgPrice?: number; currentPrice?: number; currency?: string; sector?: string | null; purchaseDate?: string; exchange?: string };
@@ -153,7 +154,7 @@ export async function POST(req: Request) {
   return Response.json({ id: nid });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
@@ -181,7 +182,7 @@ export async function DELETE(req: Request) {
   return Response.json({ ok: true });
 }
 
-export async function PATCH(req: Request) {
+async function PATCH_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = (await req.json()) as { symbols?: unknown; force?: unknown };
@@ -238,3 +239,8 @@ export async function PATCH(req: Request) {
   }
   return Response.json({ ok: true, updated, skipped, manualSkipped, nextAllowedAt, holdings: updatedRows });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const PATCH = withTelemetryFlush(PATCH_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);

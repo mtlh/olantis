@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { isoDateOf, lookupQuote, quoteKey, todayISODate, type QuoteMap } from "@/lib/format";
 import { cached, withRetry, getCachedEntry, setCachedEntry, isFresh } from "@/lib/http-cache";
 import { readQuoteDailyBatch, writeQuoteDailyBatch } from "@/lib/quote-cache";
+import { withSpan } from "@/lib/telemetry";
 
 // lookupQuote/QuoteMap live in the pure format module so client components can
 // share them; re-exported here for the existing server-side importers.
@@ -121,7 +122,9 @@ export async function fetchQuotes(
     const writes: Array<{ symbol: string; price: number; currency: string }> = [];
     let rawBySymbol: Partial<Record<string, YahooQuoteResult>> = {};
     try {
-      const res = await withRetry(async () => yf.quote(ysList));
+      const res = await withRetry(() =>
+        withSpan("yahoo.quote", { "olantis.provider": "yahoo", "olantis.operation": "quote" }, () => yf.quote(ysList)),
+      );
       const arr = Array.isArray(res) ? res : Object.values(res);
       for (const r of arr as unknown as YahooQuoteResult[]) {
         const s = (r as unknown as { symbol?: string }).symbol;
@@ -236,9 +239,11 @@ export async function fetchSectors(
       const ys = toYahooSymbol(symbol, exchange);
       const sector = await cached("sector", ys.toUpperCase(), async () => {
         try {
-          const res = (await yf.quoteSummary(ys, {
-            modules: ["assetProfile", "fundProfile"],
-          })) as unknown as YahooProfileResult;
+          const res = (await withSpan(
+            "yahoo.quoteSummary",
+            { "olantis.provider": "yahoo", "olantis.operation": "quoteSummary" },
+            () => yf.quoteSummary(ys, { modules: ["assetProfile", "fundProfile"] }),
+          )) as unknown as YahooProfileResult;
           const assetSector = res.assetProfile?.sector?.trim() ?? "";
           const fundCategory = res.fundProfile?.categoryName?.trim() ?? "";
           return assetSector || fundCategory || null;
@@ -289,7 +294,11 @@ export async function fetchChart(symbol: string, exchange?: string, range = "1Y"
   return cached("chart", cacheKey, async () => {
     const period1 = isoDateOf(new Date(Date.now() - cfg.days * 86400000));
     try {
-      const res = await yf.chart(ys, { period1, period2, interval: cfg.interval, return: "array" });
+      const res = await withSpan(
+        "yahoo.chart",
+        { "olantis.provider": "yahoo", "olantis.operation": "chart" },
+        () => yf.chart(ys, { period1, period2, interval: cfg.interval, return: "array" }),
+      );
       type RawChart = { quotes?: Array<{ date?: string | number; close?: number | null }> };
       const quotes = (res as unknown as RawChart).quotes ?? [];
       const out: ChartPoint[] = [];
@@ -320,7 +329,11 @@ export async function fetchHistory(
   const ys = toYahooSymbol(symbol, exchange);
   return cached("chart", `${ys}|${interval}|${period1}|${period2}`, async () => {
     try {
-      const res = await yf.chart(ys, { period1, period2, interval, return: "array" });
+      const res = await withSpan(
+        "yahoo.chart",
+        { "olantis.provider": "yahoo", "olantis.operation": "chart" },
+        () => yf.chart(ys, { period1, period2, interval, return: "array" }),
+      );
       type RawChart = { quotes?: Array<{ date?: string | number | Date; close?: number | null }> };
       const quotes = (res as unknown as RawChart).quotes ?? [];
       const out: Array<{ date: string; close: number }> = [];
@@ -371,7 +384,11 @@ export async function searchSymbols(query: string) {
   if (!q) return [];
   return cached("search", q.toLowerCase(), async () => {
     try {
-      const res = (await yf.search(q)) as unknown as { quotes?: YahooSearchQuote[] };
+      const res = (await withSpan(
+        "yahoo.search",
+        { "olantis.provider": "yahoo", "olantis.operation": "search" },
+        () => yf.search(q),
+      )) as unknown as { quotes?: YahooSearchQuote[] };
       const quotes = res.quotes ?? [];
       const arr = Array.isArray(quotes) ? quotes : [];
       return arr
