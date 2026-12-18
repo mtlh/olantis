@@ -124,7 +124,18 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
           });
         }
       }
-      const repaired = await ensureDemoMarketHistory(userId, holdingRows, { rates: demoRates, force: sparseDemoHistory }).catch(() => null);
+      const existingSeries = new Map<string, Array<{ date: string; value: number }>>();
+      for (const row of perHoldingSnapshots) {
+        const list = existingSeries.get(row.holdingId) ?? [];
+        list.push({ date: row.date, value: row.value });
+        existingSeries.set(row.holdingId, list);
+      }
+      for (const list of existingSeries.values()) list.sort((a, b) => a.date.localeCompare(b.date));
+      const repaired = await ensureDemoMarketHistory(userId, holdingRows, {
+        rates: demoRates,
+        force: sparseDemoHistory,
+        previousSeries: existingSeries,
+      }).catch(() => null);
       if (repaired?.changed) {
         holdingRows = holdingRows.map((holding) => {
           const patch = repaired.patches.get(holding.id);

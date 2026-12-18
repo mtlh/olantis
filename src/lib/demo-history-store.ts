@@ -9,6 +9,7 @@ import {
   demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsRebuild,
+  partitionDemoHistorySeries,
   DEMO_HISTORY_YEARS,
   type DemoHistoryHolding,
   type DemoHistoryRows,
@@ -171,25 +172,38 @@ export async function loadDemoMarketSeries(
 export async function ensureDemoMarketHistory(
   userId: string,
   rows: readonly DemoMarketHolding[],
-  opts?: { rates?: Record<string, number>; now?: Date; force?: boolean },
+  opts?: {
+    rates?: Record<string, number>;
+    now?: Date;
+    force?: boolean;
+    previousSeries?: ReadonlyMap<string, readonly DatedValue[]>;
+  },
 ): Promise<{ patches: Map<string, DemoMarketHistoryPatch>; changed: boolean }> {
   const needsBackfill = rows.some((row) => row.historyBackfilledAt == null);
-  if (!rows.length || (!opts?.force && !needsBackfill)) {
+  const force = opts?.force === true;
+  if (!rows.length || (!force && !needsBackfill)) {
     return { patches: new Map(), changed: false };
   }
   const now = opts?.now ?? new Date();
+  const { reusable, toFetch } = partitionDemoHistorySeries(rows, opts?.previousSeries, force);
   let rates = opts?.rates;
-  if (!rates) {
-    const fx = await getLatestFxRates().catch(() => ({ date: null, rates: {} }));
-    rates = withDefaultFxRates(fx.rates);
+  let seriesByHolding = reusable;
+  let entryPrices = new Map<string, number>();
+  if (toFetch.length) {
+    if (!rates) {
+      const fx = await getLatestFxRates().catch(() => ({ date: null, rates: {} }));
+      rates = withDefaultFxRates(fx.rates);
+    }
+    const market = await loadDemoMarketSeries(toFetch, rates, now);
+    if (!market) return { patches: new Map(), changed: false };
+    seriesByHolding = new Map([...reusable, ...market.seriesByHolding]);
+    entryPrices = market.entryPrices;
   }
-  const market = await loadDemoMarketSeries(rows, rates, now);
-  if (!market) return { patches: new Map(), changed: false };
 
   const history = buildDemoHistoryFromSeries(
     userId,
     rows.map((holding) => ({ id: holding.id, portfolioId: holding.portfolioId ?? null })),
-    market.seriesByHolding,
+    seriesByHolding,
     now,
   );
   if (!history.snapshotRows.length) return { patches: new Map(), changed: false };
@@ -197,16 +211,17 @@ export async function ensureDemoMarketHistory(
 
   const nowUnix = Math.floor(now.getTime() / 1000);
   const patches = new Map<string, DemoMarketHistoryPatch>();
+  const rowsToMark = force ? rows : rows.filter((row) => row.historyBackfilledAt == null);
   const db = getDb();
   await Promise.all(
-    rows.map((row) => {
+    rowsToMark.map((row) => {
       const patch: DemoMarketHistoryPatch = { historyBackfilledAt: nowUnix };
       if (typeof row.avgPrice === "number" && demoSeedLegacyCostFor({
         symbol: row.symbol,
         avgPrice: row.avgPrice,
         purchaseDate: row.purchaseDate,
       })) {
-        const entry = market.entryPrices.get(row.id);
+        const entry = entryPrices.get(row.id);
         if (entry != null) patch.avgPrice = entry;
       }
       patches.set(row.id, patch);

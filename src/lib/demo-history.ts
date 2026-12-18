@@ -184,6 +184,32 @@ function downsampleKeepingStart(series: readonly DatedValue[], opts: { now: numb
  * Unrealized gain panel does. Totals are derived from the holding points so
  * every chart agrees.
  */
+/**
+ * Split holdings into existing series that can be reused and holdings whose
+ * market history still needs to be fetched. A tenant that gained one new
+ * holding has already-backfilled series for every older holding; re-fetching
+ * all of them from Yahoo turns a one-holding repair into a full rebuild.
+ */
+export function partitionDemoHistorySeries<T extends { id: string; historyBackfilledAt?: number | null }>(
+  rows: readonly T[],
+  previousSeries: ReadonlyMap<string, readonly DatedValue[]> | undefined,
+  force = false,
+): { reusable: Map<string, DatedValue[]>; toFetch: T[] } {
+  const reusable = new Map<string, DatedValue[]>();
+  if (!force && previousSeries) {
+    for (const row of rows) {
+      if (row.historyBackfilledAt == null) continue;
+      const series = previousSeries.get(row.id);
+      if (!series?.length) continue;
+      reusable.set(row.id, series.map((point) => ({ date: point.date, value: point.value })));
+    }
+  }
+  return {
+    reusable,
+    toFetch: rows.filter((row) => !reusable.has(row.id)),
+  };
+}
+
 export function buildDemoHistoryFromSeries(
   userId: string,
   holdings: ReadonlyArray<{ id: string; portfolioId: string | null }>,
