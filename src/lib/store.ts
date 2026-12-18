@@ -271,7 +271,7 @@ function useVisibilityRefresh(refresh: () => void) {
   }, []);
 }
 
-function useAsyncInit(load: () => Promise<void>) {
+function useAsyncInit(load: () => Promise<void>, key = "") {
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
@@ -283,7 +283,7 @@ function useAsyncInit(load: () => Promise<void>) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [key]);
 }
 
 export function useAccounts() {
@@ -473,11 +473,14 @@ function readSaveDataMode(): boolean {
   return connection?.saveData === true;
 }
 
-export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] = [], fxRates: FxRates = DEFAULT_FX_RATES) {
+export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] = [], fxRates: FxRates = DEFAULT_FX_RATES, options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const boot = useWorkspaceBootstrap();
   const [data, setData] = useState<SnapResponse>(boot?.snapshots ?? { total: [], byPortfolio: {} });
-  const [historyLoading, setHistoryLoading] = useState(!boot || Boolean(boot.snapshotsDeferred));
+  const [loadedFull, setLoadedFull] = useState(() => Boolean(boot && !boot.snapshotsDeferred));
+  const historyLoading = enabled && !loadedFull;
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     try {
       // The trimmed bootstrap payload omits byPortfolio/byHolding; never let a
       // cached pre-repair response stand in for the full series.
@@ -489,12 +492,15 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
     } catch {
       /* keep previous data */
     } finally {
-      setHistoryLoading(false);
+      setLoadedFull(true);
     }
-  }, []);
+  }, [enabled]);
   // A trimmed first payload (snapshotsDeferred) carries total + moverChanges
-  // only; fill in the full byPortfolio/byHolding history after paint.
-  useAsyncInit(() => (boot && !boot.snapshotsDeferred ? Promise.resolve() : refresh()));
+  // only; fill in the full byPortfolio/byHolding history after paint. Routes
+  // that only render the bootstrapped total skip the request entirely; they
+  // start it if the user navigates to a route that needs the full payload.
+  const needsFullHistory = enabled && (!boot || Boolean(boot.snapshotsDeferred)) && !loadedFull;
+  useAsyncInit(() => (needsFullHistory ? refresh() : Promise.resolve()), enabled ? "on" : "off");
   useVisibilityRefresh(refresh);
 
   const pfVals = useMemo(
@@ -646,15 +652,17 @@ export function useHoldings() {
   return { holdings, ready, error, refresh, setHoldings };
 }
 
-export function useTransactions(portfolioId?: string | null, symbol?: string | null, holdingId?: string | null) {
+export function useTransactions(portfolioId?: string | null, symbol?: string | null, holdingId?: string | null, options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const boot = useWorkspaceBootstrap();
   const hasFilter = [portfolioId, symbol, holdingId].some((v) => Boolean(v));
   const [transactions, setTransactions] = useState<Transaction[]>(
     boot?.transactions && !hasFilter ? boot.transactions : [],
   );
   const [ready, setReady] = useState(Boolean(boot?.transactions) && !hasFilter);
-  const key = `${portfolioId ?? ""}:${symbol ?? ""}:${holdingId ?? ""}`;
+  const key = `${portfolioId ?? ""}:${symbol ?? ""}:${holdingId ?? ""}:${enabled ? "1" : "0"}`;
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     try {
       const qs = new URLSearchParams();
       if (portfolioId) qs.set("portfolioId", portfolioId);
@@ -669,6 +677,7 @@ export function useTransactions(portfolioId?: string | null, symbol?: string | n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(() => {
+    if (!enabled) return;
     if (boot?.transactions && !hasFilter) return;
     let cancelled = false;
     const p = Promise.resolve().then(async () => {
@@ -781,20 +790,24 @@ export function useSettings() {
  * first HTML stays small. The API remains the source of truth for ordering;
  * the local rows only exist to paint a create/edit/delete immediately.
  */
-export function useDashboards() {
+export function useDashboards(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const [rows, setRows] = useState<SavedDashboard[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     try {
       setRows(parseList<SavedDashboard>(await api("/api/dashboards")));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load dashboards");
+    } finally {
+      setReady(true);
     }
-    setReady(true);
-  }, []);
-  useAsyncInit(refresh);
+  }, [enabled]);
+  const needsFetch = enabled && !ready;
+  useAsyncInit(() => (needsFetch ? refresh() : Promise.resolve()), enabled ? "on" : "off");
 
   const dashboards = useMemo(
     () => [...rows].sort((a, b) => bySortOrder(a, b) || (a.createdAt ?? 0) - (b.createdAt ?? 0)),
