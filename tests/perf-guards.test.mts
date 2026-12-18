@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { workspaceDataNeeds } from "../src/lib/workspace-data.ts";
 
 // Source-level guards for the Pulse performance work. These components render
 // through Next's server/client split, so there is no DOM harness in this
@@ -67,4 +68,33 @@ test("deferred chunks keep their placeholder frame while they load", () => {
   assert.match(loading, /className="space-y-6"/, "the route fallback uses DashboardLevel spacing");
   assert.match(loading, /<ChartCardSkeleton className="lg:col-span-2" \/>/, "the route fallback shares the chart frame");
   assert.doesNotMatch(loading, /h-\[440px\]/, "no ad-hoc chart heights that drift from the real cards");
+});
+
+test("workspace routes only fetch the deferred payloads they render", () => {
+  assert.deepEqual(workspaceDataNeeds("settings", { hasBootstrap: true }), { snapshots: false, transactions: false, dashboards: false });
+  assert.deepEqual(workspaceDataNeeds("watchlist", { hasBootstrap: true }), { snapshots: false, transactions: false, dashboards: false });
+  assert.deepEqual(workspaceDataNeeds("retirement", { hasBootstrap: true }), { snapshots: false, transactions: false, dashboards: false });
+  // Goals plot the bootstrapped total; without a bootstrap they fall back to the route.
+  assert.deepEqual(workspaceDataNeeds("goals", { hasBootstrap: true }), { snapshots: false, transactions: false, dashboards: false });
+  assert.deepEqual(workspaceDataNeeds("goals", { hasBootstrap: false }), { snapshots: true, transactions: false, dashboards: false });
+  assert.deepEqual(workspaceDataNeeds("performance", { hasBootstrap: true }), { snapshots: true, transactions: false, dashboards: false });
+  assert.deepEqual(workspaceDataNeeds("dashboard", { hasBootstrap: true }), { snapshots: true, transactions: true, dashboards: false });
+  // Enabling custom dashboards only asks for the sidebar layouts.
+  assert.deepEqual(workspaceDataNeeds("dashboard", { hasBootstrap: true, showCustomDashboards: true }), { snapshots: true, transactions: true, dashboards: true });
+  assert.deepEqual(workspaceDataNeeds("settings", { hasBootstrap: true, showCustomDashboards: true }), { snapshots: false, transactions: false, dashboards: true });
+  // Gallery needs layouts only; one saved layout also needs history and trades.
+  assert.deepEqual(workspaceDataNeeds("dashboards", { hasBootstrap: true }), { snapshots: false, transactions: false, dashboards: true });
+  assert.deepEqual(workspaceDataNeeds("dashboards", { hasBootstrap: true, activeDashboardId: "d1" }), { snapshots: true, transactions: true, dashboards: true });
+});
+
+test("workspace hooks are wired to the route-aware payload flags", () => {
+  const dashboard = read("src/components/Dashboard.tsx");
+  assert.match(dashboard, /workspaceDataNeeds\(section,/);
+  assert.match(dashboard, /useDashboards\(\{ enabled: dataNeeds\.dashboards \}\)/);
+  assert.match(dashboard, /useSnapshots\(portfolios, directHoldings, settings\.fxRates, \{ enabled: dataNeeds\.snapshots \}\)/);
+  assert.match(dashboard, /useTransactions\(null, null, null, \{ enabled: dataNeeds\.transactions \}\)/);
+  const store = read("src/lib/store.ts");
+  assert.match(store, /useSnapshots\([^)]*options\?: \{ enabled\?: boolean \}\)/);
+  assert.match(store, /useTransactions\([^)]*options\?: \{ enabled\?: boolean \}\)/);
+  assert.match(store, /useDashboards\(options\?: \{ enabled\?: boolean \}\)/);
 });

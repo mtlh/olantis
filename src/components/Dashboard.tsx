@@ -1,5 +1,6 @@
 "use client";
 import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard, type Snapshot } from "@/lib/store";
+import { workspaceDataNeeds, type WorkspaceSection } from "@/lib/workspace-data";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus, AlertTriangle } from "lucide-react";
@@ -979,7 +980,7 @@ type DeleteRequest =
   | { kind: "portfolio"; item: Portfolio }
   | { kind: "holding"; item: Pick<Holding, "id" | "symbol"> };
 
-export type DashboardSection = "dashboard" | "watchlist" | "goals" | "retirement" | "performance" | "settings" | "dashboards";
+export type DashboardSection = WorkspaceSection;
 
 export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: boolean; section?: DashboardSection }) {
   const pathname = usePathname();
@@ -994,6 +995,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   );
   // /dashboards is the gallery; /dashboards/<id> opens one saved layout.
   const activeDashboardId = section === "dashboards" ? pathname.split("/").filter(Boolean)[1] ?? null : null;
+  const boot = useWorkspaceBootstrap();
   const router = useRouter();
   // Seeded once from the URL so deep links open the right view, then owned by
   // React state: selecting mirrors the URL with a history entry instead of
@@ -1011,6 +1013,11 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   // off a cold remote lookup at that moment.
   useBrandIconWarmup({ providers, portfolios, holdings: allHoldingsList });
   const { settings } = useSettings();
+  const dataNeeds = workspaceDataNeeds(section, {
+    activeDashboardId,
+    showCustomDashboards: settings.showCustomDashboards,
+    hasBootstrap: boot !== null,
+  });
   const palette = usePalette();
   const [hiddenPerformanceSeries, setHiddenPerformanceSeries] = useState<ReadonlySet<string>>(() => new Set());
   const togglePerformanceSeries = useCallback((key: string) => {
@@ -1036,12 +1043,12 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     saveHint: retirementSaveHint,
     saveError: retirementSaveError,
   } = useRetirementPlan();
-  const { dashboards, ready: dashboardsReady, error: dashboardsError, create: createDashboard, update: updateDashboard, remove: removeDashboard } = useDashboards();
+  const { dashboards, ready: dashboardsReady, error: dashboardsError, create: createDashboard, update: updateDashboard, remove: removeDashboard } = useDashboards({ enabled: dataNeeds.dashboards });
   const activeDashboard = useMemo(
     () => (activeDashboardId ? dashboards.find((dashboard) => dashboard.id === activeDashboardId) ?? null : null),
     [activeDashboardId, dashboards],
   );
-  const { snapshots, byPortfolio, byHolding, moverChanges, historyLoading } = useSnapshots(portfolios, directHoldings, settings.fxRates);
+  const { snapshots, byPortfolio, byHolding, moverChanges, historyLoading } = useSnapshots(portfolios, directHoldings, settings.fxRates, { enabled: dataNeeds.snapshots });
   const { toast } = useToast();
   const [tradeRequest, setTradeRequest] = useState<{ holding: Holding; type: "buy" | "sell" } | null>(null);
   const [wizardContext, setWizardContext] = useState<{ accountId: string | null; providerId: string | null } | null>(null);
@@ -1091,7 +1098,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     if (!active) return null;
     return resolvePortfolioColor(active, portfolios, providers, accounts, palette);
   }, [active, accounts, palette, portfolios, providers]);
-  const overviewTx = useTransactions(null);
+  const overviewTx = useTransactions(null, null, null, { enabled: dataNeeds.transactions });
   const { create: createTx, refresh: refreshTx, remove: removeTx } = overviewTx;
   const displayTx = useMemo(() => {
     if (activeId) return overviewTx.transactions.filter((transaction) => transaction.portfolioId === activeId);
