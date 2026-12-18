@@ -395,6 +395,34 @@ export function demoHistoryNeedsDailyRebuild(
   return totalPoints < minPoints;
 }
 
+export type DemoBootstrapRepairMode = "none" | "blocking" | "background";
+
+/**
+ * Decide how a demo tenant's history repair must run during bootstrap.
+ *
+ * Blocking is reserved for series that are genuinely sparse or missing per-
+ * holding rows: those change the chart's shape, so the first render waits for
+ * the rewrite. A tenant whose stored series is already complete only needs
+ * its completion marker/prices refreshed (e.g. a seed whose live quote timed
+ * out); waiting on Yahoo for that would put network latency on every slow
+ * `/dashboard` first paint, so it runs after the response instead.
+ */
+export function demoBootstrapRepairMode(input: {
+  totalPoints: number;
+  holdings: ReadonlyArray<{ id: string; historyBackfilledAt?: number | null }>;
+  holdingPoints: ReadonlyMap<string, number>;
+  hasPlaceholders: boolean;
+}): DemoBootstrapRepairMode {
+  if (
+    demoHistoryNeedsDailyRebuild(input.totalPoints) ||
+    demoHistoryIncomplete(input.holdings, input.holdingPoints)
+  ) {
+    return "blocking";
+  }
+  const missingHistory = input.holdings.some((holding) => holding.historyBackfilledAt == null);
+  return missingHistory || input.hasPlaceholders ? "background" : "none";
+}
+
 /** A single week never legitimately moves the demo total by this much. */
 const REBASE_STEP_THRESHOLD = 0.1;
 
