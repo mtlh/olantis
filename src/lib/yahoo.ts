@@ -3,6 +3,8 @@ import { after } from "next/server";
 import { isoDateOf, lookupQuote, quoteKey, todayISODate, type QuoteMap } from "@/lib/format";
 import { cached, withRetry, getCachedEntry, setCachedEntry, isFresh } from "@/lib/http-cache";
 import { readQuoteDailyBatch, writeQuoteDailyBatch } from "@/lib/quote-cache";
+import { DAILY_HISTORY_DAYS } from "@/lib/backfill-series";
+import { windowSeries } from "@/lib/snapshot-window";
 import { withSpan } from "@/lib/telemetry";
 
 // lookupQuote/QuoteMap live in the pure format module so client components can
@@ -281,40 +283,57 @@ function chartPointDate(value: unknown): string | null {
   return Number.isNaN(d.getTime()) ? null : isoDateOf(d);
 }
 
-const CHART_RANGES: Record<string, { days: number; interval: "1d" | "1wk" | "1mo" }> = {
-  "1M": { days: 31, interval: "1d" },
-  "3M": { days: 92, interval: "1d" },
-  "1Y": { days: 365, interval: "1wk" },
-  MAX: { days: 365 * 40, interval: "1mo" },
+type ChartWindow = { days: number; interval: "1d" | "1wk" };
+
+// Every range mirrors the portfolio charts: daily closes for the recent
+// window, with history older than the ~3-year daily window thinned to weekly
+// points so MAX stays one shared policy (see `windowSeries`).
+const CHART_RANGES: Record<string, ChartWindow[]> = {
+  "1M": [{ days: 31, interval: "1d" }],
+  "3M": [{ days: 92, interval: "1d" }],
+  "1Y": [{ days: 365, interval: "1d" }],
+  MAX: [
+    { days: DAILY_HISTORY_DAYS + 7, interval: "1d" },
+    { days: 365 * 40, interval: "1wk" },
+  ],
 };
+
+async function fetchChartWindow(ys: string, period2: string, window: ChartWindow): Promise<ChartPoint[]> {
+  const period1 = isoDateOf(new Date(Date.now() - window.days * 86400000));
+  try {
+    const res = await withSpan(
+      "yahoo.chart",
+      { "olantis.provider": "yahoo", "olantis.operation": "chart" },
+      () => yf.chart(ys, { period1, period2, interval: window.interval, return: "array" }),
+    );
+    type RawChart = { quotes?: Array<{ date?: string | number; close?: number | null }> };
+    const quotes = (res as unknown as RawChart).quotes ?? [];
+    const out: ChartPoint[] = [];
+    for (const q of quotes) {
+      if (q.close == null || q.date == null) continue;
+      const d = typeof q.date === "number" ? new Date(q.date * 1000) : new Date(q.date);
+      out.push({ date: isoDateOf(d), price: q.close });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 export async function fetchChart(symbol: string, exchange?: string, range = "1Y"): Promise<ChartPoint[]> {
   const ys = toYahooSymbol(symbol, exchange);
-  const cfg = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
+  const windows = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
   const period2 = todayISODate();
   // Bucket the cache key by day so intraday refreshes within a day share the
   // result, but the series still rolls forward tomorrow.
   const cacheKey = `${ys}|${range}|${period2}`;
   return cached("chart", cacheKey, async () => {
-    const period1 = isoDateOf(new Date(Date.now() - cfg.days * 86400000));
-    try {
-      const res = await withSpan(
-        "yahoo.chart",
-        { "olantis.provider": "yahoo", "olantis.operation": "chart" },
-        () => yf.chart(ys, { period1, period2, interval: cfg.interval, return: "array" }),
-      );
-      type RawChart = { quotes?: Array<{ date?: string | number; close?: number | null }> };
-      const quotes = (res as unknown as RawChart).quotes ?? [];
-      const out: ChartPoint[] = [];
-      for (const q of quotes) {
-        if (q.close == null || q.date == null) continue;
-        const d = typeof q.date === "number" ? new Date(q.date * 1000) : new Date(q.date);
-        out.push({ date: isoDateOf(d), price: q.close });
-      }
-      return out;
-    } catch {
-      return [];
-    }
+    const parts = await Promise.all(windows.map((window) => fetchChartWindow(ys, period2, window)));
+    if (windows.length === 1) return parts[0];
+    // Daily windows lead so the date dedupe inside `windowSeries` prefers the
+    // daily close over an overlapping weekly point.
+    const merged = parts.flat().map((point) => ({ date: point.date, value: point.price }));
+    return windowSeries(merged).map((point) => ({ date: point.date, price: point.value }));
   });
 }
 
