@@ -64,7 +64,7 @@ type ValueTimeChartProps = {
    * indexing the value series.
    */
   returnData?: ValueTimeChartRow[];
-  /** Initial scale; overview uses value, drill-downs keep the existing default. */
+  /** Initial scale; dashboard home defaults to return, drill-downs pass value explicitly. */
   defaultMode?: "value" | "percent";
   /** Small action rendered beside the chart controls (e.g. a link to Performance). */
   headerAction?: ReactNode;
