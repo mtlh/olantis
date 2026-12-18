@@ -11,6 +11,7 @@ import {
   type FxRates,
 } from "@/lib/format";
 import type { Account, Portfolio, Provider, Snapshot, Transaction } from "@/lib/store";
+import { buildReturnChartRows, type ReturnPoint, type ReturnSeriesMap } from "@/lib/returns";
 import type { PerformanceSeries } from "@/lib/performance";
 import type {
   ValueTimeChartDot,
@@ -28,6 +29,7 @@ type UseDashboardChartDataProps = {
   providerValue: number;
   snapshots: Snapshot[];
   byPortfolio: PortfolioHistory;
+  returns?: ReturnSeriesMap;
   transactions: Transaction[];
   portfolios: Portfolio[];
   providers: Provider[];
@@ -55,6 +57,7 @@ export function useDashboardChartData({
   providerValue,
   snapshots,
   byPortfolio,
+  returns,
   transactions,
   portfolios,
   providers,
@@ -135,6 +138,31 @@ export function useDashboardChartData({
     totalValue,
   ]);
 
+  const returnData = useMemo<ValueTimeChartRow[]>(() => {
+    if (!returns) return [];
+    let entries: Array<{ key: string; data: readonly ReturnPoint[] }> = [];
+    if (activeProvider) {
+      const series = returns.byProvider[activeProvider.id];
+      if (series?.length) entries = [{ key: "total", data: series }];
+    } else if (activePortfolio) {
+      const series = returns.byPortfolio[activePortfolio.id];
+      if (series?.length) entries = [{ key: "total", data: series }];
+    } else {
+      entries = [{ key: "total", data: returns.total }];
+      for (const [id, info] of Object.entries(byPortfolio)) {
+        const series = returns.byPortfolio[id];
+        if (info && series?.length) entries.push({ key: info.name, data: series });
+      }
+    }
+    if (!entries.length) return [];
+    return buildReturnChartRows(entries, range).flatMap((row) => {
+      const total = row.total;
+      if (typeof total !== "number") return [];
+      const next: ValueTimeChartRow = { ...row, total };
+      return [next];
+    });
+  }, [activePortfolio, activeProvider, byPortfolio, range, returns]);
+
   const chartDots = useMemo<ValueTimeChartDot[]>(() => {
     if (!chartData.length) return [];
     const valueByDate = new Map(chartData.map((point) => [point.date, point.total]));
@@ -210,5 +238,5 @@ export function useDashboardChartData({
     [deferredPortfolios, deferredProviders, overviewSeries],
   );
 
-  return { chartData, chartDots, overviewSeries, performanceSeries };
+  return { chartData, returnData, chartDots, overviewSeries, performanceSeries };
 }

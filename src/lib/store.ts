@@ -19,6 +19,7 @@ import {
   type ValueChange,
 } from "@/lib/format";
 import type { DashboardWidget } from "@/lib/dashboards";
+import type { ReturnSeriesMap } from "@/lib/returns";
 import type { RetirementPlanProfile } from "@/lib/retirement";
 import { DEFAULT_SETTINGS, normalizeSettings, type AppSettings } from "@/lib/settings";
 import { bySortOrder } from "@/lib/utils";
@@ -95,6 +96,8 @@ export type SnapResponse = {
    * do not need a full series for every holding in the payload.
    */
   moverChanges?: Record<string, HoldingMoverChanges>;
+  /** Flow-adjusted growth-index series (time-weighted returns), when available. */
+  returns?: ReturnSeriesMap;
 };
 export type Transaction = {
   id: string;
@@ -891,6 +894,7 @@ export function useSnapshots(
     byPortfolio: data.byPortfolio,
     byHolding: data.byHolding,
     moverChanges: data.moverChanges,
+    returns: data.returns,
     historyLoading,
     refresh,
   };

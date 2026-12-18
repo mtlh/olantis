@@ -19,6 +19,7 @@ import {
 import { workspaceDataNeeds, type WorkspaceSection } from "@/lib/workspace-data";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
 import { Plus, AlertTriangle } from "lucide-react";
 import dynamic from "next/dynamic";
 import { MainDashboard } from "@/components/dashboard/MainDashboard";
@@ -75,6 +76,7 @@ import {
   valueChangeOverRange,
 } from "@/lib/format";
 import { useRetirementPlan } from "@/lib/use-retirement-plan";
+import { returnChangeOverRange, type ReturnPoint } from "@/lib/returns";
 import {
   parseSymbolSearchResults,
   resolveNewHoldingSymbol,
@@ -1194,6 +1196,11 @@ type DeleteRequest =
 
 export type DashboardSection = WorkspaceSection;
 
+// Persist the chart range across Dashboard ↔ Performance navigation so the
+// same window stays selected when switching tabs (module-level: no effect and
+// SSR always starts from the user's default range).
+let stickyRange: ChartRange | null = null;
+
 export function Dashboard({
   isDemo,
   section: requestedSection,
@@ -1322,11 +1329,13 @@ export function Dashboard({
         : null,
     [activeDashboardId, dashboards],
   );
-  const { snapshots, byPortfolio, byHolding, moverChanges, historyLoading } = useSnapshots(
+  const { snapshots, byPortfolio, byHolding, moverChanges, returns, historyLoading } = useSnapshots(
     portfolios,
     directHoldings,
     settings.fxRates,
-    { enabled: dataNeeds.snapshots },
+    {
+      enabled: dataNeeds.snapshots,
+    },
   );
   const { toast } = useToast();
   const [tradeRequest, setTradeRequest] = useState<{
@@ -1345,18 +1354,12 @@ export function Dashboard({
   // Derived rather than synced: the preference is the fallback and a manual
   // pick is an override tagged with the section it was made in. No effect writes
   // state on a settings change, so there is nothing to loop or race.
-  const [rangeOverride, setRangeOverride] = useState<{
-    section: DashboardSection;
-    value: ChartRange;
-  } | null>(null);
-  const defaultRange: ChartRange = section === "performance" ? "MAX" : settings.defaultRange;
-  const range: ChartRange = rangeOverride?.section === section ? rangeOverride.value : defaultRange;
-  const pickRange = useCallback(
-    (value: ChartRange) => {
-      setRangeOverride({ section, value });
-    },
-    [section],
-  );
+  const [rangeOverride, setRangeOverride] = useState<ChartRange | null>(() => stickyRange);
+  const range: ChartRange = rangeOverride ?? settings.defaultRange;
+  const pickRange = useCallback((value: ChartRange) => {
+    stickyRange = value;
+    setRangeOverride(value);
+  }, []);
   // Held here rather than in PerformanceChart so the pick survives navigating
   // between sections, which unmounts the chart.
   const [benchmark, setBenchmark] = useState(isDemo ? "VWRL.L" : "__none__");
@@ -1382,6 +1385,7 @@ export function Dashboard({
     directHoldings,
     byPortfolio,
     byHolding,
+    returns,
     fxRates: settings.fxRates,
     palette,
   });
@@ -1522,10 +1526,12 @@ export function Dashboard({
     return { totalValue: v, totalCost: c, totalGain: v - c, totalGainPct: pctChange(v - c, c) };
   }, [portfolios, directHoldings, settings.fxRates]);
 
-  const overviewPeriodChange = useMemo(
-    () => valueChangeOverRange(snapshots, range, totalValue),
-    [snapshots, range, totalValue],
-  );
+  const overviewPeriodChange = useMemo(() => {
+    const base = valueChangeOverRange(snapshots, range, totalValue);
+    if (!base) return null;
+    const adjusted = returns ? returnChangeOverRange(returns.total, range) : null;
+    return adjusted ? { ...base, percent: adjusted.percent } : base;
+  }, [snapshots, range, totalValue, returns]);
 
   const staleHoldings = useStaleHoldings(allHoldingsList, portfolios);
 
@@ -1580,33 +1586,35 @@ export function Dashboard({
     defer: !showBelowFold,
   });
 
-  const { chartData, chartDots, overviewSeries, performanceSeries } = useDashboardChartData({
-    activePortfolio: active,
-    activeProvider,
-    providerHistory: providerData.history,
-    providerValue: providerData.value,
-    snapshots,
-    byPortfolio,
-    transactions: displayTx,
-    portfolios,
-    providers,
-    accounts,
-    totalValue,
-    fxRates: settings.fxRates,
-    range,
-    historyLoading,
-    // The performance page leads with its series toggle. The overview defers
-    // that metadata until the chart's own idle slot, so the legend arrives in
-    // the chart's first paint instead of wrapping onto extra rows a beat later.
-    deferSeries: section === "performance" ? false : !idleReady,
-    palette,
-  });
+  const { chartData, returnData, chartDots, overviewSeries, performanceSeries } =
+    useDashboardChartData({
+      activePortfolio: active,
+      activeProvider,
+      providerHistory: providerData.history,
+      providerValue: providerData.value,
+      snapshots,
+      byPortfolio,
+      returns,
+      transactions: displayTx,
+      portfolios,
+      providers,
+      accounts,
+      totalValue,
+      fxRates: settings.fxRates,
+      range,
+      historyLoading,
+      // The performance page leads with its series toggle. The overview defers
+      // that metadata until the chart's own idle slot, so the legend arrives in
+      // the chart's first paint instead of wrapping onto extra rows a beat later.
+      deferSeries: section === "performance" ? false : !idleReady,
+      palette,
+    });
   const chartLoading = historyLoading && chartData.length === 0;
-  // Period change per chart series lives in the Performance sidebar now that
-  // the page's duplicate "By series" table is gone. Same base rule as the
-  // chart: first observation inside the active range to the latest one.
+  // Period change per chart series lives in the Performance sidebar. Returns
+  // are time-weighted (flow-adjusted) when available, falling back to value
+  // movement only for history that predates per-holding snapshots.
   const performanceChanges = useMemo<Record<string, number | null>>(() => {
-    const changeFor = (rows: Snapshot[]): number | null => {
+    const changeForValues = (rows: Snapshot[]): number | null => {
       const ordered = [...rows].sort((a, b) => a.date.localeCompare(b.date));
       const inRange = filterByRange(ordered, range);
       const first = inRange.at(0)?.value;
@@ -1614,12 +1622,18 @@ export function Dashboard({
       if (inRange.length < 2 || first == null || last == null || !(first > 0)) return null;
       return (last / first - 1) * 100;
     };
-    const changes: Record<string, number | null> = { total: changeFor(snapshots) };
+    const changeForReturns = (rows?: ReturnPoint[]): number | null => {
+      const adjusted = rows?.length ? returnChangeOverRange(rows, range) : null;
+      return adjusted?.percent ?? null;
+    };
+    const changes: Record<string, number | null> = {
+      total: changeForReturns(returns?.total) ?? changeForValues(snapshots),
+    };
     for (const [id, info] of Object.entries(byPortfolio)) {
-      changes[id] = changeFor(info.data);
+      changes[id] = changeForReturns(returns?.byPortfolio[id]) ?? changeForValues(info.data);
     }
     return changes;
-  }, [snapshots, byPortfolio, range]);
+  }, [snapshots, byPortfolio, range, returns]);
   const allocation = usePortfolioAllocation({
     activePortfolio: active,
     portfolios,
@@ -2164,6 +2178,7 @@ export function Dashboard({
               <PerformanceChart
                 snapshots={snapshots}
                 byPortfolio={byPortfolio}
+                returns={returns}
                 series={performanceSeries}
                 range={range}
                 onRangeChange={pickRange}
@@ -2182,6 +2197,7 @@ export function Dashboard({
                   range={range}
                   onRangeChange={pickRange}
                   chartData={chartData}
+                  returnData={returnData}
                   chartDots={chartDots}
                   overviewSeries={overviewSeries}
                   allocation={allocation}
@@ -2282,6 +2298,7 @@ export function Dashboard({
                 portfolios={accountData.portfolios}
                 directHoldings={accountData.directHoldings}
                 history={accountData.history}
+                returnHistory={accountData.returnHistory}
                 allocation={accountData.allocation}
                 portfolioCount={accountData.allPortfolios.length}
                 holdingCount={accountData.holdings.length}
@@ -2317,6 +2334,7 @@ export function Dashboard({
                 portfolios={providerData.portfolioSummaries}
                 directHoldings={providerData.directHoldingSummaries}
                 history={providerData.history}
+                returnHistory={providerData.returnHistory}
                 allocation={providerData.allocation}
                 holdingCount={providerData.holdings.length}
                 latestRefresh={providerData.latestRefresh}
@@ -2354,6 +2372,8 @@ export function Dashboard({
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
                     <PortfolioValueTimeChart
                       data={chartData}
+                      returnData={returnData}
+                      defaultMode="value"
                       title="Value over time"
                       range={range}
                       onRangeChange={pickRange}
@@ -2424,6 +2444,17 @@ export function Dashboard({
                       <>
                         <ValueTimeChart
                           data={chartData}
+                          returnData={returnData}
+                          defaultMode="value"
+                          headerAction={
+                            <Link
+                              href="/performance"
+                              prefetch={false}
+                              className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+                            >
+                              Analyze performance →
+                            </Link>
+                          }
                           title="Value over time"
                           range={range}
                           onRangeChange={pickRange}

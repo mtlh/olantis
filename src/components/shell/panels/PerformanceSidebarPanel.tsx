@@ -296,7 +296,7 @@ export function PerformanceSidebarPanel({
                       </span>
                     </span>
                     <span
-                      title="Change over the chart range"
+                      title="Return over the chart range"
                       className={cn(
                         "shrink-0 text-[11px] font-medium tabular-nums",
                         totalChange == null ? "text-zinc-500" : signedTone(totalChange),
@@ -338,7 +338,7 @@ export function PerformanceSidebarPanel({
                         </span>
                       </span>
                       <span
-                        title="Change over the chart range"
+                        title="Return over the chart range"
                         className={cn(
                           "shrink-0 text-[11px] font-medium tabular-nums",
                           change == null ? "text-zinc-500" : signedTone(change),

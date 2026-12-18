@@ -51,6 +51,7 @@ type CustomDashboardProps = {
   range: ChartRange;
   onRangeChange: (range: ChartRange) => void;
   chartData: ValueTimeChartRow[];
+  returnData: ValueTimeChartRow[];
   chartDots: ValueTimeChartDot[];
   overviewSeries: ValueTimeChartSeries[];
   allocation: AllocationItem[];
@@ -125,24 +126,20 @@ function OverviewWidget({
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-zinc-500">Change · {range}</p>
+          <p className="text-[11px] text-zinc-500">Return · {range}</p>
           <p
             className={cn(
               "mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl",
-              periodChange ? signedTone(periodChange.amount) : "text-zinc-400",
+              periodChange?.percent == null ? "text-zinc-400" : signedTone(periodChange.percent),
             )}
           >
-            {periodChange ? (
-              <>
-                {fmtSignedGBP(periodChange.amount)}
-                <span className="ml-1.5 text-[11px] font-normal opacity-70">
-                  {periodChange.percent == null ? "" : fmtPct(periodChange.percent)}
-                </span>
-              </>
-            ) : (
-              "—"
-            )}
+            {periodChange?.percent == null ? "—" : fmtPct(periodChange.percent)}
           </p>
+          {periodChange ? (
+            <p className="mt-1 text-[10px] tabular-nums text-zinc-500">
+              {fmtSignedGBP(periodChange.amount)} value change
+            </p>
+          ) : null}
         </div>
       </div>
     </WidgetSurface>
@@ -327,6 +324,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
     range,
     onRangeChange,
     chartData,
+    returnData,
     chartDots,
     overviewSeries,
     allocation,
@@ -355,6 +353,8 @@ export function CustomDashboard(props: CustomDashboardProps) {
         return (
           <ValueTimeChart
             data={chartData}
+            returnData={returnData}
+            defaultMode="value"
             title="Value over time"
             range={range}
             onRangeChange={onRangeChange}

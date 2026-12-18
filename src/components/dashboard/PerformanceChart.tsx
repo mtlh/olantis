@@ -26,6 +26,8 @@ import {
   type SeriesCursor,
 } from "@/lib/format";
 import { NO_BENCHMARK, benchmarkLabel, type PerformanceSeries } from "@/lib/performance";
+import type { ReturnPoint, ReturnSeriesMap } from "@/lib/returns";
+import { PerformanceInsights } from "@/components/dashboard/PerformanceInsights";
 import {
   ChartRangeSelector,
   type ChartRange,
@@ -53,6 +55,7 @@ function drawdownLabel(value: number | null | undefined) {
 export const PerformanceChart = memo(function PerformanceChart({
   snapshots,
   byPortfolio,
+  returns,
   series,
   range,
   onRangeChange,
@@ -61,6 +64,8 @@ export const PerformanceChart = memo(function PerformanceChart({
 }: {
   snapshots: Snapshot[];
   byPortfolio: Record<string, { name: string; data: Snapshot[] }>;
+  /** Flow-adjusted growth-index series (time-weighted returns). */
+  returns?: ReturnSeriesMap;
   series: PerformanceSeries[];
   range: ChartRange;
   onRangeChange: (range: ChartRange) => void;
@@ -116,11 +121,26 @@ export const PerformanceChart = memo(function PerformanceChart({
     };
   }, [benchmark, dataStart]);
 
+  const benchmarkPoints = useMemo<ReturnPoint[]>(() => {
+    if (benchmark === NO_BENCHMARK || benchmarkPrices?.key !== `${benchmark}:${dataStart}`)
+      return [];
+    return [...benchmarkPrices.rows]
+      .filter((point) => Number.isFinite(point.price) && point.price > 0)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((point) => ({ date: point.date, value: point.price }));
+  }, [benchmark, benchmarkPrices, dataStart]);
+
   const data = useMemo<PerformanceChartRow[]>(() => {
-    const totalHistory = [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
+    const totalHistory = (
+      returns?.total.length
+        ? returns.total
+        : [...snapshots].sort((a, b) => a.date.localeCompare(b.date))
+    ).map((point) => ({ date: point.date, value: point.value }));
     const portfolioHistories = Object.entries(byPortfolio).map(([id, info]) => ({
       id,
-      history: [...info.data].sort((a, b) => a.date.localeCompare(b.date)),
+      history: [...(returns ? (returns.byPortfolio[id] ?? []) : info.data)].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      ),
     }));
     const dates = new Set<string>(totalHistory.map((snapshot) => snapshot.date));
     for (const { history } of portfolioHistories)
@@ -154,13 +174,7 @@ export const PerformanceChart = memo(function PerformanceChart({
       id,
       curve: curveFor(history),
     }));
-    const benchmarkHistory =
-      benchmarkPrices?.key === `${benchmark}:${dataStart}`
-        ? [...benchmarkPrices.rows]
-            .filter((point) => Number.isFinite(point.price) && point.price > 0)
-            .sort((a, b) => a.date.localeCompare(b.date))
-            .map((point) => ({ date: point.date, value: point.price }))
-        : [];
+    const benchmarkHistory = benchmarkPoints;
     const benchmarkCurve = curveFor(benchmarkHistory);
 
     return orderedDates.map((date) => {
@@ -175,7 +189,7 @@ export const PerformanceChart = memo(function PerformanceChart({
       if (benchmarkPct != null) row.benchmark = benchmarkPct;
       return row;
     });
-  }, [snapshots, byPortfolio, benchmarkPrices, benchmark, dataStart, range]);
+  }, [snapshots, byPortfolio, benchmarkPoints, range, returns]);
   const hasHistory =
     snapshots.length > 0 || Object.values(byPortfolio).some((info) => info.data.length > 0);
   const chartZoom = useChartZoom(data);
@@ -220,6 +234,10 @@ export const PerformanceChart = memo(function PerformanceChart({
   }, [benchmarkName, data, series]);
   const totalSummary = periodSummary.find((item) => item.key === "total");
   const benchmarkSummary = periodSummary.find((item) => item.key === "benchmark");
+  const excessVsBenchmark =
+    totalSummary?.periodChange != null && benchmarkSummary?.periodChange != null
+      ? totalSummary.periodChange - benchmarkSummary.periodChange
+      : null;
   const leadingPortfolio = useMemo(() => {
     const rows = periodSummary.filter(
       (item) => item.key !== "total" && item.key !== "benchmark" && item.periodChange != null,
@@ -254,7 +272,7 @@ export const PerformanceChart = memo(function PerformanceChart({
     >
       <PageHeader
         title="Performance"
-        description="Indexed value movement — not adjusted for contributions, withdrawals or trading."
+        description="Time-weighted returns — excludes contributions, withdrawals and trading."
       />
 
       {hasData && (
@@ -266,7 +284,18 @@ export const PerformanceChart = memo(function PerformanceChart({
             className="sm:col-span-3"
             label={`Total portfolio · ${range}`}
             value={totalSummary?.periodChange == null ? "—" : fmtPct(totalSummary.periodChange)}
-            sub={`Since ${chartDateLabel(data[0].dateISO)}`}
+            sub={
+              <>
+                Since {chartDateLabel(data[0].dateISO)}
+                {excessVsBenchmark != null && benchmarkName ? (
+                  <>
+                    {" "}
+                    · {excessVsBenchmark >= 0 ? "+" : "−"}
+                    {Math.abs(excessVsBenchmark).toFixed(1)} pts vs {benchmarkName}
+                  </>
+                ) : null}
+              </>
+            }
           />
 
           <Metric
@@ -419,9 +448,21 @@ export const PerformanceChart = memo(function PerformanceChart({
         </CardContent>
       </Card>
 
+      <PerformanceInsights
+        series={series}
+        hiddenSeries={hiddenSeries}
+        returns={returns}
+        snapshots={snapshots}
+        benchmarkName={benchmarkName}
+        benchmarkPoints={benchmarkPoints}
+        range={range}
+        excessVsBenchmark={excessVsBenchmark}
+      />
+
       <p className="text-xs leading-relaxed text-zinc-400">
-        Figures show value movement, not a flow-adjusted investment return. “Largest pullback” is
-        based on saved observations; benchmarks use price data and may exclude dividends.
+        Returns are time-weighted and exclude the effect of contributions, withdrawals and trading.
+        “Largest pullback” is measured on the total return series; benchmarks use price data and may
+        exclude dividends.
       </p>
     </section>
   );
