@@ -180,13 +180,54 @@ function isFailureSpan(span: SpanQualityInput): boolean {
   return status !== undefined && status >= 400;
 }
 
+// Optional logo candidates and sector profiles are best-effort probes: a
+// 403/404 from one source simply falls through to the next source or to the
+// UI's monogram/static sector. Next's fetch instrumentation still marks those
+// probe fetches as ERROR spans, which used to make every missing logo and
+// every unresolved fund profile show up as a route error in pulse-trace.
+const OPTIONAL_PROBE_HOSTS = new Set([
+  "financialmodelingprep.com",
+  "companiesmarketcap.com",
+  "assets.parqet.com",
+  "www.google.com",
+  "www.vanguard.com",
+  "www.statestreet.com",
+  "www.ssga.com",
+  "www.invesco.com",
+  "www.trading212.com",
+  "a.storyblok.com",
+  "companieslogo.com",
+]);
+const OPTIONAL_YAHOO_PROFILE_PREFIX = "/v10/finance/quoteSummary/";
+
+function isOptionalProbeFailure(span: SpanQualityInput): boolean {
+  if (!isFailureSpan(span)) return false;
+  const attributes = span.attributes;
+  if (attributeString(attributes, "next.span_type") !== "AppRender.fetch") return false;
+  const status = attributeStatus(attributes);
+  if (status !== 403 && status !== 404) return false;
+  const rawUrl = attributeString(attributes, "http.url") ?? attributeString(attributes, "url.full");
+  if (!rawUrl) return false;
+  try {
+    const url = new URL(rawUrl);
+    if (url.hostname === "query2.finance.yahoo.com") {
+      return url.pathname.startsWith(OPTIONAL_YAHOO_PROFILE_PREFIX);
+    }
+    return OPTIONAL_PROBE_HOSTS.has(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * True for Next.js bootstrap/proxy wrapper spans that are safe to omit:
  * instrumentation/module loading, route preparation, segment resolution,
  * middleware execution, and the route-less outer request wrapper spans.
- * Failures are never dropped so real errors stay visible in trace error rates.
+ * Failures are never dropped except expected optional logo/profile probe
+ * misses, so real errors stay visible in trace error rates.
  */
 export function isLowValueSpan(span: SpanQualityInput): boolean {
+  if (isOptionalProbeFailure(span)) return true;
   if (isFailureSpan(span)) return false;
   const attributes = span.attributes;
   const spanType = attributeString(attributes, "next.span_type");

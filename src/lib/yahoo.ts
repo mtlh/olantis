@@ -238,18 +238,22 @@ export async function fetchSectors(
     [...unique.values()].map(async ({ symbol, exchange }) => {
       const ys = toYahooSymbol(symbol, exchange);
       const sector = await cached("sector", ys.toUpperCase(), async () => {
-        try {
-          const res = (await withSpan(
-            "yahoo.quoteSummary",
-            { "olantis.provider": "yahoo", "olantis.operation": "quoteSummary" },
-            () => yf.quoteSummary(ys, { modules: ["assetProfile", "fundProfile"] }),
-          )) as unknown as YahooProfileResult;
-          const assetSector = res.assetProfile?.sector?.trim() ?? "";
-          const fundCategory = res.fundProfile?.categoryName?.trim() ?? "";
-          return assetSector || fundCategory || null;
-        } catch {
-          return null;
-        }
+        return withSpan(
+          "yahoo.quoteSummary",
+          { "olantis.provider": "yahoo", "olantis.operation": "quoteSummary" },
+          async () => {
+            try {
+              const res = (await yf.quoteSummary(ys, { modules: ["assetProfile", "fundProfile"] })) as unknown as YahooProfileResult;
+              const assetSector = res.assetProfile?.sector?.trim() ?? "";
+              const fundCategory = res.fundProfile?.categoryName?.trim() ?? "";
+              return assetSector || fundCategory || null;
+            } catch {
+              // A missing profile is a normal miss for funds/indices; keep the
+              // span OK so the daily sector-enrichment pass does not look failed.
+              return null;
+            }
+          },
+        );
       });
       if (!sector) return;
       out[symbol.toUpperCase()] = sector;
