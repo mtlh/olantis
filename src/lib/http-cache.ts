@@ -96,8 +96,12 @@ function release() {
 
 function isRateLimit(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return /429|too many requests|rate limit|throttl/i.test(msg) ||
-    (err instanceof Error && "statusCode" in err && (err as { statusCode?: number }).statusCode === 429);
+  return (
+    /429|too many requests|rate limit|throttl/i.test(msg) ||
+    (err instanceof Error &&
+      "statusCode" in err &&
+      (err as { statusCode?: number }).statusCode === 429)
+  );
 }
 
 function retryAfterFrom(err: unknown): number {
@@ -147,7 +151,7 @@ export async function cached<T>(
   kind: CacheKind,
   key: string,
   fetcher: () => Promise<T>,
-  opts?: { allowStaleOnError?: boolean }
+  opts?: { allowStaleOnError?: boolean },
 ): Promise<T> {
   const ck = `${kind}:${key}`;
   const now = Date.now();
@@ -189,7 +193,10 @@ export async function cached<T>(
   return p;
 }
 
-export function getCachedEntry<T>(kind: CacheKind, key: string): { value: T; at: number; staleAt: number } | undefined {
+export function getCachedEntry<T>(
+  kind: CacheKind,
+  key: string,
+): { value: T; at: number; staleAt: number } | undefined {
   const ck = `${kind}:${key}`;
   return cache.get(ck) as { value: T; at: number; staleAt: number } | undefined;
 }

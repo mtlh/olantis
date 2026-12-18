@@ -1,15 +1,37 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceDot,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useChartZoom, ZoomResetButton, ZoomSelectionArea } from "@/components/ChartZoom";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
-import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
+import {
+  ChartRangeSelector,
+  type ChartRange,
+} from "@/components/dashboard/shared/ChartRangeSelector";
 import { useChartAnimation } from "@/lib/use-chart-animation";
-import { evenAxisTicks, fmtGBP, fmtPct, fmtPrice, gbpAxisFormatter, numericValues, paddedDomain, percentAxisTick, priceAxisFormatter } from "@/lib/format";
+import {
+  evenAxisTicks,
+  fmtGBP,
+  fmtPct,
+  fmtPrice,
+  gbpAxisFormatter,
+  numericValues,
+  paddedDomain,
+  percentAxisTick,
+  priceAxisFormatter,
+} from "@/lib/format";
 import { Maximize2 } from "lucide-react";
 
 export type ValueTimeChartRow = {
@@ -98,7 +120,10 @@ export const ValueTimeChart = memo(function ValueTimeChart({
     for (const key of keys) {
       for (const row of data) {
         const v = row[key];
-        if (typeof v === "number" && Number.isFinite(v) && v !== 0) { map[key] = v; break; }
+        if (typeof v === "number" && Number.isFinite(v) && v !== 0) {
+          map[key] = v;
+          break;
+        }
       }
     }
     return map;
@@ -112,7 +137,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
         const v = row[key];
         const base = baselineMap[key];
         if (typeof v === "number" && Number.isFinite(v) && base) {
-          next[key] = ((v / base) - 1) * 100;
+          next[key] = (v / base - 1) * 100;
         } else {
           next[key] = null;
         }
@@ -125,14 +150,14 @@ export const ValueTimeChart = memo(function ValueTimeChart({
     if (mode === "value") return dots;
     const base = baselineMap.total;
     if (!base) return [];
-    return dots.map((dot) => ({ ...dot, y: ((dot.y / base) - 1) * 100 }));
+    return dots.map((dot) => ({ ...dot, y: (dot.y / base - 1) * 100 }));
   }, [dots, mode, baselineMap]);
 
   const chartZoom = useChartZoom(displayData);
   const animateSeries = useChartAnimation(chartZoom.visible.length);
   const totalVisible = !showSeriesToggle || visibleKeys.has("total");
   const visibleSeries = useMemo(
-    () => showSeriesToggle ? series.filter((item) => visibleKeys.has(item.key)) : series,
+    () => (showSeriesToggle ? series.filter((item) => visibleKeys.has(item.key)) : series),
     [series, showSeriesToggle, visibleKeys],
   );
 
@@ -141,7 +166,8 @@ export const ValueTimeChart = memo(function ValueTimeChart({
 
     const values: number[] = [];
     for (const row of chartZoom.visible) {
-      if (totalVisible && typeof row.total === "number" && Number.isFinite(row.total)) values.push(row.total);
+      if (totalVisible && typeof row.total === "number" && Number.isFinite(row.total))
+        values.push(row.total);
       for (const item of visibleSeries) {
         const value = row[item.dataKey];
         if (typeof value === "number" && Number.isFinite(value)) values.push(value);
@@ -152,12 +178,20 @@ export const ValueTimeChart = memo(function ValueTimeChart({
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
   const axisFormatter = useMemo(() => {
     if (mode === "percent") return percentAxisTick;
-    return currency ? priceAxisFormatter(axisValues, currency) : gbpAxisFormatter(axisValues, axis?.ticks);
+    return currency
+      ? priceAxisFormatter(axisValues, currency)
+      : gbpAxisFormatter(axisValues, axis?.ticks);
   }, [mode, currency, axis, axisValues]);
   const yDomain = axis?.domain ?? paddedDomain(axisValues);
   const canShowDots = showTradeMarkers && (!showSeriesToggle || totalVisible);
-  const visibleDates = useMemo(() => new Set(chartZoom.visible.map((row) => row.date)), [chartZoom.visible]);
-  const visibleDots = useMemo(() => canShowDots ? displayDots.filter((dot) => visibleDates.has(dot.x)) : [], [canShowDots, displayDots, visibleDates]);
+  const visibleDates = useMemo(
+    () => new Set(chartZoom.visible.map((row) => row.date)),
+    [chartZoom.visible],
+  );
+  const visibleDots = useMemo(
+    () => (canShowDots ? displayDots.filter((dot) => visibleDates.has(dot.x)) : []),
+    [canShowDots, displayDots, visibleDates],
+  );
 
   const totalStroke = showSeriesToggle ? "#ffffff" : color;
   const totalFillOpacity = showSeriesToggle ? 0.06 : 0.1;
@@ -181,94 +215,172 @@ export const ValueTimeChart = memo(function ValueTimeChart({
   const renderChart = (heightClass: string) => {
     if (loading) {
       return (
-        <div className={`${heightClass} select-none`} role="status" aria-busy="true" aria-label={`Loading ${title}`}>
+        <div
+          className={`${heightClass} select-none`}
+          role="status"
+          aria-busy="true"
+          aria-label={`Loading ${title}`}
+        >
           <Skeleton className="h-full w-full rounded-lg bg-white/[0.04]" />
         </div>
       );
     }
     return (
-    <>
-      <div className={`${heightClass} select-none`} role="img" aria-label={`${title} chart`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartZoom.visible} style={{ cursor: chartZoom.selectionLabels ? "col-resize" : "crosshair" }} {...chartZoom.chartProps}>
-            {/* Horizontal lines only, following the Y ticks (which
+      <>
+        <div className={`${heightClass} select-none`} role="img" aria-label={`${title} chart`}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={chartZoom.visible}
+              style={{ cursor: chartZoom.selectionLabels ? "col-resize" : "crosshair" }}
+              {...chartZoom.chartProps}
+            >
+              {/* Horizontal lines only, following the Y ticks (which
                 `evenAxisTicks` keeps on equal steps): verticals turn a chart
                 into graph paper and compete with the line itself. */}
-            <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" syncWithTicks />
-            <ZoomSelectionArea labels={chartZoom.selectionLabels} />
-            <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} />
-            <YAxis domain={yDomain ?? ["auto", "auto"]} ticks={axis?.ticks} tickFormatter={axisFormatter} tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} width={56} />
-            <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => tooltipFormatter(value)} />
-            {totalVisible && (
-              <Area
-                type="monotone"
-                dataKey="total"
-                name={showSeriesToggle ? "Total" : totalName}
-                stroke={totalStroke}
-                fill={totalStroke}
-                fillOpacity={totalFillOpacity}
-                strokeWidth={2}
-                dot={false}
-                isAnimationActive={animateSeries}
+              <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.05)" syncWithTicks />
+              <ZoomSelectionArea labels={chartZoom.selectionLabels} />
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 11, fill: "#8b8b94" }}
+                axisLine={false}
+                tickLine={false}
               />
-            )}
-            {visibleSeries.map((item) => (
-              <Area key={item.key} type="monotone" dataKey={item.dataKey} name={item.name} stroke={item.color} fill="transparent" strokeWidth={1.5} dot={false} strokeDasharray="4 4" isAnimationActive={animateSeries} />
-            ))}
-            {visibleDots.map((dot) => (
-              <ReferenceDot key={`${dot.date}-${dot.symbol}-${dot.x}`} x={dot.x} y={dot.y} r={showSeriesToggle ? 4 : 5} fill={dot.type === "buy" ? "#10b981" : "#ef4444"} stroke="#fff" strokeWidth={showSeriesToggle ? 1 : 1.5} />
-            ))}
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-      {canShowDots && dots.length > 0 && (
-        <div className="mt-2 flex gap-4 text-[11px]">
-          <span className="flex items-center gap-1.5 text-zinc-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Buy</span>
-          <span className="flex items-center gap-1.5 text-zinc-400"><span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Sell</span>
+              <YAxis
+                domain={yDomain ?? ["auto", "auto"]}
+                ticks={axis?.ticks}
+                tickFormatter={axisFormatter}
+                tick={{ fontSize: 11, fill: "#8b8b94" }}
+                axisLine={false}
+                tickLine={false}
+                width={56}
+              />
+              <Tooltip
+                contentStyle={TOOLTIP_STYLE}
+                formatter={(value) => tooltipFormatter(value)}
+              />
+              {totalVisible && (
+                <Area
+                  type="monotone"
+                  dataKey="total"
+                  name={showSeriesToggle ? "Total" : totalName}
+                  stroke={totalStroke}
+                  fill={totalStroke}
+                  fillOpacity={totalFillOpacity}
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={animateSeries}
+                />
+              )}
+              {visibleSeries.map((item) => (
+                <Area
+                  key={item.key}
+                  type="monotone"
+                  dataKey={item.dataKey}
+                  name={item.name}
+                  stroke={item.color}
+                  fill="transparent"
+                  strokeWidth={1.5}
+                  dot={false}
+                  strokeDasharray="4 4"
+                  isAnimationActive={animateSeries}
+                />
+              ))}
+              {visibleDots.map((dot) => (
+                <ReferenceDot
+                  key={`${dot.date}-${dot.symbol}-${dot.x}`}
+                  x={dot.x}
+                  y={dot.y}
+                  r={showSeriesToggle ? 4 : 5}
+                  fill={dot.type === "buy" ? "#10b981" : "#ef4444"}
+                  stroke="#fff"
+                  strokeWidth={showSeriesToggle ? 1 : 1.5}
+                />
+              ))}
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
-      )}
-      {showSeriesToggle && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1.5 text-[11px]">
-          {[{ key: "total", name: "Total", color: "#ffffff" }, ...series].map((item) => {
-            const visible = visibleKeys.has(item.key);
-            return (
-              <button key={item.key} type="button" onClick={() => toggleSeries(item.key)} title={`${visible ? "Hide" : "Show"} ${item.name}`} className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${visible ? "text-zinc-400 hover:text-white" : "text-zinc-600 hover:text-zinc-400"}`}>
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: item.color, opacity: visible ? 1 : 0.3 }} /> {item.name}
+        {canShowDots && dots.length > 0 && (
+          <div className="mt-2 flex gap-4 text-[11px]">
+            <span className="flex items-center gap-1.5 text-zinc-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Buy
+            </span>
+            <span className="flex items-center gap-1.5 text-zinc-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Sell
+            </span>
+          </div>
+        )}
+        {showSeriesToggle && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1.5 text-[11px]">
+            {[{ key: "total", name: "Total", color: "#ffffff" }, ...series].map((item) => {
+              const visible = visibleKeys.has(item.key);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => toggleSeries(item.key)}
+                  title={`${visible ? "Hide" : "Show"} ${item.name}`}
+                  className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${visible ? "text-zinc-400 hover:text-white" : "text-zinc-600 hover:text-zinc-400"}`}
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ background: item.color, opacity: visible ? 1 : 0.3 }}
+                  />{" "}
+                  {item.name}
+                </button>
+              );
+            })}
+            {visibleSeries.length < series.length && (
+              <button
+                type="button"
+                onClick={showAllSeries}
+                className="px-2 py-1 text-zinc-400 transition-colors hover:text-white"
+              >
+                Show all
               </button>
-            );
-          })}
-          {visibleSeries.length < series.length && <button type="button" onClick={showAllSeries} className="px-2 py-1 text-zinc-400 transition-colors hover:text-white">Show all</button>}
-        </div>
-      )}
-    </>
+            )}
+          </div>
+        )}
+      </>
     );
   };
 
   return (
     <>
-      <Card className={`${className} [--card-spacing:--spacing(5)] ${surface === "panel" ? "panel" : "glass-card"}`}>
+      <Card
+        className={`${className} [--card-spacing:--spacing(5)] ${surface === "panel" ? "panel" : "glass-card"}`}
+      >
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
             <CardTitle className="text-[15px] font-medium text-white">{title}</CardTitle>
-            {description && <CardDescription className="mt-1 text-xs text-zinc-500">{description}</CardDescription>}
+            {description && (
+              <CardDescription className="mt-1 text-xs text-zinc-500">
+                {description}
+              </CardDescription>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
             <SegmentedControl
               value={mode}
               ariaLabel="Chart scale"
               onChange={setMode}
-              options={[{ value: "value", label: "Value" }, { value: "percent", label: "%" }]}
+              options={[
+                { value: "value", label: "Value" },
+                { value: "percent", label: "%" },
+              ]}
             />
             <ChartRangeSelector range={range} onRangeChange={onRangeChange} segmented />
             {chartZoom.zoomed && <ZoomResetButton onReset={chartZoom.reset} />}
-            <button type="button" onClick={() => setExpanded(true)} aria-label="Expand chart" className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white">
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              aria-label="Expand chart"
+              className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+            >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
           </div>
         </CardHeader>
-        <CardContent>
-          {renderChart(heightClassName)}
-        </CardContent>
+        <CardContent>{renderChart(heightClassName)}</CardContent>
       </Card>
 
       <Dialog open={expanded} onOpenChange={setExpanded}>

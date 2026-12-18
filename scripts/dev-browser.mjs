@@ -45,7 +45,9 @@ class CdpClient {
       socket.addEventListener("error", onError, { once: true });
     });
     this.socket.addEventListener("message", (event) => this.handleMessage(event));
-    this.socket.addEventListener("close", () => this.rejectPending(new Error("DevTools socket closed.")));
+    this.socket.addEventListener("close", () =>
+      this.rejectPending(new Error("DevTools socket closed.")),
+    );
     await this.send("Page.enable");
     await this.send("Runtime.enable");
     await this.send("Network.enable");
@@ -145,12 +147,18 @@ async function listTargets(browserBase) {
 }
 
 function pickTarget(targets, match) {
-  const pages = targets.filter((target) => target.type === "page" && typeof target.webSocketDebuggerUrl === "string");
+  const pages = targets.filter(
+    (target) => target.type === "page" && typeof target.webSocketDebuggerUrl === "string",
+  );
   if (pages.length === 0) throw new Error("No debuggable page target is open.");
   if (match) {
-    const matched = pages.find((target) => `${target.url ?? ""} ${target.title ?? ""}`.includes(match));
+    const matched = pages.find((target) =>
+      `${target.url ?? ""} ${target.title ?? ""}`.includes(match),
+    );
     if (!matched) {
-      throw new Error(`No CDP page matches "${match}". Available pages: ${pages.map((target) => target.url).join(", ")}`);
+      throw new Error(
+        `No CDP page matches "${match}". Available pages: ${pages.map((target) => target.url).join(", ")}`,
+      );
     }
     return matched;
   }
@@ -174,12 +182,16 @@ async function connectPage(cdp, match, timeoutMs) {
       await delay(100);
     }
   }
-  throw new Error(`Could not connect to CDP at ${browserBase}: ${lastError instanceof Error ? lastError.message : lastError}`);
+  throw new Error(
+    `Could not connect to CDP at ${browserBase}: ${lastError instanceof Error ? lastError.message : lastError}`,
+  );
 }
 
 async function launchBrowser(options) {
   const executable = findBrowserExecutable();
-  const profileDir = path.resolve(options.profile ?? path.join(repoRoot, ".dev", "browser-profile"));
+  const profileDir = path.resolve(
+    options.profile ?? path.join(repoRoot, ".dev", "browser-profile"),
+  );
   if (options.freshProfile) rmSync(profileDir, { recursive: true, force: true });
   mkdirSync(profileDir, { recursive: true });
   const portFile = path.join(profileDir, "DevToolsActivePort");
@@ -232,11 +244,15 @@ async function launchBrowser(options) {
 async function waitForPortFile(child, portFile, deadline, readStderr) {
   while (!existsSync(portFile)) {
     if (child.exitCode !== null) {
-      throw new Error(`Browser exited before DevTools started (code ${child.exitCode}).${readStderr() ? `\n${readStderr().trim()}` : ""}`);
+      throw new Error(
+        `Browser exited before DevTools started (code ${child.exitCode}).${readStderr() ? `\n${readStderr().trim()}` : ""}`,
+      );
     }
     if (Date.now() > deadline) {
       killProcessTree(child);
-      throw new Error(`Browser did not expose a DevTools port within 15s.${readStderr() ? `\n${readStderr().trim()}` : ""}`);
+      throw new Error(
+        `Browser did not expose a DevTools port within 15s.${readStderr() ? `\n${readStderr().trim()}` : ""}`,
+      );
     }
     await delay(50);
   }
@@ -250,7 +266,10 @@ async function evaluate(client, expression, timeoutMs = 30_000) {
     timeoutMs,
   );
   if (result.exceptionDetails) {
-    const description = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? "Evaluation failed.";
+    const description =
+      result.exceptionDetails.exception?.description ??
+      result.exceptionDetails.text ??
+      "Evaluation failed.";
     throw new Error(description);
   }
   return result.result?.value;
@@ -276,7 +295,8 @@ async function setCookies(client, origin, cookies) {
       sameSite: "Lax",
       secure: origin.startsWith("https:"),
     });
-    if (result.success === false) throw new Error(`Could not set cookie "${cookie.name}" for ${origin}.`);
+    if (result.success === false)
+      throw new Error(`Could not set cookie "${cookie.name}" for ${origin}.`);
   }
 }
 
@@ -288,7 +308,8 @@ async function navigate(client, url, timeoutMs) {
     await loaded;
   } catch {
     const readyState = await evaluate(client, "document.readyState");
-    if (readyState !== "complete") throw new Error(`Navigation to ${url} did not finish loading within ${timeoutMs}ms.`);
+    if (readyState !== "complete")
+      throw new Error(`Navigation to ${url} did not finish loading within ${timeoutMs}ms.`);
   }
   await evaluate(
     client,
@@ -333,7 +354,14 @@ async function captureScreenshot(client, file, fullPage) {
   if (fullPage) {
     const metrics = await client.send("Page.getLayoutMetrics");
     const size = metrics.cssContentSize ?? metrics.contentSize;
-    if (size) params.clip = { x: 0, y: 0, width: Math.ceil(size.width), height: Math.ceil(size.height), scale: 1 };
+    if (size)
+      params.clip = {
+        x: 0,
+        y: 0,
+        width: Math.ceil(size.width),
+        height: Math.ceil(size.height),
+        scale: 1,
+      };
   }
   const { data } = await client.send("Page.captureScreenshot", params);
   writeFileSync(resolved, Buffer.from(data, "base64"));
@@ -432,7 +460,16 @@ async function main() {
     }
 
     const page = await evaluate(client, "({ href: location.href, title: document.title })");
-    console.log(JSON.stringify({ ok: true, target: connected.target.url, href: page?.href ?? null, title: page?.title ?? null, screenshots, evaluated }));
+    console.log(
+      JSON.stringify({
+        ok: true,
+        target: connected.target.url,
+        href: page?.href ?? null,
+        title: page?.title ?? null,
+        screenshots,
+        evaluated,
+      }),
+    );
   } finally {
     client?.close();
     if (browserChild) killProcessTree(browserChild);
@@ -441,7 +478,8 @@ async function main() {
 
 const entry = process.argv[1] ? path.resolve(process.argv[1]) : "";
 const self = fileURLToPath(import.meta.url);
-const isMain = process.platform === "win32" ? entry.toLowerCase() === self.toLowerCase() : entry === self;
+const isMain =
+  process.platform === "win32" ? entry.toLowerCase() === self.toLowerCase() : entry === self;
 if (isMain) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : error);

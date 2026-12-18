@@ -21,16 +21,66 @@ export type DemoSeedHolding = {
  */
 export const DEMO_SEED_HOLDINGS: Record<string, readonly DemoSeedHolding[]> = {
   p1: [
-    { symbol: "VWRP", name: "Vanguard FTSE All-World", shares: 120, avgPrice: 98, currentPrice: 106.4, currency: "GBP", sector: "Global Equity", purchaseDate: "2024-01-15", exchange: "LSE" },
-    { symbol: "AAPL", name: "Apple Inc", shares: 15, avgPrice: 145, currentPrice: 178, currency: "USD", sector: "Technology", purchaseDate: "2024-03-10", exchange: "NASDAQ" },
-    { symbol: "NVDA", name: "NVIDIA", shares: 8, avgPrice: 420, currentPrice: 485, currency: "USD", sector: "Technology", purchaseDate: "2024-05-20", exchange: "NASDAQ" },
+    {
+      symbol: "VWRP",
+      name: "Vanguard FTSE All-World",
+      shares: 120,
+      avgPrice: 98,
+      currentPrice: 106.4,
+      currency: "GBP",
+      sector: "Global Equity",
+      purchaseDate: "2024-01-15",
+      exchange: "LSE",
+    },
+    {
+      symbol: "AAPL",
+      name: "Apple Inc",
+      shares: 15,
+      avgPrice: 145,
+      currentPrice: 178,
+      currency: "USD",
+      sector: "Technology",
+      purchaseDate: "2024-03-10",
+      exchange: "NASDAQ",
+    },
+    {
+      symbol: "NVDA",
+      name: "NVIDIA",
+      shares: 8,
+      avgPrice: 420,
+      currentPrice: 485,
+      currency: "USD",
+      sector: "Technology",
+      purchaseDate: "2024-05-20",
+      exchange: "NASDAQ",
+    },
   ],
   p2: [
-    { symbol: "VUAG", name: "Vanguard S&P 500", shares: 200, avgPrice: 68, currentPrice: 74.2, currency: "GBP", sector: "US Equity", purchaseDate: "2023-11-01", exchange: "LSE" },
+    {
+      symbol: "VUAG",
+      name: "Vanguard S&P 500",
+      shares: 200,
+      avgPrice: 68,
+      currentPrice: 74.2,
+      currency: "GBP",
+      sector: "US Equity",
+      purchaseDate: "2023-11-01",
+      exchange: "LSE",
+    },
   ],
   p3: [
     // VWCE trades on XETRA (the old LSE listing never produced a quote).
-    { symbol: "VWCE", name: "Vanguard FTSE All-World Acc", shares: 85, avgPrice: 95, currentPrice: 102.3, currency: "EUR", sector: "Global Equity", purchaseDate: "2024-02-10", exchange: "XETRA" },
+    {
+      symbol: "VWCE",
+      name: "Vanguard FTSE All-World Acc",
+      shares: 85,
+      avgPrice: 95,
+      currentPrice: 102.3,
+      currency: "EUR",
+      sector: "Global Equity",
+      purchaseDate: "2024-02-10",
+      exchange: "XETRA",
+    },
   ],
 };
 

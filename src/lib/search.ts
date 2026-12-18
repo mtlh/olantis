@@ -55,9 +55,7 @@ function fieldMatchesToken(field: string, token: string): boolean {
   if (!field) return false;
   if (field.includes(token)) return true;
   if (token.length < FUZZY_MIN_LENGTH) return false;
-  return field
-    .split(" ")
-    .some((word) => word.length >= 3 && withinOneEdit(word, token));
+  return field.split(" ").some((word) => word.length >= 3 && withinOneEdit(word, token));
 }
 
 /**
@@ -74,5 +72,7 @@ export function matchesSearch(
     .map(normalizeSearchText)
     .filter(Boolean);
   if (!normalizedFields.length) return false;
-  return query.tokens.every((token) => normalizedFields.some((field) => fieldMatchesToken(field, token)));
+  return query.tokens.every((token) =>
+    normalizedFields.some((field) => fieldMatchesToken(field, token)),
+  );
 }

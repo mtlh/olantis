@@ -13,7 +13,10 @@ test("signed-out launches still open the landing page", () => {
 test("a signed-in launch enters the dashboard directly", () => {
   // "/" would render the landing page and only then redirect, so the desktop
   // shell picks the destination from the session cookie instead.
-  assert.equal(resolveEntryUrl(productionUrl, [{ name: "wos-session", value: "abc" }]), "https://olantis.vercel.app/dashboard");
+  assert.equal(
+    resolveEntryUrl(productionUrl, [{ name: "wos-session", value: "abc" }]),
+    "https://olantis.vercel.app/dashboard",
+  );
   assert.equal(
     resolveEntryUrl(productionUrl, [{ name: "wos-session-1", value: "chunk" }]),
     "https://olantis.vercel.app/dashboard",
@@ -36,11 +39,17 @@ test("every chunk of a large session cookie counts, unrelated cookies do not", (
 test("a configured entry path is never overridden", () => {
   const configured = "https://olantis.vercel.app/settings?tab=accounts";
   assert.equal(resolveEntryUrl(configured, [{ name: "wos-session", value: "abc" }]), configured);
-  assert.equal(resolveEntryUrl("http://127.0.0.1:3000/dashboard", [{ name: "wos-session", value: "abc" }]), "http://127.0.0.1:3000/dashboard");
+  assert.equal(
+    resolveEntryUrl("http://127.0.0.1:3000/dashboard", [{ name: "wos-session", value: "abc" }]),
+    "http://127.0.0.1:3000/dashboard",
+  );
 });
 
 test("the local development origin resolves against its own base", () => {
-  assert.equal(resolveEntryUrl("http://127.0.0.1:3000", [{ name: "wos-session", value: "abc" }]), "http://127.0.0.1:3000/dashboard");
+  assert.equal(
+    resolveEntryUrl("http://127.0.0.1:3000", [{ name: "wos-session", value: "abc" }]),
+    "http://127.0.0.1:3000/dashboard",
+  );
   assert.equal(resolveEntryUrl("http://127.0.0.1:3000", []), "http://127.0.0.1:3000");
 });
 

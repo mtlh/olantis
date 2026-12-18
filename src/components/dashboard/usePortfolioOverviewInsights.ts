@@ -99,8 +99,9 @@ export function usePortfolioOverviewInsights({
     if (defer) return [];
     const portfolioById = new Map(portfolios.map((portfolio) => [portfolio.id, portfolio]));
     const providerById = new Map(providers.map((provider) => [provider.id, provider]));
-    const resolveProviderId = (holding: Holding) => holding.providerId
-      ?? (holding.portfolioId ? portfolioById.get(holding.portfolioId)?.providerId ?? null : null);
+    const resolveProviderId = (holding: Holding) =>
+      holding.providerId ??
+      (holding.portfolioId ? (portfolioById.get(holding.portfolioId)?.providerId ?? null) : null);
     const resolveAccountId = (holding: Holding) => {
       if (holding.accountId) return holding.accountId;
       const providerId = resolveProviderId(holding);
@@ -127,7 +128,12 @@ export function usePortfolioOverviewInsights({
     };
     const buckets = new Map<string, AccountBucket>();
     for (const account of accounts) {
-      buckets.set(account.id, { total: emptyTotals(), byProvider: new Map(), byPortfolio: new Map(), ungrouped: emptyTotals() });
+      buckets.set(account.id, {
+        total: emptyTotals(),
+        byProvider: new Map(),
+        byPortfolio: new Map(),
+        ungrouped: emptyTotals(),
+      });
     }
     for (const holding of allHoldings) {
       const accountId = resolveAccountId(holding);
@@ -139,67 +145,79 @@ export function usePortfolioOverviewInsights({
       const providerId = resolveProviderId(holding);
       if (providerId) {
         let totals = bucket.byProvider.get(providerId);
-        if (!totals) bucket.byProvider.set(providerId, totals = emptyTotals());
+        if (!totals) bucket.byProvider.set(providerId, (totals = emptyTotals()));
         addTo(totals, holding);
       }
       if (holding.portfolioId) {
         let totals = bucket.byPortfolio.get(holding.portfolioId);
-        if (!totals) bucket.byPortfolio.set(holding.portfolioId, totals = emptyTotals());
+        if (!totals) bucket.byPortfolio.set(holding.portfolioId, (totals = emptyTotals()));
         addTo(totals, holding);
       }
       if (!holding.portfolioId && !holding.providerId) addTo(bucket.ungrouped, holding);
     }
 
-    return accounts.map((account) => {
-      const bucket = buckets.get(account.id) ?? { total: emptyTotals(), byProvider: new Map(), byPortfolio: new Map(), ungrouped: emptyTotals() };
-      const children: AccountBreakdownChild[] = [
-        ...providers.filter((provider) => provider.accountId === account.id).map((provider) => {
-          const totals = bucket.byProvider.get(provider.id);
-          return {
-            id: provider.id,
-            name: provider.name,
-            icon: provider.icon,
-            kind: "provider" as const,
-            value: totals?.value ?? 0,
-            gain: (totals?.value ?? 0) - (totals?.cost ?? 0),
-          };
-        }),
-        ...portfolios.filter((portfolio) => portfolio.accountId === account.id && !portfolio.providerId).map((portfolio) => {
-          const totals = bucket.byPortfolio.get(portfolio.id);
-          return {
-            id: portfolio.id,
-            name: portfolio.name,
-            kind: "portfolio" as const,
-            value: totals?.value ?? 0,
-            gain: (totals?.value ?? 0) - (totals?.cost ?? 0),
-          };
-        }),
-      ].sort((a, b) => b.value - a.value);
+    return accounts
+      .map((account) => {
+        const bucket = buckets.get(account.id) ?? {
+          total: emptyTotals(),
+          byProvider: new Map(),
+          byPortfolio: new Map(),
+          ungrouped: emptyTotals(),
+        };
+        const children: AccountBreakdownChild[] = [
+          ...providers
+            .filter((provider) => provider.accountId === account.id)
+            .map((provider) => {
+              const totals = bucket.byProvider.get(provider.id);
+              return {
+                id: provider.id,
+                name: provider.name,
+                icon: provider.icon,
+                kind: "provider" as const,
+                value: totals?.value ?? 0,
+                gain: (totals?.value ?? 0) - (totals?.cost ?? 0),
+              };
+            }),
+          ...portfolios
+            .filter((portfolio) => portfolio.accountId === account.id && !portfolio.providerId)
+            .map((portfolio) => {
+              const totals = bucket.byPortfolio.get(portfolio.id);
+              return {
+                id: portfolio.id,
+                name: portfolio.name,
+                kind: "portfolio" as const,
+                value: totals?.value ?? 0,
+                gain: (totals?.value ?? 0) - (totals?.cost ?? 0),
+              };
+            }),
+        ].sort((a, b) => b.value - a.value);
 
-      if (bucket.ungrouped.count) {
-        children.push({
+        if (bucket.ungrouped.count) {
+          children.push({
+            id: account.id,
+            name: "Direct holdings",
+            kind: "direct",
+            value: bucket.ungrouped.value,
+            gain: bucket.ungrouped.value - bucket.ungrouped.cost,
+          });
+        }
+        return {
           id: account.id,
-          name: "Direct holdings",
-          kind: "direct",
-          value: bucket.ungrouped.value,
-          gain: bucket.ungrouped.value - bucket.ungrouped.cost,
-        });
-      }
-      return {
-        id: account.id,
-        name: account.name,
-        value: bucket.total.value,
-        gain: bucket.total.value - bucket.total.cost,
-        children,
-      };
-    }).sort((a, b) => b.value - a.value);
+          name: account.name,
+          value: bucket.total.value,
+          gain: bucket.total.value - bucket.total.cost,
+          children,
+        };
+      })
+      .sort((a, b) => b.value - a.value);
   }, [accounts, allHoldings, defer, fxRates, portfolios, providers]);
 
   const insights = useMemo<OverviewPositionInsights>(() => {
     if (defer) return EMPTY_INSIGHTS;
     const byId = new Map<string, { holding: Holding; portfolioName: string }>();
     for (const portfolio of portfolios) {
-      for (const holding of portfolio.holdings) byId.set(holding.id, { holding, portfolioName: portfolio.name });
+      for (const holding of portfolio.holdings)
+        byId.set(holding.id, { holding, portfolioName: portfolio.name });
     }
     for (const holding of directHoldings) {
       if (!byId.has(holding.id)) byId.set(holding.id, { holding, portfolioName: "Direct holding" });
@@ -257,8 +275,14 @@ export function usePortfolioOverviewInsights({
       return change ? [{ ...position, change }] : [];
     });
     return {
-      strongest: movers.reduce<PositionMover | null>((best, item) => !best || item.change.amount > best.change.amount ? item : best, null),
-      weakest: movers.reduce<PositionMover | null>((worst, item) => !worst || item.change.amount < worst.change.amount ? item : worst, null),
+      strongest: movers.reduce<PositionMover | null>(
+        (best, item) => (!best || item.change.amount > best.change.amount ? item : best),
+        null,
+      ),
+      weakest: movers.reduce<PositionMover | null>(
+        (worst, item) => (!worst || item.change.amount < worst.change.amount ? item : worst),
+        null,
+      ),
     };
   }, [defer, deferredRange, insights.positions, moverChanges]);
 

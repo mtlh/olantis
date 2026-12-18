@@ -116,25 +116,33 @@ export function PerformanceSidebarPanel({
 }) {
   const totalVisible = !hiddenSeries.has("total");
   const totalCount = series.length + 1;
-  const shownCount = (totalVisible ? 1 : 0) + series.filter((item) => !hiddenSeries.has(item.key)).length;
-  const hiddenSeriesCount = (totalVisible ? 0 : 1) + series.filter((item) => hiddenSeries.has(item.key)).length;
+  const shownCount =
+    (totalVisible ? 1 : 0) + series.filter((item) => !hiddenSeries.has(item.key)).length;
+  const hiddenSeriesCount =
+    (totalVisible ? 0 : 1) + series.filter((item) => hiddenSeries.has(item.key)).length;
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
   const showTotal = needle === "" || matches("Total portfolio");
   const totalChange = changes.total ?? null;
-  const visibleSeries = needle === ""
-    ? series
-    : series.filter((item) => matches(item.name) || (item.provider != null && matches(item.provider.name)));
-  const visibleBenchmarks = needle === ""
-    ? BENCHMARK_OPTIONS
-    : BENCHMARK_OPTIONS.filter((option) => (
-      matches(option.label)
-      || matches(option.value)
-      || (option.brand != null && matches(option.brand.name))
-    ));
+  const visibleSeries =
+    needle === ""
+      ? series
+      : series.filter(
+          (item) => matches(item.name) || (item.provider != null && matches(item.provider.name)),
+        );
+  const visibleBenchmarks =
+    needle === ""
+      ? BENCHMARK_OPTIONS
+      : BENCHMARK_OPTIONS.filter(
+          (option) =>
+            matches(option.label) ||
+            matches(option.value) ||
+            (option.brand != null && matches(option.brand.name)),
+        );
   const hasScopeMatches = showTotal || visibleSeries.length > 0;
   const hasMatches = hasScopeMatches || visibleBenchmarks.length > 0;
-  const selectedBenchmark = BENCHMARK_OPTIONS.find((option) => option.value === benchmark) ?? BENCHMARK_OPTIONS[0];
+  const selectedBenchmark =
+    BENCHMARK_OPTIONS.find((option) => option.value === benchmark) ?? BENCHMARK_OPTIONS[0];
 
   const cycleBenchmark = () => {
     const current = BENCHMARK_OPTIONS.findIndex((option) => option.value === benchmark);
@@ -191,15 +199,23 @@ export function PerformanceSidebarPanel({
         <PanelEmpty
           title={`No series or benchmarks match “${query.trim()}”`}
           description="Try a portfolio name, ticker or benchmark such as VWRL."
-          action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+          action={
+            <Button variant="ghost" size="sm" onClick={onClearQuery}>
+              Clear search
+            </Button>
+          }
         />
       ) : (
         <>
           {visibleBenchmarks.length > 0 && (
             <section className={cn(hasScopeMatches && "mb-5")} aria-label="Benchmark">
               <div className="mb-1.5 flex min-h-5 items-center gap-2 px-1">
-                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">Benchmark</span>
-                <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">Price only</span>
+                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                  Benchmark
+                </span>
+                <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">
+                  Price only
+                </span>
               </div>
 
               <Select
@@ -213,9 +229,14 @@ export function PerformanceSidebarPanel({
                   className="h-9 w-full justify-start gap-2 rounded-lg border-white/[0.08] bg-white/[0.03] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.06] focus-visible:border-white/25 focus-visible:ring-white/15 data-[popup-open]:border-white/20 data-[popup-open]:bg-white/[0.06]"
                 >
                   <BenchmarkIcon option={selectedBenchmark} size={20} />
-                  <span className="min-w-0 flex-1 truncate text-left">{selectedBenchmark.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    {selectedBenchmark.label}
+                  </span>
                 </SelectTrigger>
-                <SelectContent align="start" className="border border-white/10 bg-zinc-900 text-white">
+                <SelectContent
+                  align="start"
+                  className="border border-white/10 bg-zinc-900 text-white"
+                >
                   {visibleBenchmarks.map((option) => (
                     <SelectItem
                       key={option.value}
@@ -234,7 +255,9 @@ export function PerformanceSidebarPanel({
           {hasScopeMatches && (
             <section aria-label="Chart series">
               <div className="mb-2 flex min-h-5 items-center gap-2 px-1">
-                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-200">Scope</span>
+                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-200">
+                  Scope
+                </span>
                 <span className="min-w-0 flex-1 truncate text-right text-[11px] tabular-nums text-zinc-500">
                   {shownCount} of {totalCount} shown
                 </span>
@@ -248,7 +271,10 @@ export function PerformanceSidebarPanel({
                     aria-checked={totalVisible}
                     aria-label="Total portfolio on chart"
                     onClick={() => onToggleSeries("total")}
-                    className={cn("gap-2.5 px-2.5 py-2.5", !totalVisible && "opacity-55 hover:opacity-100")}
+                    className={cn(
+                      "gap-2.5 px-2.5 py-2.5",
+                      !totalVisible && "opacity-55 hover:opacity-100",
+                    )}
                   >
                     <span
                       aria-hidden="true"
@@ -257,10 +283,12 @@ export function PerformanceSidebarPanel({
                       <TrendingUp className="h-3.5 w-3.5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cn(
-                        "block truncate text-[13px] font-medium",
-                        totalVisible ? "text-zinc-100" : "text-zinc-400",
-                      )}>
+                      <span
+                        className={cn(
+                          "block truncate text-[13px] font-medium",
+                          totalVisible ? "text-zinc-100" : "text-zinc-400",
+                        )}
+                      >
                         Total portfolio
                       </span>
                       <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
@@ -290,14 +318,19 @@ export function PerformanceSidebarPanel({
                       aria-checked={visible}
                       aria-label={`${item.name} on chart`}
                       onClick={() => onToggleSeries(item.key)}
-                      className={cn("gap-2 px-2 py-2.5", !visible && "opacity-55 hover:opacity-100")}
+                      className={cn(
+                        "gap-2 px-2 py-2.5",
+                        !visible && "opacity-55 hover:opacity-100",
+                      )}
                     >
                       <ProviderMark provider={item.provider} />
                       <span className="min-w-0 flex-1">
-                        <span className={cn(
-                          "block truncate text-[13px] font-medium",
-                          visible ? "text-zinc-100" : "text-zinc-400",
-                        )}>
+                        <span
+                          className={cn(
+                            "block truncate text-[13px] font-medium",
+                            visible ? "text-zinc-100" : "text-zinc-400",
+                          )}
+                        >
                           {item.name}
                         </span>
                         <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
@@ -329,7 +362,10 @@ export function PerformanceSidebarPanel({
         </>
       )}
 
-      <PanelNote>Range, zoom and the chart stay on the page. Hiding a series here removes it from the chart and its summary.</PanelNote>
+      <PanelNote>
+        Range, zoom and the chart stay on the page. Hiding a series here removes it from the chart
+        and its summary.
+      </PanelNote>
     </div>
   );
 }

@@ -39,7 +39,12 @@ export function DialogActions({
       <Button type="button" variant="ghost" onClick={onCancel} disabled={saving}>
         {cancelLabel}
       </Button>
-      <Button type="button" onClick={onSubmit} disabled={saving || disabled} className={submitClassName}>
+      <Button
+        type="button"
+        onClick={onSubmit}
+        disabled={saving || disabled}
+        className={submitClassName}
+      >
         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : submitIcon}
         {saving ? savingLabel : submitLabel}
       </Button>

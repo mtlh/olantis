@@ -9,14 +9,10 @@ export const METRIC_LABEL = "text-[11px] font-normal text-zinc-500";
 export const METRIC_SUB = "mt-1 text-[11px] leading-snug text-zinc-500";
 
 export type MetricStripVariant =
-  | "performance"
-  | "watchlist"
-  | "settings"
-  | "goals"
-  | "goals-empty"
-  | "retirement";
+  "performance" | "watchlist" | "settings" | "goals" | "goals-empty" | "retirement";
 
-const STRIP_BASE = "grid grid-cols-2 gap-x-6 gap-y-5 border-y border-white/[0.06] py-4 sm:gap-x-10 lg:gap-0";
+const STRIP_BASE =
+  "grid grid-cols-2 gap-x-6 gap-y-5 border-y border-white/[0.06] py-4 sm:gap-x-10 lg:gap-0";
 
 const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
   performance: "sm:grid-cols-3 lg:grid-cols-[1.35fr_1fr_1fr_1fr]",
@@ -28,13 +24,7 @@ const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
 };
 
 export type MetricPosition =
-  | "none"
-  | "first"
-  | "middle"
-  | "last"
-  | "tight-first"
-  | "tight-middle"
-  | "tight-last";
+  "none" | "first" | "middle" | "last" | "tight-first" | "tight-middle" | "tight-last";
 
 /** The divider treatment that turns sibling metrics into one band. */
 const POSITION_CLASSES: Record<MetricPosition, string> = {
@@ -64,7 +54,12 @@ type MetricStripProps = ComponentProps<"div"> & { variant?: MetricStripVariant }
  * identical across pages. Portfolio/account/provider/holding pages use
  * `SummaryHeader` instead.
  */
-export function MetricStrip({ variant = "performance", className, children, ...props }: MetricStripProps) {
+export function MetricStrip({
+  variant = "performance",
+  className,
+  children,
+  ...props
+}: MetricStripProps) {
   return (
     <div className={cn(STRIP_BASE, STRIP_VARIANTS[variant], className)} {...props}>
       {children}
@@ -110,11 +105,28 @@ export function Metric({
   title,
 }: MetricProps) {
   return (
-    <div className={cn("min-w-0", wide && "col-span-2 lg:col-span-1", POSITION_CLASSES[position], className)}>
+    <div
+      className={cn(
+        "min-w-0",
+        wide && "col-span-2 lg:col-span-1",
+        POSITION_CLASSES[position],
+        className,
+      )}
+    >
       <div className="flex h-full min-w-0 flex-col">
-        <div className={cn(METRIC_LABEL, labelClassName)} title={typeof label === "string" ? title : undefined}>{label}</div>
+        <div
+          className={cn(METRIC_LABEL, labelClassName)}
+          title={typeof label === "string" ? title : undefined}
+        >
+          {label}
+        </div>
         {sub != null && (
-          <div className={cn(METRIC_SUB, subClassName)} title={typeof sub === "string" ? sub : undefined}>{sub}</div>
+          <div
+            className={cn(METRIC_SUB, subClassName)}
+            title={typeof sub === "string" ? sub : undefined}
+          >
+            {sub}
+          </div>
         )}
         <div className={cn(VALUE_CLASSES[size], tone, valueClassName)}>{value}</div>
       </div>
@@ -144,7 +156,14 @@ export function MetricSkeleton({
 }) {
   const valueSize = size ?? (emphasis ? "hero" : "default");
   return (
-    <div className={cn("min-w-0", wide && "col-span-2 lg:col-span-1", POSITION_CLASSES[position], className)}>
+    <div
+      className={cn(
+        "min-w-0",
+        wide && "col-span-2 lg:col-span-1",
+        POSITION_CLASSES[position],
+        className,
+      )}
+    >
       <div className="flex h-full min-w-0 flex-col">
         <div className={METRIC_LABEL}>
           <InlineSkeleton className="h-[0.75em] w-20 bg-white/[0.05]" />

@@ -46,7 +46,9 @@ desktop.isAppReady().then((ready) => {
 });
 
 document.getElementById("minimize-button").addEventListener("click", () => desktop.minimize());
-document.getElementById("maximize-button").addEventListener("click", () => desktop.toggleMaximize());
+document
+  .getElementById("maximize-button")
+  .addEventListener("click", () => desktop.toggleMaximize());
 document.getElementById("close-button").addEventListener("click", () => desktop.close());
 
 const maximizeButton = document.getElementById("maximize-button");

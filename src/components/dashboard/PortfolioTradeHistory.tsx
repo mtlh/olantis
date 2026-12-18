@@ -16,7 +16,13 @@ type PortfolioTradeHistoryProps = {
   onDelete: (transactionId: string) => void;
 };
 
-export function PortfolioTradeHistory({ holdings, transactions, dateFormat, onTrade, onDelete }: PortfolioTradeHistoryProps) {
+export function PortfolioTradeHistory({
+  holdings,
+  transactions,
+  dateFormat,
+  onTrade,
+  onDelete,
+}: PortfolioTradeHistoryProps) {
   return (
     <section aria-labelledby="trade-history-heading">
       <SectionHeading
@@ -31,12 +37,30 @@ export function PortfolioTradeHistory({ holdings, transactions, dateFormat, onTr
           bordered
           title="No trades yet"
           description="Open a holding to record a buy or sell."
-          action={holdings.length === 1 && (
-            <>
-              <Button type="button" size="sm" variant="ghost" className="text-zinc-400 hover:bg-white/[0.05] hover:text-white" onClick={() => onTrade(holdings[0], "buy")}><Plus className="h-3.5 w-3.5" /> Buy {holdings[0].symbol}</Button>
-              <Button type="button" size="sm" variant="ghost" className="text-zinc-400 hover:bg-white/[0.05] hover:text-white" onClick={() => onTrade(holdings[0], "sell")}><Minus className="h-3.5 w-3.5" /> Sell {holdings[0].symbol}</Button>
-            </>
-          )}
+          action={
+            holdings.length === 1 && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-zinc-400 hover:bg-white/[0.05] hover:text-white"
+                  onClick={() => onTrade(holdings[0], "buy")}
+                >
+                  <Plus className="h-3.5 w-3.5" /> Buy {holdings[0].symbol}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-zinc-400 hover:bg-white/[0.05] hover:text-white"
+                  onClick={() => onTrade(holdings[0], "sell")}
+                >
+                  <Minus className="h-3.5 w-3.5" /> Sell {holdings[0].symbol}
+                </Button>
+              </>
+            )
+          }
         />
       ) : (
         <div className="max-h-[320px] divide-y divide-white/[0.05] overflow-auto border-y border-white/[0.06]">

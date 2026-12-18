@@ -111,7 +111,14 @@ const SAFE_ATTRIBUTE_KEYS = new Set([
   "olantis.outcome",
 ]);
 
-const URL_ATTRIBUTE_KEYS = new Set(["http.url", "url.full", "url.path", "http.target", "url.origin", "http.route"]);
+const URL_ATTRIBUTE_KEYS = new Set([
+  "http.url",
+  "url.full",
+  "url.path",
+  "http.target",
+  "url.origin",
+  "http.route",
+]);
 const PATH_ONLY_ATTRIBUTE_KEYS = new Set(["http.target", "http.route", "url.path"]);
 const URL_IN_TEXT = /https?:\/\/[^\s"'<>]+/gi;
 
@@ -169,8 +176,10 @@ function attributeStatus(attributes: Attributes): number | undefined {
 }
 
 function hasRoute(attributes: Attributes): boolean {
-  return attributeString(attributes, "http.route") !== undefined ||
-    attributeString(attributes, "next.route") !== undefined;
+  return (
+    attributeString(attributes, "http.route") !== undefined ||
+    attributeString(attributes, "next.route") !== undefined
+  );
 }
 
 function isFailureSpan(span: SpanQualityInput): boolean {
@@ -341,11 +350,12 @@ export function parseResourceAttributes(env: TelemetryEnv): Record<string, strin
   }
   const configuredName = env.OTEL_SERVICE_NAME?.trim();
   const resourceName = attributes["service.name"];
-  const serviceName = configuredName && configuredName.length > 0
-    ? configuredName
-    : resourceName && resourceName.length > 0
-      ? resourceName
-      : DEFAULT_SERVICE_NAME;
+  const serviceName =
+    configuredName && configuredName.length > 0
+      ? configuredName
+      : resourceName && resourceName.length > 0
+        ? resourceName
+        : DEFAULT_SERVICE_NAME;
   attributes["service.name"] = serviceName;
   return attributes;
 }
@@ -373,7 +383,9 @@ export function buildTelemetryConfig(env: TelemetryEnv): TelemetryConfig | null 
 
   const protocol = (env.OTEL_EXPORTER_OTLP_PROTOCOL ?? "http/json").trim().toLowerCase();
   if (protocol !== "http/json") {
-    console.warn(`[telemetry] unsupported OTLP protocol "${protocol}"; pulse-trace requires http/json. Tracing disabled.`);
+    console.warn(
+      `[telemetry] unsupported OTLP protocol "${protocol}"; pulse-trace requires http/json. Tracing disabled.`,
+    );
     return null;
   }
 
@@ -389,7 +401,11 @@ export function buildTelemetryConfig(env: TelemetryEnv): TelemetryConfig | null 
   }
 
   const resourceAttributes = parseResourceAttributes(env);
-  const compressionRaw = (env.OTEL_EXPORTER_OTLP_TRACES_COMPRESSION ?? env.OTEL_EXPORTER_OTLP_COMPRESSION ?? "none")
+  const compressionRaw = (
+    env.OTEL_EXPORTER_OTLP_TRACES_COMPRESSION ??
+    env.OTEL_EXPORTER_OTLP_COMPRESSION ??
+    "none"
+  )
     .trim()
     .toLowerCase();
   const maxQueueSize = positiveInt(env.OTEL_BSP_MAX_QUEUE_SIZE, 2048);
@@ -460,7 +476,8 @@ function sanitizeAttributeValue(key: string, value: unknown): SafeAttributeValue
     if (items.every((item): item is string => typeof item === "string")) {
       return items.map((item) => truncate(sanitizeText(item), MAX_ATTRIBUTE_LENGTH));
     }
-    if (items.every((item): item is number => typeof item === "number" && Number.isFinite(item))) return items;
+    if (items.every((item): item is number => typeof item === "number" && Number.isFinite(item)))
+      return items;
     if (items.every((item): item is boolean => typeof item === "boolean")) return items;
   }
   return undefined;
@@ -486,7 +503,9 @@ export function sanitizeSpanName(name: string): string {
   return safe || "(unnamed)";
 }
 
-export function sanitizeSpanStatus(status: { code?: number; message?: string } | undefined): { code: number } {
+export function sanitizeSpanStatus(status: { code?: number; message?: string } | undefined): {
+  code: number;
+} {
   return { code: status?.code ?? 0 };
 }
 
@@ -593,9 +612,7 @@ class TraceGroupSpanProcessor implements SpanProcessor {
 
     const parentSpanId = span.parentSpanContext?.spanId;
     const isRoot =
-      !parentSpanId ||
-      /^0+$/.test(parentSpanId) ||
-      parentSpanId === spanContext.spanId;
+      !parentSpanId || /^0+$/.test(parentSpanId) || parentSpanId === spanContext.spanId;
     if (isRoot && !group.rootEnded) {
       group.rootEnded = true;
       this.armGroupTimer(traceId, group, this.rootSettleMillis);
@@ -744,15 +761,7 @@ export async function withSpan<T>(
 }
 
 async function startWithConfig(config: TelemetryConfig): Promise<TelemetryHandle> {
-  const [
-    api,
-    sdkTrace,
-    otlpHttp,
-    otlpBase,
-    resources,
-    asyncHooks,
-    core,
-  ] = await Promise.all([
+  const [api, sdkTrace, otlpHttp, otlpBase, resources, asyncHooks, core] = await Promise.all([
     import("@opentelemetry/api"),
     import("@opentelemetry/sdk-trace"),
     import("@opentelemetry/exporter-trace-otlp-http"),
@@ -779,7 +788,8 @@ async function startWithConfig(config: TelemetryConfig): Promise<TelemetryHandle
   const exporter = new OTLPTraceExporter({
     url: config.endpoint,
     headers: config.headers,
-    compression: config.compression === "gzip" ? CompressionAlgorithm.GZIP : CompressionAlgorithm.NONE,
+    compression:
+      config.compression === "gzip" ? CompressionAlgorithm.GZIP : CompressionAlgorithm.NONE,
     timeoutMillis: config.batch.exportTimeoutMillis,
   });
 
@@ -899,7 +909,10 @@ export async function flushTelemetry(): Promise<void> {
   try {
     await flush();
   } catch (error) {
-    console.warn("[telemetry] flush failed:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+    console.warn(
+      "[telemetry] flush failed:",
+      error instanceof Error ? error.message.slice(0, 200) : "unknown error",
+    );
   }
 }
 
@@ -909,6 +922,9 @@ export async function shutdownTelemetry(): Promise<void> {
   try {
     await shutdown();
   } catch (error) {
-    console.warn("[telemetry] shutdown failed:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+    console.warn(
+      "[telemetry] shutdown failed:",
+      error instanceof Error ? error.message.slice(0, 200) : "unknown error",
+    );
   }
 }

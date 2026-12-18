@@ -55,9 +55,15 @@ test("production without a signing key fails closed", () => {
   const production = { NODE_ENV: "production" };
   assert.equal(demoCookieSecret(production), null);
   assert.equal(signDemoSessionToken(newDemoSessionId(), production), null);
-  assert.equal(verifyDemoSessionToken("s_00000000000000000000000000000000.signature", production), null);
+  assert.equal(
+    verifyDemoSessionToken("s_00000000000000000000000000000000.signature", production),
+    null,
+  );
   // The WorkOS cookie password already in the deployment is an acceptable key.
-  const productionWithWorkos = { NODE_ENV: "production", WORKOS_COOKIE_PASSWORD: "workos-cookie-password" };
+  const productionWithWorkos = {
+    NODE_ENV: "production",
+    WORKOS_COOKIE_PASSWORD: "workos-cookie-password",
+  };
   assert.equal(demoCookieSecret(productionWithWorkos), "workos-cookie-password");
   const id = newDemoSessionId();
   const token = signDemoSessionToken(id, productionWithWorkos);

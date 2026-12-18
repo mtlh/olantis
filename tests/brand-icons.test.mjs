@@ -53,8 +53,14 @@ test("brand PNGs are exact-size, fully opaque and glyph-led", async () => {
     assert.equal(result.width, size, `${file} width`);
     assert.equal(result.height, size, `${file} height`);
     assert.equal(result.transparent, 0, `${file} must be full-bleed (no transparent corners)`);
-    assert.ok(result.fill >= 0.8, `${file} glyph fills ${result.fill.toFixed(2)} of the tile width`);
-    assert.ok(result.fillY >= 0.8, `${file} glyph fills ${result.fillY.toFixed(2)} of the tile height`);
+    assert.ok(
+      result.fill >= 0.8,
+      `${file} glyph fills ${result.fill.toFixed(2)} of the tile width`,
+    );
+    assert.ok(
+      result.fillY >= 0.8,
+      `${file} glyph fills ${result.fillY.toFixed(2)} of the tile height`,
+    );
   }
 });
 

@@ -43,15 +43,29 @@ export function DeleteConfirmationDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="bg-zinc-900 border-white/10 text-white">
-        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
         <p className="text-sm text-zinc-400">{description}</p>
         {confirmationText != null && (
           <div className="space-y-2">
-            <Label htmlFor="delete-confirmation">Type <span className="text-white">{confirmationText}</span> to confirm</Label>
-            <Input id="delete-confirmation" value={input} onChange={(event) => setInput(event.target.value)} placeholder={confirmationText} autoFocus />
+            <Label htmlFor="delete-confirmation">
+              Type <span className="text-white">{confirmationText}</span> to confirm
+            </Label>
+            <Input
+              id="delete-confirmation"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder={confirmationText}
+              autoFocus
+            />
           </div>
         )}
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        {error && (
+          <p role="alert" className="text-xs text-red-300">
+            {error}
+          </p>
+        )}
         <DialogActions
           onCancel={() => onOpenChange(false)}
           onSubmit={() => void confirm()}

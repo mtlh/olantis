@@ -47,7 +47,7 @@ function ownedByUser(db: ReturnType<typeof getDb>, userId: string) {
 export function ownedHoldingsQuery(
   db: ReturnType<typeof getDb>,
   userId: string,
-  filters?: OwnedHoldingsFilters
+  filters?: OwnedHoldingsFilters,
 ) {
   const conditions = [ownedByUser(db, userId)];
   if (!filters?.includeEmpty) conditions.push(gt(holdings.shares, 0));
@@ -56,13 +56,16 @@ export function ownedHoldingsQuery(
   if (filters?.accountId) conditions.push(eq(holdings.accountId, filters.accountId));
   if (filters?.symbol) conditions.push(eq(holdings.symbol, filters.symbol.toUpperCase()));
 
-  return db.select().from(holdings).where(and(...conditions));
+  return db
+    .select()
+    .from(holdings)
+    .where(and(...conditions));
 }
 
 export async function loadOwnedHoldings(
   db: ReturnType<typeof getDb>,
   userId: string,
-  filters?: OwnedHoldingsFilters
+  filters?: OwnedHoldingsFilters,
 ): Promise<Array<typeof holdings.$inferSelect>> {
   return ownedHoldingsQuery(db, userId, filters);
 }
@@ -72,19 +75,19 @@ export async function loadOwnedHoldings(
  * is evaluated by the same SELECT, replacing the old fetch-then-probe pattern
  * (which cost up to four sequential round trips for legacy owner paths).
  */
-export function ownedHoldingQuery(
-  db: ReturnType<typeof getDb>,
-  userId: string,
-  holdingId: string,
-) {
-  return db.select().from(holdings).where(and(eq(holdings.id, holdingId), ownedByUser(db, userId))).limit(1);
+export function ownedHoldingQuery(db: ReturnType<typeof getDb>, userId: string, holdingId: string) {
+  return db
+    .select()
+    .from(holdings)
+    .where(and(eq(holdings.id, holdingId), ownedByUser(db, userId)))
+    .limit(1);
 }
 
 export async function loadOwnedHolding(
   db: ReturnType<typeof getDb>,
   userId: string,
   holdingId: string,
-): Promise<(typeof holdings.$inferSelect) | undefined> {
+): Promise<typeof holdings.$inferSelect | undefined> {
   const rows = await ownedHoldingQuery(db, userId, holdingId);
   return rows[0];
 }

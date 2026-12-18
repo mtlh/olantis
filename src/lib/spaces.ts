@@ -1,11 +1,26 @@
-import { Eye, LayoutDashboard, PiggyBank, Settings, Target, TrendingUp, type LucideIcon } from "lucide-react";
+import {
+  Eye,
+  LayoutDashboard,
+  PiggyBank,
+  Settings,
+  Target,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react";
 
 /**
  * The top-level tabs ("spaces") of the workspace. The dock is rendered from
  * this list and each space gets its own contextual sidebar panel. Adding a
  * space starts here: route match, label, icon and copy live in one entry.
  */
-export const SPACE_IDS = ["dashboard", "performance", "watchlist", "goals", "retirement", "settings"] as const;
+export const SPACE_IDS = [
+  "dashboard",
+  "performance",
+  "watchlist",
+  "goals",
+  "retirement",
+  "settings",
+] as const;
 export type SpaceId = (typeof SPACE_IDS)[number];
 
 export type SpaceDefinition = {

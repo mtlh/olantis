@@ -20,7 +20,13 @@ const MAX_LOG_FILES = 3;
  * @param {number} [options.maxFiles] Total files kept, including the live one.
  * @param {object} [options.fs]      Injectable fs, for tests.
  */
-function createLogFile({ dir, name = "main.log", maxBytes = MAX_LOG_BYTES, maxFiles = MAX_LOG_FILES, fs } = {}) {
+function createLogFile({
+  dir,
+  name = "main.log",
+  maxBytes = MAX_LOG_BYTES,
+  maxFiles = MAX_LOG_FILES,
+  fs,
+} = {}) {
   if (typeof dir !== "string" || dir.length === 0) throw new TypeError("createLogFile needs a dir");
   const fileSystem = fs ?? process.getBuiltinModule("node:fs");
   const filePath = path.join(dir, name);

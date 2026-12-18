@@ -72,32 +72,35 @@ function collectSources(
   { providers, portfolios, holdings }: WarmupInput,
   brandIconSrc: (subject: IconSubject) => string | null,
 ): string[] {
-    const out = new Set<string>();
-    const providerNames = new Map<string, string>();
-    // A provider whose mark the user replaced never renders remote artwork, so
-    // prefetching it would be a wasted request.
-    const overridden = new Set<string>();
+  const out = new Set<string>();
+  const providerNames = new Map<string, string>();
+  // A provider whose mark the user replaced never renders remote artwork, so
+  // prefetching it would be a wasted request.
+  const overridden = new Set<string>();
 
-    for (const provider of providers ?? []) {
-      if (provider.icon) {
-        overridden.add(provider.id);
-        continue;
-      }
-      providerNames.set(provider.id, provider.name);
-      const src = brandIconSrc({ provider: provider.name });
-      if (src) out.add(src);
+  for (const provider of providers ?? []) {
+    if (provider.icon) {
+      overridden.add(provider.id);
+      continue;
     }
-    for (const portfolio of portfolios ?? []) {
-      const name = portfolio.providerId && !overridden.has(portfolio.providerId) ? providerNames.get(portfolio.providerId) : null;
-      if (!name) continue;
-      const src = brandIconSrc({ provider: name });
-      if (src) out.add(src);
-    }
-    for (const holding of holdings ?? []) {
-      const src = brandIconSrc(holding);
-      if (src) out.add(src);
-    }
-    return [...out];
+    providerNames.set(provider.id, provider.name);
+    const src = brandIconSrc({ provider: provider.name });
+    if (src) out.add(src);
+  }
+  for (const portfolio of portfolios ?? []) {
+    const name =
+      portfolio.providerId && !overridden.has(portfolio.providerId)
+        ? providerNames.get(portfolio.providerId)
+        : null;
+    if (!name) continue;
+    const src = brandIconSrc({ provider: name });
+    if (src) out.add(src);
+  }
+  for (const holding of holdings ?? []) {
+    const src = brandIconSrc(holding);
+    if (src) out.add(src);
+  }
+  return [...out];
 }
 
 export function useBrandIconWarmup({ providers, portfolios, holdings }: WarmupInput) {
@@ -108,9 +111,12 @@ export function useBrandIconWarmup({ providers, portfolios, holdings }: WarmupIn
     // first paint and hydration pay for; the marks still load on demand.
     const run = () => {
       if (cancelled) return;
-      void import("@/lib/brands").then(({ brandIconSrc }) => {
-        if (!cancelled) warmBrandIcons(collectSources({ providers, portfolios, holdings }, brandIconSrc));
-      }).catch(() => {});
+      void import("@/lib/brands")
+        .then(({ brandIconSrc }) => {
+          if (!cancelled)
+            warmBrandIcons(collectSources({ providers, portfolios, holdings }, brandIconSrc));
+        })
+        .catch(() => {});
     };
 
     const win = window as Omit<Window, "requestIdleCallback" | "cancelIdleCallback"> & {

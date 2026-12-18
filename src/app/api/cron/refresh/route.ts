@@ -3,7 +3,13 @@ import { fetchQuotes, fetchSectors, lookupQuote } from "@/lib/yahoo";
 import { getDb } from "@/lib/db";
 import { holdings, portfolios } from "@/lib/db/schema";
 import { sql } from "drizzle-orm";
-import { isCashSymbol, quoteKey, todayISODate, withDefaultFxRates, DEFAULT_FX_RATES } from "@/lib/format";
+import {
+  isCashSymbol,
+  quoteKey,
+  todayISODate,
+  withDefaultFxRates,
+  DEFAULT_FX_RATES,
+} from "@/lib/format";
 import { buildCronSnapshotRows } from "@/lib/cron-snapshots";
 import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
@@ -34,11 +40,20 @@ function isAuthed(req: Request) {
   return timingSafeEqual(a, b);
 }
 
-async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: string }>; force?: boolean }) {
+async function doRefresh(body: {
+  symbols?: Array<{ symbol: string; exchange?: string }>;
+  force?: boolean;
+}) {
   const db = getDb();
-  try { await refreshFxRates(); } catch { /* retain the most recent stored rates */ }
+  try {
+    await refreshFxRates();
+  } catch {
+    /* retain the most recent stored rates */
+  }
   let fxRates = DEFAULT_FX_RATES;
-  try { fxRates = withDefaultFxRates((await getLatestFxRates()).rates); } catch {}
+  try {
+    fxRates = withDefaultFxRates((await getLatestFxRates()).rates);
+  } catch {}
 
   let symbols = body.symbols ?? [];
   // Every tenant is refreshed, demo sessions included. Leaving demo prices
@@ -49,14 +64,21 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
     db.select().from(holdings),
     db.select().from(portfolios),
   ]);
-  const manualPortfolioIds = new Set(allPortfolios.filter((p) => p.type === "manual").map((p) => p.id));
-  const refreshableHoldings = targetHoldings.filter((h) => !h.portfolioId || !manualPortfolioIds.has(h.portfolioId));
+  const manualPortfolioIds = new Set(
+    allPortfolios.filter((p) => p.type === "manual").map((p) => p.id),
+  );
+  const refreshableHoldings = targetHoldings.filter(
+    (h) => !h.portfolioId || !manualPortfolioIds.has(h.portfolioId),
+  );
 
   if (!symbols.length) {
     const map = new Map<string, { symbol: string; exchange?: string }>();
     for (const h of refreshableHoldings) {
       if (isCashSymbol(h.symbol)) continue;
-      map.set(quoteKey(h.symbol, h.exchange), { symbol: h.symbol, exchange: h.exchange ?? undefined });
+      map.set(quoteKey(h.symbol, h.exchange), {
+        symbol: h.symbol,
+        exchange: h.exchange ?? undefined,
+      });
     }
     symbols = [...map.values()];
   }
@@ -68,7 +90,15 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
     } catch {
       /* keep the refresh success response */
     }
-    return { success: true, symbolsUpdated: 0, skipped: 0, failed: [], updatedAt: new Date().toISOString(), message: "No holdings", backfill };
+    return {
+      success: true,
+      symbolsUpdated: 0,
+      skipped: 0,
+      failed: [],
+      updatedAt: new Date().toISOString(),
+      message: "No holdings",
+      backfill,
+    };
   }
 
   let quotes: Record<string, { price: number; currency: string } | undefined> = {};
@@ -81,20 +111,35 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
   const applied = new Map<string, { price: number; currency: string }>();
   let updated = 0;
   let skipped = 0;
-  const failed = symbols.filter((s) => !lookupQuote(quotes, s.symbol, s.exchange)).map((s) => s.symbol);
+  const failed = symbols
+    .filter((s) => !lookupQuote(quotes, s.symbol, s.exchange))
+    .map((s) => s.symbol);
 
   const toUpdate: Array<{ id: string; price: number; currency: string; ts: number }> = [];
   for (const h of refreshableHoldings) {
-    if (isCashSymbol(h.symbol)) { skipped++; continue; }
+    if (isCashSymbol(h.symbol)) {
+      skipped++;
+      continue;
+    }
     const q = lookupQuote(quotes, h.symbol, h.exchange);
     if (!q) continue;
-    if (!body.force && h.lastRefreshedAt && refreshedOnUTCDay(h.lastRefreshedAt, today)) { skipped++; continue; }
+    if (!body.force && h.lastRefreshedAt && refreshedOnUTCDay(h.lastRefreshedAt, today)) {
+      skipped++;
+      continue;
+    }
     toUpdate.push({ id: h.id, price: q.price, currency: q.currency, ts: unixNow });
     applied.set(h.id, { price: q.price, currency: q.currency });
     updated++;
   }
   if (toUpdate.length) {
-    await db.execute(sql`UPDATE holdings SET current_price = v.price, currency = v.currency, last_refreshed_at = v.ts FROM (VALUES ${sql.join(toUpdate.map((u) => sql`(${u.id}::text, ${u.price}::numeric, ${u.currency}::text, ${u.ts}::integer)`), sql`, `)}) AS v(id, price, currency, ts) WHERE holdings.id = v.id`);
+    await db.execute(
+      sql`UPDATE holdings SET current_price = v.price, currency = v.currency, last_refreshed_at = v.ts FROM (VALUES ${sql.join(
+        toUpdate.map(
+          (u) => sql`(${u.id}::text, ${u.price}::numeric, ${u.currency}::text, ${u.ts}::integer)`,
+        ),
+        sql`, `,
+      )}) AS v(id, price, currency, ts) WHERE holdings.id = v.id`,
+    );
   }
 
   const refreshedHoldings = targetHoldings.map((h) => {
@@ -122,7 +167,12 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
       const sectors = await fetchSectors([...missingSector.values()]);
       const rows = Object.entries(sectors).filter(([, sector]) => Boolean(sector));
       if (rows.length) {
-        await db.execute(sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(rows.map(([symbol, sector]) => sql`(${symbol}::text, ${sector}::text)`), sql`, `)}) AS v(symbol, sector) WHERE upper(holdings.symbol) = v.symbol AND (holdings.sector IS NULL OR btrim(holdings.sector) = '')`);
+        await db.execute(
+          sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(
+            rows.map(([symbol, sector]) => sql`(${symbol}::text, ${sector}::text)`),
+            sql`, `,
+          )}) AS v(symbol, sector) WHERE upper(holdings.symbol) = v.symbol AND (holdings.sector IS NULL OR btrim(holdings.sector) = '')`,
+        );
         sectorsFilled = rows.length;
       }
     } catch {
@@ -140,7 +190,15 @@ async function doRefresh(body: { symbols?: Array<{ symbol: string; exchange?: st
     /* history backfill must never fail the daily refresh */
   }
 
-  return { success: true, symbolsUpdated: updated, skipped, sectorsFilled, failed: [...new Set(failed)], updatedAt: new Date().toISOString(), backfill };
+  return {
+    success: true,
+    symbolsUpdated: updated,
+    skipped,
+    sectorsFilled,
+    failed: [...new Set(failed)],
+    updatedAt: new Date().toISOString(),
+    backfill,
+  };
 }
 
 async function createSnapshots(
@@ -185,14 +243,18 @@ async function createSnapshots(
 }
 
 async function POST_unwrapped(req: Request) {
-  if (!isAuthed(req)) return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
+  if (!isAuthed(req))
+    return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
   let body: { symbols?: Array<{ symbol: string; exchange?: string }>; force?: boolean } = {};
-  try { body = await req.json(); } catch {}
+  try {
+    body = await req.json();
+  } catch {}
   return Response.json(await doRefresh(body));
 }
 
 async function GET_unwrapped(req: Request) {
-  if (!isAuthed(req)) return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
+  if (!isAuthed(req))
+    return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
   const s = searchParams.get("symbol");
   if (s) {

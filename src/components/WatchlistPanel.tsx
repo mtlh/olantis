@@ -2,11 +2,27 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Maximize2, RefreshCw } from "lucide-react";
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { chartDateLabel, evenAxisTicks, fmtPct, lookupQuote, percentAxisTick, pluralWord } from "@/lib/format";
+import {
+  chartDateLabel,
+  evenAxisTicks,
+  fmtPct,
+  lookupQuote,
+  percentAxisTick,
+  pluralWord,
+} from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { useChartAnimation } from "@/lib/use-chart-animation";
@@ -47,7 +63,13 @@ type WatchlistChartProps = {
 
 // One plot for every visible symbol, normalised to percent change so shares
 // with different price levels can be compared on the same axis.
-function WatchlistChart({ data, series, loading, emptyMessage, heightClassName }: WatchlistChartProps) {
+function WatchlistChart({
+  data,
+  series,
+  loading,
+  emptyMessage,
+  heightClassName,
+}: WatchlistChartProps) {
   const animateSeries = useChartAnimation(data.length);
   const axisValues = useMemo(() => {
     const values = [0];
@@ -62,16 +84,30 @@ function WatchlistChart({ data, series, loading, emptyMessage, heightClassName }
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
 
   return (
-    <div className={cn(heightClassName, "w-full select-none")} role="img" aria-label="Watchlist performance chart">
+    <div
+      className={cn(heightClassName, "w-full select-none")}
+      role="img"
+      aria-label="Watchlist performance chart"
+    >
       {loading ? (
-        <div className="grid h-full place-items-center text-xs text-zinc-400">Loading price history…</div>
+        <div className="grid h-full place-items-center text-xs text-zinc-400">
+          Loading price history…
+        </div>
       ) : series.length === 0 || data.length === 0 ? (
-        <div className="grid h-full place-items-center px-6 text-center text-xs text-zinc-400">{emptyMessage}</div>
+        <div className="grid h-full place-items-center px-6 text-center text-xs text-zinc-400">
+          {emptyMessage}
+        </div>
       ) : (
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} syncWithTicks />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} minTickGap={32} />
+            <XAxis
+              dataKey="label"
+              tick={{ fontSize: 11, fill: "#8b8b94" }}
+              axisLine={false}
+              tickLine={false}
+              minTickGap={32}
+            />
             <YAxis
               domain={axis?.domain ?? ["auto", "auto"]}
               ticks={axis?.ticks}
@@ -84,7 +120,13 @@ function WatchlistChart({ data, series, loading, emptyMessage, heightClassName }
             <ReferenceLine y={0} stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
             <Tooltip
               cursor={{ stroke: "rgba(255,255,255,0.14)", strokeWidth: 1 }}
-              contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff", fontSize: 12 }}
+              contentStyle={{
+                background: "#18181b",
+                border: "1px solid rgba(255,255,255,0.1)",
+                borderRadius: 12,
+                color: "#fff",
+                fontSize: 12,
+              }}
               labelStyle={{ color: "#a1a1aa", marginBottom: 4 }}
               formatter={(value) => fmtPct(Number(value))}
             />
@@ -149,19 +191,21 @@ export function WatchlistPanel() {
     void loadWatchlistCharts();
   }, [items, itemsKey, range]);
 
-  const charts = chartsState !== null && chartsState.range === range && chartsState.ids === itemsKey
-    ? chartsState.rows
-    : EMPTY_CHARTS;
+  const charts =
+    chartsState !== null && chartsState.range === range && chartsState.ids === itemsKey
+      ? chartsState.rows
+      : EMPTY_CHARTS;
   const stats = charts === EMPTY_CHARTS ? EMPTY_STATS : statsState;
   const chartsLoading = items.length > 0 && charts === EMPTY_CHARTS;
 
   const series = useMemo<WatchSeries[]>(
-    () => items.map((item, index) => ({
-      id: item.id,
-      symbol: item.symbol,
-      name: item.name || item.symbol,
-      color: palette[index % Math.max(1, palette.length)]?.value ?? FALLBACK_COLOR,
-    })),
+    () =>
+      items.map((item, index) => ({
+        id: item.id,
+        symbol: item.symbol,
+        name: item.name || item.symbol,
+        color: palette[index % Math.max(1, palette.length)]?.value ?? FALLBACK_COLOR,
+      })),
     [items, palette],
   );
   const visibleSeries = useMemo(
@@ -189,19 +233,21 @@ export function WatchlistPanel() {
       prepared.set(item.id, { points, base: first.price });
     }
 
-    const rows: WatchChartRow[] = [...dates].sort((a, b) => a.localeCompare(b)).map((date) => {
-      const row: WatchChartRow = { date, label: chartDateLabel(date) };
-      for (const item of items) {
-        const entry = prepared.get(item.id);
-        if (!entry) {
-          row[item.id] = null;
-          continue;
+    const rows: WatchChartRow[] = [...dates]
+      .sort((a, b) => a.localeCompare(b))
+      .map((date) => {
+        const row: WatchChartRow = { date, label: chartDateLabel(date) };
+        for (const item of items) {
+          const entry = prepared.get(item.id);
+          if (!entry) {
+            row[item.id] = null;
+            continue;
+          }
+          const price = entry.points.get(date);
+          row[item.id] = price == null ? null : (price / entry.base - 1) * 100;
         }
-        const price = entry.points.get(date);
-        row[item.id] = price == null ? null : ((price / entry.base) - 1) * 100;
-      }
-      return row;
-    });
+        return row;
+      });
 
     return { rows };
   }, [charts, items]);
@@ -210,10 +256,13 @@ export function WatchlistPanel() {
     const change = stats[entry.id]?.change;
     return change == null ? [] : [change];
   });
-  const averageChange = visibleChanges.length > 0
-    ? visibleChanges.reduce((sum, value) => sum + value, 0) / visibleChanges.length
-    : null;
-  const pricedCount = items.filter((item) => lookupQuote(quotes, item.symbol, item.exchange)?.price != null).length;
+  const averageChange =
+    visibleChanges.length > 0
+      ? visibleChanges.reduce((sum, value) => sum + value, 0) / visibleChanges.length
+      : null;
+  const pricedCount = items.filter(
+    (item) => lookupQuote(quotes, item.symbol, item.exchange)?.price != null,
+  ).length;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -228,18 +277,29 @@ export function WatchlistPanel() {
     }
   };
 
-  const chartEmptyMessage = visibleCount === 0
-    ? "No symbols shown. Toggle a symbol in the Watchlist panel to add it to the chart."
-    : `No price history is available for the selected period.`;
-  const heroSub = loading || chartsLoading
-    ? "Loading price history…"
-    : averageChange == null
-      ? (visibleCount === 0 ? "No symbols shown" : "No price history for shown symbols")
-      : `Equal-weight · ${visibleChanges.length} of ${items.length} shown`;
+  const chartEmptyMessage =
+    visibleCount === 0
+      ? "No symbols shown. Toggle a symbol in the Watchlist panel to add it to the chart."
+      : `No price history is available for the selected period.`;
+  const heroSub =
+    loading || chartsLoading
+      ? "Loading price history…"
+      : averageChange == null
+        ? visibleCount === 0
+          ? "No symbols shown"
+          : "No price history for shown symbols"
+        : `Equal-weight · ${visibleChanges.length} of ${items.length} shown`;
 
   return (
     <div className="space-y-6">
-      {error && <p role="alert" className="border-l-2 border-amber-500/50 py-0.5 pl-3 text-xs text-amber-300">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="border-l-2 border-amber-500/50 py-0.5 pl-3 text-xs text-amber-300"
+        >
+          {error}
+        </p>
+      )}
 
       {loading ? (
         <WatchlistBodySkeleton />
@@ -280,7 +340,17 @@ export function WatchlistPanel() {
           bordered="top"
           title="Watchlist unavailable"
           description={storeError || "Could not load your watchlist."}
-          action={<Button variant="ghost" size="sm" onClick={() => { void loadWatchlist(true); }}>Try again</Button>}
+          action={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                void loadWatchlist(true);
+              }}
+            >
+              Try again
+            </Button>
+          }
         />
       ) : items.length === 0 ? (
         <EmptyState
@@ -295,7 +365,9 @@ export function WatchlistPanel() {
               <div className="min-w-0">
                 <CardTitle className="text-[15px] font-medium text-white">Performance</CardTitle>
                 <p className="mt-1 text-[11px] text-zinc-500">
-                  {chartsLoading ? "Loading price history…" : `${range} · Percent change from period start · ${visibleCount} of ${items.length} shown`}
+                  {chartsLoading
+                    ? "Loading price history…"
+                    : `${range} · Percent change from period start · ${visibleCount} of ${items.length} shown`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -309,7 +381,12 @@ export function WatchlistPanel() {
                   <RefreshCw className={cn("size-3", refreshing && "animate-spin")} />
                   Refresh
                 </button>
-                <button type="button" onClick={() => setExpanded(true)} aria-label="Expand chart" className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white">
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  aria-label="Expand chart"
+                  className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+                >
                   <Maximize2 className="h-3.5 w-3.5" />
                 </button>
               </div>

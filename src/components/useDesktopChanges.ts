@@ -62,7 +62,9 @@ function readString(value: unknown): string | null {
 
 function readNotes(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((note): note is string => typeof note === "string" && note.length > 0))].slice(0, MAX_NOTES);
+  return [
+    ...new Set(value.filter((note): note is string => typeof note === "string" && note.length > 0)),
+  ].slice(0, MAX_NOTES);
 }
 
 function readRelease(value: unknown): DesktopRelease | null {
@@ -144,7 +146,11 @@ export async function readDesktopChanges(): Promise<DesktopChangesPayload | null
  * only reads recent releases when someone opens its refresh control.
  */
 export function useDesktopChanges() {
-  const desktop = useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, getDesktopServerSnapshot);
+  const desktop = useSyncExternalStore(
+    subscribeDesktop,
+    getDesktopSnapshot,
+    getDesktopServerSnapshot,
+  );
   const [state, setState] = useState<DesktopChangesState>("idle");
   const [changes, setChanges] = useState<DesktopChangesPayload>(IDLE);
 

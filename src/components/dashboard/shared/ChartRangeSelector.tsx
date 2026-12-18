@@ -31,7 +31,10 @@ export function ChartRangeSelector({
         value={range}
         ariaLabel="Chart range"
         onChange={onRangeChange}
-        options={CHART_RANGES.map((item) => ({ value: item, label: item === "MAX" ? maxLabel : item }))}
+        options={CHART_RANGES.map((item) => ({
+          value: item,
+          label: item === "MAX" ? maxLabel : item,
+        }))}
         className={className === "contents" ? undefined : className}
         buttonClassName={buttonClassName}
       />

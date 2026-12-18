@@ -13,8 +13,8 @@ Screenshots are the proof a UI change renders correctly. A reviewer should be ab
 - **Attach the PNGs to this section — never commit them.** Capture to `.screenshots/` (gitignored) and attach with `gh pr create|edit --attach .screenshots/before.png`, or drag them into this body in the browser; GitHub hosts them as `user-attachments`, so the repo stays clean.
 - `docs/screenshots/` is only for curated references that a document links to — not PR proof.
 
-| Before | After |
-| --- | --- |
+| Before            | After             |
+| ----------------- | ----------------- |
 | _drag image here_ | _drag image here_ |
 
 Not a visual change? Delete this section and say so in **What changed**.

@@ -3,7 +3,12 @@ import { getUserId } from "@/lib/auth";
 import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { dashboards } from "@/lib/db/schema";
-import { normalizeDashboardColor, normalizeDashboardName, parseDashboardWidgets, type DashboardWidget } from "@/lib/dashboards";
+import {
+  normalizeDashboardColor,
+  normalizeDashboardName,
+  parseDashboardWidgets,
+  type DashboardWidget,
+} from "@/lib/dashboards";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 type DashboardBody = {

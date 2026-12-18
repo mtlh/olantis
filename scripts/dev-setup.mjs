@@ -39,7 +39,12 @@ export function hashFile(file) {
   }
 }
 
-export function findMatchingDependencySource({ repoRoot: root, dependencyRel, lockRel, candidates }) {
+export function findMatchingDependencySource({
+  repoRoot: root,
+  dependencyRel,
+  lockRel,
+  candidates,
+}) {
   const targetLock = hashFile(path.join(root, lockRel));
   if (!targetLock) return null;
   for (const candidate of candidates) {
@@ -54,11 +59,7 @@ export function findMatchingDependencySource({ repoRoot: root, dependencyRel, lo
 export function copyTreeWithHardlinks(
   source,
   target,
-  {
-    link = linkSync,
-    copy = copyFileSync,
-    symlink = symlinkSync,
-  } = {},
+  { link = linkSync, copy = copyFileSync, symlink = symlinkSync } = {},
 ) {
   const stats = { files: 0, linked: 0, copied: 0, skipped: 0 };
 
@@ -120,7 +121,8 @@ function candidateWorktrees(root, explicitSource) {
     process.env.OLANTIS_DEPS_SOURCE,
     ...listWorktrees(root),
   ]) {
-    if (typeof candidate === "string" && candidate.trim() !== "") candidates.push(path.resolve(candidate));
+    if (typeof candidate === "string" && candidate.trim() !== "")
+      candidates.push(path.resolve(candidate));
   }
   return [...new Set(candidates)];
 }
@@ -185,7 +187,9 @@ function copyEnvFile(root, candidates, dryRun) {
   }
   const source = candidates.find((candidate) => existsSync(path.join(candidate, ".env.local")));
   if (!source) {
-    console.warn(".env.local: not found in any checkout; copy it from the primary checkout or run `vercel env pull .env.local`.");
+    console.warn(
+      ".env.local: not found in any checkout; copy it from the primary checkout or run `vercel env pull .env.local`.",
+    );
     return false;
   }
   if (dryRun) {
@@ -220,7 +224,9 @@ function main() {
       kind = null;
     }
     if (kind === "symlink") {
-      console.warn(`${dependency.label}: is a symlink/junction; run with --force to replace it with a local hardlinked copy (Turbopack needs real paths inside the worktree).`);
+      console.warn(
+        `${dependency.label}: is a symlink/junction; run with --force to replace it with a local hardlinked copy (Turbopack needs real paths inside the worktree).`,
+      );
       continue;
     }
     if (kind === "directory") {
@@ -239,7 +245,9 @@ function main() {
       candidates,
     });
     if (dryRun) {
-      console.log(`${dependency.label}: ${source ? `would hardlink from ${source}` : "would run npm ci (no matching sibling checkout)"}`);
+      console.log(
+        `${dependency.label}: ${source ? `would hardlink from ${source}` : "would run npm ci (no matching sibling checkout)"}`,
+      );
       continue;
     }
     if (source) {
@@ -252,11 +260,15 @@ function main() {
       continue;
     }
     if (noInstall) {
-      console.error(`${dependency.label}: missing and no matching source; run \`npm ci\` or allow the installer.`);
+      console.error(
+        `${dependency.label}: missing and no matching source; run \`npm ci\` or allow the installer.`,
+      );
       failed = true;
       continue;
     }
-    console.log(`${dependency.label}: no matching sibling checkout; running npm ${dependency.installArgs.join(" ")}...`);
+    console.log(
+      `${dependency.label}: no matching sibling checkout; running npm ${dependency.installArgs.join(" ")}...`,
+    );
     if (!installDependencies(dependency.installArgs, dependency.installCwd(repoRoot))) {
       console.error(`${dependency.label}: install failed.`);
       failed = true;

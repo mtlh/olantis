@@ -95,7 +95,10 @@ test("maximized is passed through from the saved state", () => {
   const bounds = resolveInitialBounds(saved, [primary]);
 
   assert.equal(bounds.maximized, true);
-  assert.deepEqual({ ...bounds, maximized: false }, resolveInitialBounds({ ...saved, maximized: false }, [primary]));
+  assert.deepEqual(
+    { ...bounds, maximized: false },
+    resolveInitialBounds({ ...saved, maximized: false }, [primary]),
+  );
 });
 
 test("corrupt or incomplete state falls back to the defaults", () => {
@@ -103,7 +106,10 @@ test("corrupt or incomplete state falls back to the defaults", () => {
 
   assert.deepEqual(resolveInitialBounds(undefined, [primary]), defaults);
   assert.deepEqual(resolveInitialBounds({}, [primary]), defaults);
-  assert.deepEqual(resolveInitialBounds({ x: "0", y: 0, width: 1200, height: 800 }, [primary]), defaults);
+  assert.deepEqual(
+    resolveInitialBounds({ x: "0", y: 0, width: 1200, height: 800 }, [primary]),
+    defaults,
+  );
   assert.deepEqual(resolveInitialBounds({ x: 0, y: 0, width: 0, height: 0 }, [primary]), defaults);
 });
 
@@ -165,7 +171,10 @@ test("macOS keeps native chrome while other platforms draw their own", () => {
   // The shell learns its platform through the same query string as its icon.
   assert.match(main, /shellUrl\.searchParams\.set\("platform", process\.platform\)/);
   assert.match(shellJs, /document\.documentElement\.dataset\.platform = platform/);
-  assert.match(shellCss, /:root\[data-platform="darwin"\] \.window-controls\s*\{[^}]*display: none/s);
+  assert.match(
+    shellCss,
+    /:root\[data-platform="darwin"\] \.window-controls\s*\{[^}]*display: none/s,
+  );
   assert.match(shellCss, /:root\[data-platform="darwin"\] \.titlebar\s*\{[^}]*padding-left: 84px/s);
 });
 
@@ -175,7 +184,10 @@ test("the menu and page zoom are wired to the embedded app only", () => {
 
   assert.match(main, /nativeTheme\.themeSource = "dark"/);
   assert.match(main, /buildMenuTemplate\(\{[\s\S]*actions: \{ zoom: applyAppZoom \}/);
-  assert.match(main, /Menu\.setApplicationMenu\(platformMenu \? Menu\.buildFromTemplate\(platformMenu\) : null\)/);
+  assert.match(
+    main,
+    /Menu\.setApplicationMenu\(platformMenu \? Menu\.buildFromTemplate\(platformMenu\) : null\)/,
+  );
   assert.match(main, /"before-input-event"/);
   assert.match(main, /"zoom-changed"/);
   assert.match(main, /"context-menu"/);

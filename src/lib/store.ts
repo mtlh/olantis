@@ -1,6 +1,23 @@
 "use client";
-import { createContext, useContext, useEffect, useEffectEvent, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
-import { DEFAULT_FX_RATES, holdingValueGBP, holdingsValueGBP, withDefaultFxRates, type FxRates, type ValueChange } from "@/lib/format";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
+import {
+  DEFAULT_FX_RATES,
+  holdingValueGBP,
+  holdingsValueGBP,
+  withDefaultFxRates,
+  type FxRates,
+  type ValueChange,
+} from "@/lib/format";
 import type { DashboardWidget } from "@/lib/dashboards";
 import type { RetirementPlanProfile } from "@/lib/retirement";
 import { DEFAULT_SETTINGS, normalizeSettings, type AppSettings } from "@/lib/settings";
@@ -8,10 +25,54 @@ import { bySortOrder } from "@/lib/utils";
 
 export { DEFAULT_SETTINGS, normalizeSettings, type AppSettings };
 
-export type Holding = { id: string; symbol: string; name: string; shares: number; avgPrice: number; currentPrice: number; currency: string; sector?: string | null; purchaseDate: string; exchange?: string; portfolioId?: string | null; providerId?: string | null; accountId?: string | null; userId?: string | null; lastRefreshedAt?: number | null };
-export type Portfolio = { id: string; name: string; type: "live" | "manual"; accountId: string | null; providerId: string | null; color: string | null; sortOrder?: number | null; holdings: Holding[]; userId?: string; createdAt?: number };
-export type Account = { id: string; name: string; color: string | null; icon: string | null; sortOrder?: number | null; userId?: string; createdAt?: number };
-export type Provider = { id: string; name: string; color: string | null; icon: string | null; accountId: string; sortOrder?: number | null; userId?: string; createdAt?: number };
+export type Holding = {
+  id: string;
+  symbol: string;
+  name: string;
+  shares: number;
+  avgPrice: number;
+  currentPrice: number;
+  currency: string;
+  sector?: string | null;
+  purchaseDate: string;
+  exchange?: string;
+  portfolioId?: string | null;
+  providerId?: string | null;
+  accountId?: string | null;
+  userId?: string | null;
+  lastRefreshedAt?: number | null;
+};
+export type Portfolio = {
+  id: string;
+  name: string;
+  type: "live" | "manual";
+  accountId: string | null;
+  providerId: string | null;
+  color: string | null;
+  sortOrder?: number | null;
+  holdings: Holding[];
+  userId?: string;
+  createdAt?: number;
+};
+export type Account = {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  sortOrder?: number | null;
+  userId?: string;
+  createdAt?: number;
+};
+export type Provider = {
+  id: string;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  accountId: string;
+  sortOrder?: number | null;
+  userId?: string;
+  createdAt?: number;
+};
 export type Snapshot = { date: string; value: number };
 /** Per-range move of one holding, precomputed on the server (see lib/bootstrap.ts). */
 export type HoldingMoverChanges = {
@@ -35,7 +96,20 @@ export type SnapResponse = {
    */
   moverChanges?: Record<string, HoldingMoverChanges>;
 };
-export type Transaction = { id: string; userId?: string; portfolioId?: string | null; holdingId?: string | null; symbol: string; name?: string; type: "buy" | "sell"; shares: number; price: number; date: string; note?: string | null; createdAt: number };
+export type Transaction = {
+  id: string;
+  userId?: string;
+  portfolioId?: string | null;
+  holdingId?: string | null;
+  symbol: string;
+  name?: string;
+  type: "buy" | "sell";
+  shares: number;
+  price: number;
+  date: string;
+  note?: string | null;
+  createdAt: number;
+};
 export type Goal = { id: string; name: string; targetValue: number; targetDate: string };
 export type SavedDashboard = {
   id: string;
@@ -98,7 +172,11 @@ type OrderTable = "accounts" | "providers" | "portfolios";
 type WorkspaceOrder = Record<OrderTable, Record<string, number>>;
 
 const EMPTY_ORDER: Record<string, number> = {};
-const EMPTY_WORKSPACE_ORDER: WorkspaceOrder = { accounts: EMPTY_ORDER, providers: EMPTY_ORDER, portfolios: EMPTY_ORDER };
+const EMPTY_WORKSPACE_ORDER: WorkspaceOrder = {
+  accounts: EMPTY_ORDER,
+  providers: EMPTY_ORDER,
+  portfolios: EMPTY_ORDER,
+};
 
 let workspaceOrder: WorkspaceOrder = EMPTY_WORKSPACE_ORDER;
 const orderListeners = new Set<() => void>();
@@ -124,11 +202,18 @@ export function applyWorkspaceOrder(table: OrderTable, ids: string[]) {
 }
 
 function useWorkspaceOrder(): WorkspaceOrder {
-  return useSyncExternalStore(subscribeWorkspaceOrder, readWorkspaceOrder, () => EMPTY_WORKSPACE_ORDER);
+  return useSyncExternalStore(
+    subscribeWorkspaceOrder,
+    readWorkspaceOrder,
+    () => EMPTY_WORKSPACE_ORDER,
+  );
 }
 
 /** Overlays a broadcast order on rows, reusing every row the order did not move. */
-function applyOrder<T extends { id: string; sortOrder?: number | null }>(rows: T[], order: Partial<Record<string, number>>): T[] {
+function applyOrder<T extends { id: string; sortOrder?: number | null }>(
+  rows: T[],
+  order: Partial<Record<string, number>>,
+): T[] {
   if (order === EMPTY_ORDER) return rows;
   return rows.map((row) => {
     const next = order[row.id];
@@ -148,7 +233,11 @@ type RowPatch = { name?: string; color?: string | null; icon?: string | null };
 type WorkspacePatches = Record<PatchTable, Record<string, RowPatch>>;
 
 const EMPTY_PATCHES: Record<string, RowPatch> = {};
-const EMPTY_WORKSPACE_PATCHES: WorkspacePatches = { accounts: EMPTY_PATCHES, providers: EMPTY_PATCHES, portfolios: EMPTY_PATCHES };
+const EMPTY_WORKSPACE_PATCHES: WorkspacePatches = {
+  accounts: EMPTY_PATCHES,
+  providers: EMPTY_PATCHES,
+  portfolios: EMPTY_PATCHES,
+};
 
 let workspacePatches: WorkspacePatches = EMPTY_WORKSPACE_PATCHES;
 const patchListeners = new Set<() => void>();
@@ -174,11 +263,18 @@ export function applyWorkspacePatch(table: PatchTable, id: string, patch: RowPat
 }
 
 function useWorkspacePatches(): WorkspacePatches {
-  return useSyncExternalStore(subscribeWorkspacePatches, readWorkspacePatches, () => EMPTY_WORKSPACE_PATCHES);
+  return useSyncExternalStore(
+    subscribeWorkspacePatches,
+    readWorkspacePatches,
+    () => EMPTY_WORKSPACE_PATCHES,
+  );
 }
 
 /** Overlays broadcast fields on rows, reusing every row nothing patched. */
-function applyPatches<T extends { id: string }>(rows: T[], patches: Partial<Record<string, RowPatch>>): T[] {
+function applyPatches<T extends { id: string }>(
+  rows: T[],
+  patches: Partial<Record<string, RowPatch>>,
+): T[] {
   if (patches === EMPTY_PATCHES) return rows;
   return rows.map((row) => {
     const patch = patches[row.id];
@@ -193,7 +289,12 @@ function applyPatches<T extends { id: string }>(rows: T[], patches: Partial<Reco
  * leave the sidebar on its bootstrapped value until a reload. Broadcast the
  * accepted preferences here and layer them over each hook's own copy.
  */
-type SettingsOverlay = Partial<Pick<AppSettings, "currency" | "dateFormat" | "defaultRange" | "showTradeMarkers" | "showCustomDashboards">>;
+type SettingsOverlay = Partial<
+  Pick<
+    AppSettings,
+    "currency" | "dateFormat" | "defaultRange" | "showTradeMarkers" | "showCustomDashboards"
+  >
+>;
 
 const EMPTY_SETTINGS_OVERLAY: SettingsOverlay = {};
 let settingsOverlay: SettingsOverlay = EMPTY_SETTINGS_OVERLAY;
@@ -216,15 +317,42 @@ function publishSettingsOverlay(next: SettingsOverlay) {
 }
 
 function useSettingsOverlay(): SettingsOverlay {
-  return useSyncExternalStore(subscribeSettingsOverlay, readSettingsOverlay, () => EMPTY_SETTINGS_OVERLAY);
+  return useSyncExternalStore(
+    subscribeSettingsOverlay,
+    readSettingsOverlay,
+    () => EMPTY_SETTINGS_OVERLAY,
+  );
 }
 
 type AccountPayload = { id: string; name?: string; color?: string | null; icon?: string | null };
-type ProviderPayload = { id: string; name?: string; color?: string | null; icon?: string | null; accountId?: string };
-type HoldingsBody = { id?: string; portfolioId?: string | null; providerId?: string | null; accountId?: string | null; symbol: string; name: string; shares: number; avgPrice: number; currentPrice: number; currency: string; sector?: string | null; purchaseDate?: string; exchange?: string };
+type ProviderPayload = {
+  id: string;
+  name?: string;
+  color?: string | null;
+  icon?: string | null;
+  accountId?: string;
+};
+type HoldingsBody = {
+  id?: string;
+  portfolioId?: string | null;
+  providerId?: string | null;
+  accountId?: string | null;
+  symbol: string;
+  name: string;
+  shares: number;
+  avgPrice: number;
+  currentPrice: number;
+  currency: string;
+  sector?: string | null;
+  purchaseDate?: string;
+  exchange?: string;
+};
 
 async function api(path: string, opts?: RequestInit) {
-  const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) } });
+  const r = await fetch(path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) },
+  });
   if (!r.ok) {
     // Routes answer JSON errors; surface their message rather than the raw body.
     const payload = await r.text();
@@ -292,7 +420,10 @@ export function useAccounts() {
   const order = useWorkspaceOrder();
   const patches = useWorkspacePatches();
   const ordered = useMemo(() => applyOrder(rows, order.accounts), [rows, order.accounts]);
-  const accounts = useMemo(() => applyPatches(ordered, patches.accounts), [ordered, patches.accounts]);
+  const accounts = useMemo(
+    () => applyPatches(ordered, patches.accounts),
+    [ordered, patches.accounts],
+  );
   const [ready, setReady] = useState(Boolean(boot));
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
@@ -306,20 +437,42 @@ export function useAccounts() {
   }, []);
   useAsyncInit(() => (boot ? Promise.resolve() : refresh()));
   const create = useCallback(async (name: string) => {
-    const r = await api("/api/accounts", { method: "POST", body: JSON.stringify({ name }) }) as { id: string };
-    setRows((prev) => [...prev, { id: r.id, name, color: null, icon: null, userId: undefined, createdAt: Math.floor(Date.now() / 1000) }]);
+    const r = (await api("/api/accounts", { method: "POST", body: JSON.stringify({ name }) })) as {
+      id: string;
+    };
+    setRows((prev) => [
+      ...prev,
+      {
+        id: r.id,
+        name,
+        color: null,
+        icon: null,
+        userId: undefined,
+        createdAt: Math.floor(Date.now() / 1000),
+      },
+    ]);
     return r;
   }, []);
-  const remove = useCallback(async (id: string) => {
-    await api(`/api/accounts?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await refresh();
-  }, [refresh]);
+  const remove = useCallback(
+    async (id: string) => {
+      await api(`/api/accounts?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      await refresh();
+    },
+    [refresh],
+  );
   const rename = useCallback(async (id: string, name: string, color?: string | null) => {
     const payload: AccountPayload = { id, name };
     if (color !== undefined) payload.color = color;
     await api("/api/accounts", { method: "POST", body: JSON.stringify(payload) });
-    setRows((prev) => prev.map((a) => (a.id === id ? { ...a, name, ...(color !== undefined ? { color: color ?? null } : {}) } : a)));
-    applyWorkspacePatch("accounts", id, { name, ...(color !== undefined ? { color: color ?? null } : {}) });
+    setRows((prev) =>
+      prev.map((a) =>
+        a.id === id ? { ...a, name, ...(color !== undefined ? { color: color ?? null } : {}) } : a,
+      ),
+    );
+    applyWorkspacePatch("accounts", id, {
+      name,
+      ...(color !== undefined ? { color: color ?? null } : {}),
+    });
   }, []);
   const setColor = useCallback(async (id: string, color: string | null) => {
     await api("/api/accounts", { method: "POST", body: JSON.stringify({ id, color }) });
@@ -331,7 +484,18 @@ export function useAccounts() {
     setRows((prev) => prev.map((a) => (a.id === id ? { ...a, icon } : a)));
     applyWorkspacePatch("accounts", id, { icon });
   }, []);
-  return { accounts, ready, error, create, remove, rename, setColor, setIcon, refresh, setAccounts: setRows };
+  return {
+    accounts,
+    ready,
+    error,
+    create,
+    remove,
+    rename,
+    setColor,
+    setIcon,
+    refresh,
+    setAccounts: setRows,
+  };
 }
 
 export function useProviders() {
@@ -340,7 +504,10 @@ export function useProviders() {
   const order = useWorkspaceOrder();
   const patches = useWorkspacePatches();
   const ordered = useMemo(() => applyOrder(rows, order.providers), [rows, order.providers]);
-  const providers = useMemo(() => applyPatches(ordered, patches.providers), [ordered, patches.providers]);
+  const providers = useMemo(
+    () => applyPatches(ordered, patches.providers),
+    [ordered, patches.providers],
+  );
   const [ready, setReady] = useState(Boolean(boot));
   const refresh = useCallback(async () => {
     try {
@@ -351,16 +518,26 @@ export function useProviders() {
     setReady(true);
   }, []);
   useAsyncInit(() => (boot ? Promise.resolve() : refresh()));
-  const remove = useCallback(async (id: string) => {
-    await api(`/api/providers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await refresh();
-  }, [refresh]);
+  const remove = useCallback(
+    async (id: string) => {
+      await api(`/api/providers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      await refresh();
+    },
+    [refresh],
+  );
   const rename = useCallback(async (id: string, name: string, color?: string | null) => {
     const payload: ProviderPayload = { id, name };
     if (color !== undefined) payload.color = color;
     await api("/api/providers", { method: "POST", body: JSON.stringify(payload) });
-    setRows((prev) => prev.map((p) => (p.id === id ? { ...p, name, ...(color !== undefined ? { color: color ?? null } : {}) } : p)));
-    applyWorkspacePatch("providers", id, { name, ...(color !== undefined ? { color: color ?? null } : {}) });
+    setRows((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, name, ...(color !== undefined ? { color: color ?? null } : {}) } : p,
+      ),
+    );
+    applyWorkspacePatch("providers", id, {
+      name,
+      ...(color !== undefined ? { color: color ?? null } : {}),
+    });
   }, []);
   const setColor = useCallback(async (id: string, color: string | null) => {
     await api("/api/providers", { method: "POST", body: JSON.stringify({ id, color }) });
@@ -381,7 +558,10 @@ export function usePortfolios() {
   const order = useWorkspaceOrder();
   const patches = useWorkspacePatches();
   const ordered = useMemo(() => applyOrder(rows, order.portfolios), [rows, order.portfolios]);
-  const portfolios = useMemo(() => applyPatches(ordered, patches.portfolios), [ordered, patches.portfolios]);
+  const portfolios = useMemo(
+    () => applyPatches(ordered, patches.portfolios),
+    [ordered, patches.portfolios],
+  );
   const [ready, setReady] = useState(Boolean(boot));
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
@@ -396,9 +576,36 @@ export function usePortfolios() {
   useAsyncInit(() => (boot ? Promise.resolve() : refresh()));
   useVisibilityRefresh(refresh);
 
-  const create = async (name: string, type: "live" | "manual", accountId?: string | null, providerId?: string | null) => {
-    const r = await api("/api/portfolios", { method: "POST", body: JSON.stringify({ name, type, accountId: accountId ?? null, providerId: providerId ?? null }) }) as { id: string };
-    setRows((prev) => [...prev, { id: r.id, name, type, accountId: accountId ?? null, providerId: providerId ?? null, color: null, holdings: [], sortOrder: null, userId: undefined, createdAt: Math.floor(Date.now() / 1000) }]);
+  const create = async (
+    name: string,
+    type: "live" | "manual",
+    accountId?: string | null,
+    providerId?: string | null,
+  ) => {
+    const r = (await api("/api/portfolios", {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        type,
+        accountId: accountId ?? null,
+        providerId: providerId ?? null,
+      }),
+    })) as { id: string };
+    setRows((prev) => [
+      ...prev,
+      {
+        id: r.id,
+        name,
+        type,
+        accountId: accountId ?? null,
+        providerId: providerId ?? null,
+        color: null,
+        holdings: [],
+        sortOrder: null,
+        userId: undefined,
+        createdAt: Math.floor(Date.now() / 1000),
+      },
+    ]);
     return r;
   };
   const remove = async (id: string) => {
@@ -406,11 +613,16 @@ export function usePortfolios() {
     await refresh();
   };
   const move = async (id: string, accountId: string | null, providerId?: string | null) => {
-    await api("/api/portfolios", { method: "POST", body: JSON.stringify({ id, accountId, providerId: providerId ?? null }) });
+    await api("/api/portfolios", {
+      method: "POST",
+      body: JSON.stringify({ id, accountId, providerId: providerId ?? null }),
+    });
     if (providerId) {
       await refresh();
     } else {
-      setRows((prev) => prev.map((p) => (p.id === id ? { ...p, accountId, providerId: providerId ?? null } : p)));
+      setRows((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, accountId, providerId: providerId ?? null } : p)),
+      );
     }
   };
   const setColor = async (id: string, color: string | null) => {
@@ -418,7 +630,16 @@ export function usePortfolios() {
     setRows((prev) => prev.map((p) => (p.id === id ? { ...p, color } : p)));
     applyWorkspacePatch("portfolios", id, { color });
   };
-  const upsertHolding = async (targetId: string, h: Omit<Holding, "id"> & { id?: string; portfolioId?: string | null; providerId?: string | null; accountId?: string | null }, kind: "portfolio" | "provider" | "account" = "portfolio") => {
+  const upsertHolding = async (
+    targetId: string,
+    h: Omit<Holding, "id"> & {
+      id?: string;
+      portfolioId?: string | null;
+      providerId?: string | null;
+      accountId?: string | null;
+    },
+    kind: "portfolio" | "provider" | "account" = "portfolio",
+  ) => {
     const body: HoldingsBody = { ...h, id: h.id };
     if (kind === "portfolio") body.portfolioId = targetId;
     else if (kind === "provider") body.providerId = targetId;
@@ -434,20 +655,42 @@ export function usePortfolios() {
     await refresh();
   };
   const moveHolding = async (holdingId: string, portfolioId: string) => {
-    await api("/api/holdings", { method: "POST", body: JSON.stringify({ id: holdingId, portfolioId }) });
+    await api("/api/holdings", {
+      method: "POST",
+      body: JSON.stringify({ id: holdingId, portfolioId }),
+    });
     await refresh();
   };
   const updatePrices = async (prices: Record<string, { price: number; currency: string }>) => {
-    const r = await api("/api/holdings", { method: "PATCH", body: JSON.stringify({ symbols: prices }) }) as { holdings?: Holding[] };
+    const r = (await api("/api/holdings", {
+      method: "PATCH",
+      body: JSON.stringify({ symbols: prices }),
+    })) as { holdings?: Holding[] };
     // The route echoes the rows it touched, so apply them without a re-read.
     const touched = Array.isArray(r.holdings) ? r.holdings : [];
     if (touched.length) {
       const byId = new Map(touched.map((h) => [h.id, h]));
-      setRows((prev) => prev.map((p) => ({ ...p, holdings: p.holdings.map((h) => byId.get(h.id) ?? h) })));
+      setRows((prev) =>
+        prev.map((p) => ({ ...p, holdings: p.holdings.map((h) => byId.get(h.id) ?? h) })),
+      );
     }
     return touched;
   };
-  return { portfolios, ready, error, create, remove, move, setColor, upsertHolding, deleteHolding, moveHolding, updatePrices, refresh, setPortfolios: setRows };
+  return {
+    portfolios,
+    ready,
+    error,
+    create,
+    remove,
+    move,
+    setColor,
+    upsertHolding,
+    deleteHolding,
+    moveHolding,
+    updatePrices,
+    refresh,
+    setPortfolios: setRows,
+  };
 }
 
 const SNAPSHOT_DEBOUNCE_MS = 2000;
@@ -469,11 +712,17 @@ type IdleWindow = Omit<Window, "requestIdleCallback" | "cancelIdleCallback"> & {
 
 /** True when the OS/browser reports data-saver: bulk/prefetch work stays off. */
 function readSaveDataMode(): boolean {
-  const connection = (window.navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  const connection = (window.navigator as Navigator & { connection?: { saveData?: boolean } })
+    .connection;
   return connection?.saveData === true;
 }
 
-export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] = [], fxRates: FxRates = DEFAULT_FX_RATES, options?: { enabled?: boolean }) {
+export function useSnapshots(
+  portfolios: Portfolio[],
+  directHoldings: Holding[] = [],
+  fxRates: FxRates = DEFAULT_FX_RATES,
+  options?: { enabled?: boolean },
+) {
   const enabled = options?.enabled ?? true;
   const boot = useWorkspaceBootstrap();
   const [data, setData] = useState<SnapResponse>(boot?.snapshots ?? { total: [], byPortfolio: {} });
@@ -505,15 +754,19 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
 
   const pfVals = useMemo(
     () => portfolios.map((p) => ({ id: p.id, value: holdingsValueGBP(p.holdings, fxRates) })),
-    [portfolios, fxRates]
+    [portfolios, fxRates],
   );
   const hVals = useMemo(() => {
     const out: Array<{ id: string; value: number }> = [];
-    for (const p of portfolios) for (const h of p.holdings) out.push({ id: h.id, value: holdingValueGBP(h, fxRates) });
+    for (const p of portfolios)
+      for (const h of p.holdings) out.push({ id: h.id, value: holdingValueGBP(h, fxRates) });
     for (const h of directHoldings) out.push({ id: h.id, value: holdingValueGBP(h, fxRates) });
     return out;
   }, [portfolios, directHoldings, fxRates]);
-  const totalValue = useMemo(() => pfVals.reduce((s, p) => s + p.value, 0) + holdingsValueGBP(directHoldings, fxRates), [pfVals, directHoldings, fxRates]);
+  const totalValue = useMemo(
+    () => pfVals.reduce((s, p) => s + p.value, 0) + holdingsValueGBP(directHoldings, fxRates),
+    [pfVals, directHoldings, fxRates],
+  );
 
   const lastPosted = useRef<{ day: string; value: number } | null>(null);
   useEffect(() => {
@@ -616,9 +869,12 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
       if (cancelled) return;
       if (document.visibilityState === "hidden" || readSaveDataMode()) return;
       if (win.requestIdleCallback) {
-        idleHandle = win.requestIdleCallback(() => {
-          void run().catch(() => {});
-        }, { timeout: 3000 });
+        idleHandle = win.requestIdleCallback(
+          () => {
+            void run().catch(() => {});
+          },
+          { timeout: 3000 },
+        );
       } else {
         void run().catch(() => {});
       }
@@ -630,7 +886,14 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
     };
   }, [earliestPurchase, data.total, refresh]);
 
-  return { snapshots: data.total, byPortfolio: data.byPortfolio, byHolding: data.byHolding, moverChanges: data.moverChanges, historyLoading, refresh };
+  return {
+    snapshots: data.total,
+    byPortfolio: data.byPortfolio,
+    byHolding: data.byHolding,
+    moverChanges: data.moverChanges,
+    historyLoading,
+    refresh,
+  };
 }
 
 export function useHoldings() {
@@ -652,7 +915,12 @@ export function useHoldings() {
   return { holdings, ready, error, refresh, setHoldings };
 }
 
-export function useTransactions(portfolioId?: string | null, symbol?: string | null, holdingId?: string | null, options?: { enabled?: boolean }) {
+export function useTransactions(
+  portfolioId?: string | null,
+  symbol?: string | null,
+  holdingId?: string | null,
+  options?: { enabled?: boolean },
+) {
   const enabled = options?.enabled ?? true;
   const boot = useWorkspaceBootstrap();
   const hasFilter = [portfolioId, symbol, holdingId].some((v) => Boolean(v));
@@ -690,21 +958,41 @@ export function useTransactions(portfolioId?: string | null, symbol?: string | n
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
-  const create = async (payload: { portfolioId?: string | null; holdingId?: string | null; symbol?: string; name?: string; type: "buy" | "sell"; shares: number; price: number; date?: string; note?: string }) => {
-    const r = await api("/api/transactions", { method: "POST", body: JSON.stringify(payload) }) as { transaction?: Transaction; holding?: Holding | null };
+  const create = async (payload: {
+    portfolioId?: string | null;
+    holdingId?: string | null;
+    symbol?: string;
+    name?: string;
+    type: "buy" | "sell";
+    shares: number;
+    price: number;
+    date?: string;
+    note?: string;
+  }) => {
+    const r = (await api("/api/transactions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })) as { transaction?: Transaction; holding?: Holding | null };
     // Paint the new trade immediately; the caller reconciles in parallel.
     const created = r.transaction;
-    const visible = created && (!portfolioId || created.portfolioId === portfolioId)
-      && (!symbol || created.symbol === symbol.toUpperCase())
-      && (!holdingId || created.holdingId === holdingId);
+    const visible =
+      created &&
+      (!portfolioId || created.portfolioId === portfolioId) &&
+      (!symbol || created.symbol === symbol.toUpperCase()) &&
+      (!holdingId || created.holdingId === holdingId);
     if (created && visible) {
-      setTransactions((prev) => [created, ...prev.filter((t) => t.id !== created.id)]
-        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt));
+      setTransactions((prev) =>
+        [created, ...prev.filter((t) => t.id !== created.id)].sort(
+          (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt,
+        ),
+      );
     }
     return { holding: r.holding ?? null };
   };
   const remove = async (id: string) => {
-    const r = await api(`/api/transactions?id=${encodeURIComponent(id)}`, { method: "DELETE" }) as { holding?: Holding | null };
+    const r = (await api(`/api/transactions?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    })) as { holding?: Holding | null };
     // Drop the row now so the list and the recalculated position update together.
     setTransactions((prev) => prev.filter((t) => t.id !== id));
     return { holding: r.holding ?? null };
@@ -719,23 +1007,35 @@ export function useTransactions(portfolioId?: string | null, symbol?: string | n
  */
 export function useSettings() {
   const boot = useWorkspaceBootstrap();
-  const [loadedSettings, setSettings] = useState<AppSettings>(() => boot
-    ? {
-        ...normalizeSettings(boot.settings),
-        fxRates: withDefaultFxRates(boot.fx.rates),
-        fxDate: boot.fx.date,
-      }
-    : DEFAULT_SETTINGS);
+  const [loadedSettings, setSettings] = useState<AppSettings>(() =>
+    boot
+      ? {
+          ...normalizeSettings(boot.settings),
+          fxRates: withDefaultFxRates(boot.fx.rates),
+          fxDate: boot.fx.date,
+        }
+      : DEFAULT_SETTINGS,
+  );
   const overlay = useSettingsOverlay();
-  const settings = useMemo<AppSettings>(() => ({ ...loadedSettings, ...overlay }), [loadedSettings, overlay]);
+  const settings = useMemo<AppSettings>(
+    () => ({ ...loadedSettings, ...overlay }),
+    [loadedSettings, overlay],
+  );
   const [ready, setReady] = useState(Boolean(boot));
 
   const refresh = useCallback(async () => {
     try {
-      const [rawSettings, rawFx] = await Promise.all([api("/api/settings"), api("/api/fx").catch(() => null)]);
+      const [rawSettings, rawFx] = await Promise.all([
+        api("/api/settings"),
+        api("/api/fx").catch(() => null),
+      ]);
       const normalized = normalizeSettings(rawSettings);
       const fx = rawFx as { rates?: FxRates; date?: string | null } | null;
-      setSettings({ ...normalized, fxRates: withDefaultFxRates(fx?.rates), fxDate: fx?.date ?? null });
+      setSettings({
+        ...normalized,
+        fxRates: withDefaultFxRates(fx?.rates),
+        fxDate: fx?.date ?? null,
+      });
     } catch {
       setSettings(DEFAULT_SETTINGS);
     }
@@ -779,7 +1079,7 @@ export function useSettings() {
         throw error;
       }
     },
-    [refresh]
+    [refresh],
   );
 
   return { settings, ready, save, refresh, setSettings };
@@ -814,17 +1114,36 @@ export function useDashboards(options?: { enabled?: boolean }) {
     [rows],
   );
 
-  const create = useCallback(async (name: string, widgets: DashboardWidget[], color: string | null = null) => {
-    const r = await api("/api/dashboards", { method: "POST", body: JSON.stringify({ name, widgets, color }) }) as { id: string };
-    const created: SavedDashboard = { id: r.id, name, color, widgets, sortOrder: null, createdAt: Math.floor(Date.now() / 1000) };
-    setRows((prev) => [...prev, created]);
-    return created;
-  }, []);
+  const create = useCallback(
+    async (name: string, widgets: DashboardWidget[], color: string | null = null) => {
+      const r = (await api("/api/dashboards", {
+        method: "POST",
+        body: JSON.stringify({ name, widgets, color }),
+      })) as { id: string };
+      const created: SavedDashboard = {
+        id: r.id,
+        name,
+        color,
+        widgets,
+        sortOrder: null,
+        createdAt: Math.floor(Date.now() / 1000),
+      };
+      setRows((prev) => [...prev, created]);
+      return created;
+    },
+    [],
+  );
 
-  const update = useCallback(async (id: string, next: { name: string; widgets: DashboardWidget[]; color: string | null }) => {
-    await api("/api/dashboards", { method: "POST", body: JSON.stringify({ id, ...next }) });
-    setRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...next } : row)));
-  }, []);
+  const update = useCallback(
+    async (
+      id: string,
+      next: { name: string; widgets: DashboardWidget[]; color: string | null },
+    ) => {
+      await api("/api/dashboards", { method: "POST", body: JSON.stringify({ id, ...next }) });
+      setRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...next } : row)));
+    },
+    [],
+  );
 
   const remove = useCallback(async (id: string) => {
     await api(`/api/dashboards?id=${encodeURIComponent(id)}`, { method: "DELETE" });

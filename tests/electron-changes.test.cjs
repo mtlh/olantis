@@ -22,7 +22,10 @@ const release = (overrides) => ({
   assets: [
     { name: "Olantis.Setup.0.1.137.exe", browser_download_url: "https://example.test/win.exe" },
     { name: "Olantis-0.1.137.dmg", browser_download_url: "https://example.test/mac.dmg" },
-    { name: "Olantis-0.1.137.AppImage", browser_download_url: "https://example.test/linux.AppImage" },
+    {
+      name: "Olantis-0.1.137.AppImage",
+      browser_download_url: "https://example.test/linux.AppImage",
+    },
   ],
   body: "## What's Changed\n* feat: show recent changes by @mtlh in https://github.com/mtlh/olantis/pull/142\n* fix: never restart for an update by @mtlh in https://github.com/mtlh/olantis/pull/141\n\n**Full Changelog**: https://github.com/mtlh/olantis/compare/a...b",
   ...overrides,
@@ -60,7 +63,10 @@ test("a release without notes still keeps its timestamp and link", () => {
 
 test("the feed is capped so the popover stays readable", () => {
   const payload = Array.from({ length: MAX_FEED_RELEASES + 4 }, (_, index) =>
-    release({ tag_name: `desktop-${130 + index}`, published_at: `2026-11-${10 + index}T09:00:00Z` }),
+    release({
+      tag_name: `desktop-${130 + index}`,
+      published_at: `2026-11-${10 + index}T09:00:00Z`,
+    }),
   );
 
   assert.equal(normalizeReleaseFeed(payload).length, MAX_FEED_RELEASES);
@@ -80,15 +86,30 @@ test("desktop build numbers come from the app version and the release tag", () =
 
 test("a newer shell build offers its platform installer", () => {
   const feed = normalizeReleaseFeed([
-    release({ tag_name: "desktop-138-new", name: "Olantis Desktop 138", assets: [
-      { name: "Olantis.Setup.0.1.138.exe", browser_download_url: "https://example.test/win-138.exe" },
-      { name: "Olantis-0.1.138.dmg", browser_download_url: "https://example.test/mac-138.dmg" },
-      { name: "Olantis-0.1.138.AppImage", browser_download_url: "https://example.test/linux-138.AppImage" },
-    ] }),
+    release({
+      tag_name: "desktop-138-new",
+      name: "Olantis Desktop 138",
+      assets: [
+        {
+          name: "Olantis.Setup.0.1.138.exe",
+          browser_download_url: "https://example.test/win-138.exe",
+        },
+        { name: "Olantis-0.1.138.dmg", browser_download_url: "https://example.test/mac-138.dmg" },
+        {
+          name: "Olantis-0.1.138.AppImage",
+          browser_download_url: "https://example.test/linux-138.AppImage",
+        },
+      ],
+    }),
     release(),
   ]);
 
-  const update = desktopUpdate({ currentVersion: "0.1.137", releases: feed, platform: "win32", desktopChanged: true });
+  const update = desktopUpdate({
+    currentVersion: "0.1.137",
+    releases: feed,
+    platform: "win32",
+    desktopChanged: true,
+  });
 
   assert.equal(update.appVersion, "0.1.138");
   assert.equal(update.version, "desktop-138-new");
@@ -100,10 +121,34 @@ test("a newer shell build offers its platform installer", () => {
 test("no download button for a current build or a web-only release", () => {
   const feed = normalizeReleaseFeed([release({ tag_name: "desktop-138-new", assets: [] })]);
 
-  assert.equal(desktopUpdate({ currentVersion: "0.1.138", releases: feed, platform: "win32", desktopChanged: true }), null);
-  assert.equal(desktopUpdate({ currentVersion: "0.1.137", releases: feed, platform: "win32", desktopChanged: false }), null);
+  assert.equal(
+    desktopUpdate({
+      currentVersion: "0.1.138",
+      releases: feed,
+      platform: "win32",
+      desktopChanged: true,
+    }),
+    null,
+  );
+  assert.equal(
+    desktopUpdate({
+      currentVersion: "0.1.137",
+      releases: feed,
+      platform: "win32",
+      desktopChanged: false,
+    }),
+    null,
+  );
   // An old or unversioned app cannot tell what it runs, so it gets no offer.
-  assert.equal(desktopUpdate({ currentVersion: "dev", releases: feed, platform: "win32", desktopChanged: true }), null);
+  assert.equal(
+    desktopUpdate({
+      currentVersion: "dev",
+      releases: feed,
+      platform: "win32",
+      desktopChanged: true,
+    }),
+    null,
+  );
 });
 
 test("installer choice follows the platform", () => {
@@ -119,7 +164,10 @@ test("only shell or packaging changes count as a desktop change", () => {
   assert.equal(packagedPathsChanged([{ filename: "electron/main.cjs" }]), true);
   assert.equal(packagedPathsChanged([{ filename: "package.json" }]), true);
   assert.equal(packagedPathsChanged([{ filename: "public/brand/mark-512.png" }]), true);
-  assert.equal(packagedPathsChanged([{ filename: "src/app/page.tsx" }, { filename: "README.md" }]), false);
+  assert.equal(
+    packagedPathsChanged([{ filename: "src/app/page.tsx" }, { filename: "README.md" }]),
+    false,
+  );
   // A truncated or missing compare cannot prove the shell is unchanged.
   assert.equal(packagedPathsChanged(undefined), true);
 });

@@ -28,7 +28,12 @@ export type RateLimitOptions = {
 };
 
 /** Fixed-window counter. Exported for tests and for routes that need a custom reply. */
-export function rateLimit(key: string, limit: number, windowMs: number, now = Date.now()): RateLimitDecision {
+export function rateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+  now = Date.now(),
+): RateLimitDecision {
   const bucket = buckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
     if (buckets.size >= MAX_TRACKED_KEYS) prune(now);
@@ -78,7 +83,11 @@ export function clientAddress(request: Request): string {
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");
-  const hops = forwarded?.split(",").map((hop) => hop.trim()).filter(Boolean) ?? [];
+  const hops =
+    forwarded
+      ?.split(",")
+      .map((hop) => hop.trim())
+      .filter(Boolean) ?? [];
   return hops.at(-1) ?? "unknown";
 }
 

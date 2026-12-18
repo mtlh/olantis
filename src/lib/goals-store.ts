@@ -12,13 +12,18 @@ let goals: Goal[] | null = null;
 const listeners = new Set<() => void>();
 
 function sameGoals(a: Goal[], b: Goal[]) {
-  return a.length === b.length && a.every((goal, index) => {
-    const other = b[index];
-    return goal.id === other.id
-      && goal.name === other.name
-      && goal.targetValue === other.targetValue
-      && goal.targetDate === other.targetDate;
-  });
+  return (
+    a.length === b.length &&
+    a.every((goal, index) => {
+      const other = b[index];
+      return (
+        goal.id === other.id &&
+        goal.name === other.name &&
+        goal.targetValue === other.targetValue &&
+        goal.targetDate === other.targetDate
+      );
+    })
+  );
 }
 
 function emit() {
@@ -39,5 +44,9 @@ function subscribe(listener: () => void) {
 }
 
 export function useStoredGoals(): Goal[] | null {
-  return useSyncExternalStore(subscribe, () => goals, () => null);
+  return useSyncExternalStore(
+    subscribe,
+    () => goals,
+    () => null,
+  );
 }

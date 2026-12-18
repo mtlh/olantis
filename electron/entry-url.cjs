@@ -12,7 +12,9 @@ const SIGNED_IN_PATH = "/dashboard";
 // AuthKit chunks a large session JWT into wos-session-0, wos-session-1, ...
 // so a prefix match is what covers every shape.
 function isSessionCookie(cookie) {
-  return SESSION_COOKIE_NAMES.some((name) => cookie.name === name || cookie.name.startsWith(`${name}-`));
+  return SESSION_COOKIE_NAMES.some(
+    (name) => cookie.name === name || cookie.name.startsWith(`${name}-`),
+  );
 }
 
 function resolveEntryUrl(baseUrl, cookies, signedInPath = SIGNED_IN_PATH) {

@@ -16,7 +16,12 @@ export type CronSnapshotPortfolio = {
 
 export type CronSnapshotRows = {
   snapshotRows: Array<{ userId: string; date: string; value: number }>;
-  portfolioSnapshotRows: Array<{ userId: string; portfolioId: string; date: string; value: number }>;
+  portfolioSnapshotRows: Array<{
+    userId: string;
+    portfolioId: string;
+    date: string;
+    value: number;
+  }>;
   holdingSnapshotRows: Array<{ userId: string; holdingId: string; date: string; value: number }>;
 };
 

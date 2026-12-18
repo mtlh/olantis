@@ -44,7 +44,10 @@ test("builds the provider picker from broker brands only", () => {
   // Fund issuers are not places to hold a portfolio.
   assert.equal(labels.includes("iShares"), false);
   assert.equal(labels.includes("SPDR"), false);
-  assert.deepEqual(labels, [...labels].sort((a, b) => a.localeCompare(b, "en-GB")));
+  assert.deepEqual(
+    labels,
+    [...labels].sort((a, b) => a.localeCompare(b, "en-GB")),
+  );
 });
 
 test("prefers the crisp local mark for Trading 212", () => {
@@ -61,7 +64,11 @@ test("matches ETF issuers only for fund-like holding names", () => {
 });
 
 test("puts the issuer mark first for an ETF", () => {
-  const sources = holdingLogoSources({ symbol: "VWRP", name: "Vanguard FTSE All-World", exchange: "LSE" });
+  const sources = holdingLogoSources({
+    symbol: "VWRP",
+    name: "Vanguard FTSE All-World",
+    exchange: "LSE",
+  });
   // Vanguard blocks its apple-touch-icon (403), so the favicon service is the
   // first working source instead of paying the failed request on every cold cache.
   assert.match(sources[0].src, /www\.google\.com\/s2\/favicons\?domain=vanguard\.com/);
@@ -70,12 +77,26 @@ test("puts the issuer mark first for an ETF", () => {
 });
 
 test("uses the authored issuer marks for iShares, J.P. Morgan and State Street", () => {
-  const ishares = holdingLogoSources({ symbol: "SWDA.L", name: "iShares Core MSCI World UCITS ETF", exchange: "LSE" });
-  assert.equal(ishares[0].src, "https://a.storyblok.com/f/41481/640x640/f4f2d280db/ishares-new.png");
+  const ishares = holdingLogoSources({
+    symbol: "SWDA.L",
+    name: "iShares Core MSCI World UCITS ETF",
+    exchange: "LSE",
+  });
+  assert.equal(
+    ishares[0].src,
+    "https://a.storyblok.com/f/41481/640x640/f4f2d280db/ishares-new.png",
+  );
   assert.equal(ishares[0].allowWideMark, true);
 
-  const jpm = holdingLogoSources({ symbol: "JEPG.L", name: "JPMorgan Global Equity Premium Income UCITS ETF", exchange: "LSE" });
-  assert.equal(jpm[0].src, "https://companieslogo.com/img/orig/jpmorgan-etf_BIG-577a54cd.png?t=1720244494");
+  const jpm = holdingLogoSources({
+    symbol: "JEPG.L",
+    name: "JPMorgan Global Equity Premium Income UCITS ETF",
+    exchange: "LSE",
+  });
+  assert.equal(
+    jpm[0].src,
+    "https://companieslogo.com/img/orig/jpmorgan-etf_BIG-577a54cd.png?t=1720244494",
+  );
   assert.equal(jpm[0].allowWideMark, true);
 
   const spdr = holdingLogoSources({
@@ -91,7 +112,9 @@ test("prefers the company ticker for a single stock", () => {
   const sources = holdingLogoSources({ symbol: "AAPL", name: "Apple Inc", exchange: "NASDAQ" });
   assert.match(sources[0].src, /companiesmarketcap\.com\/img\/company-logos\/128\/AAPL\.png/);
   assert.ok(sources.some((source) => source.src.includes("assets.parqet.com/logos/symbol/AAPL?")));
-  assert.ok(sources.some((source) => source.src.includes("financialmodelingprep.com/image-stock/AAPL.png")));
+  assert.ok(
+    sources.some((source) => source.src.includes("financialmodelingprep.com/image-stock/AAPL.png")),
+  );
 });
 
 test("applies the exchange suffix expected by the logo services", () => {
@@ -109,7 +132,10 @@ test("falls back to a monogram for unknown names", () => {
   assert.equal(monogramFor({ symbol: "AAPL" }), "AAP");
   // Funds fall back to their issuer's mark, not a ticker stub.
   assert.equal(monogramFor({ symbol: "SPXL", name: "State Street SPDR S&P 500 UCITS ETF" }), "SP");
-  assert.equal(monogramFor({ symbol: "IDGA", name: "iShares $ Treasury Bond 0-1yr UCITS ETF" }), "iS");
+  assert.equal(
+    monogramFor({ symbol: "IDGA", name: "iShares $ Treasury Bond 0-1yr UCITS ETF" }),
+    "iS",
+  );
 });
 
 test("cash never resolves to a ticker logo", () => {
@@ -122,7 +148,10 @@ test("cash never resolves to a ticker logo", () => {
 });
 
 test("builds same-origin icon URLs for the processing route", () => {
-  assert.equal(brandIconSrc({ provider: "Vanguard" }), `/api/brand-icon?provider=Vanguard&v=${BRAND_ICON_VERSION}`);
+  assert.equal(
+    brandIconSrc({ provider: "Vanguard" }),
+    `/api/brand-icon?provider=Vanguard&v=${BRAND_ICON_VERSION}`,
+  );
   assert.equal(brandIconSrc({ provider: "Trading 212" }), "/brands/trading212.svg");
   assert.equal(
     brandIconSrc({ symbol: "VUSA", exchange: "LSE", name: "Vanguard S&P 500" }),

@@ -28,7 +28,8 @@ function isTrustedAuthUrl(candidate) {
   try {
     const target = new URL(candidate);
     if (target.protocol !== "https:") return false;
-    if (TRUSTED_AUTH_DOMAINS.some((domain) => isSameOrSubdomain(target.hostname, domain))) return true;
+    if (TRUSTED_AUTH_DOMAINS.some((domain) => isSameOrSubdomain(target.hostname, domain)))
+      return true;
     if (TRUSTED_IDENTITY_HOSTS.includes(target.hostname)) return true;
     return TRUSTED_IDENTITY_PATHS.some(
       ([hostname, prefix]) => target.hostname === hostname && target.pathname.startsWith(prefix),

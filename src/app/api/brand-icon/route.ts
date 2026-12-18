@@ -84,7 +84,9 @@ async function download(url: string, signal?: AbortSignal): Promise<Buffer | nul
   try {
     const response = await fetch(parsed, {
       // Our own abort (the request found a better source) plus a hard timeout.
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(SOURCE_TIMEOUT_MS)]) : AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(SOURCE_TIMEOUT_MS)])
+        : AbortSignal.timeout(SOURCE_TIMEOUT_MS),
       headers: { accept: "image/*" },
       // Keep the raw source in Next's data cache as well, so even a fresh
       // process can re-normalise a mark without waiting for the logo services.

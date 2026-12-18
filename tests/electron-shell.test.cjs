@@ -21,7 +21,11 @@ test("desktop startup shows the centred brand mark", () => {
 });
 
 test("the app view stays hidden until the splash has a page to replace it", () => {
-  assert.match(main, /appView\.setVisible\(false\);/, "the view must start hidden behind the startup mark");
+  assert.match(
+    main,
+    /appView\.setVisible\(false\);/,
+    "the view must start hidden behind the startup mark",
+  );
   assert.match(main, /"did-finish-load", revealApp/, "a finished load must reveal the app");
   // DOM ready is the earlier trigger: the load event also waits for every image
   // and font, which used to keep the startup mark up after the page was ready.
@@ -80,7 +84,11 @@ test("the title bar brand opens home, which is the dashboard when signed in", ()
   const shellJs = read("electron/shell.js");
   const shellPreload = read("electron/shell-preload.cjs");
 
-  assert.match(shell, /<button[^>]*class="brand"[^>]*id="home-button"/, "the brand must be a real button");
+  assert.match(
+    shell,
+    /<button[^>]*class="brand"[^>]*id="home-button"/,
+    "the brand must be a real button",
+  );
   assert.match(shell, /aria-label="Olantis — home"/);
   // A button inside the drag region would still swallow clicks: the brand needs
   // its own no-drag region before the click listener can ever run.
@@ -104,10 +112,14 @@ test("the shell never updates or restarts itself", () => {
   assert.doesNotMatch(main, /quitAndInstall/, "nothing relaunches the app");
   assert.doesNotMatch(main, /autoInstallOnAppQuit/, "nothing installs behind the user's back");
   assert.doesNotMatch(main, /olantis:update:restart/, "the page cannot trigger a restart");
-  assert.doesNotMatch(main, /showMessageBox/, "the shell never blocks the window with an update prompt");
+  assert.doesNotMatch(
+    main,
+    /showMessageBox/,
+    "the shell never blocks the window with an update prompt",
+  );
   // The recent-changes read is the only thing bridged into the app page.
   assert.match(main, /fetchGithubJson\("\/releases\?per_page=10"\)/);
-  assert.match(main, /ipcMain\.handle\("olantis:changes:check"/);
+  assert.match(main, /ipcMain\.handle\(\s*"olantis:changes:check"/);
 
   const appPreload = read("electron/app-preload.cjs");
   assert.match(appPreload, /exposeInMainWorld\("olantisDesktop"/);
@@ -121,7 +133,10 @@ test("a download is offered only when the shell itself changed", () => {
   // untouched code cannot produce a download button.
   assert.match(main, /packagedPathsChangedSince\(currentVersion, latest\.release\.version\)/);
   assert.match(main, /packagedPathsChanged\(compare\?\.files\)/);
-  assert.match(main, /desktopUpdate\(\{ currentVersion, releases, platform: process\.platform, desktopChanged \}\)/);
+  assert.match(
+    main,
+    /desktopUpdate\(\{\s*currentVersion,\s*releases,\s*platform: process\.platform,\s*desktopChanged,?\s*\}\)/,
+  );
 });
 
 test("the refresh control shows recent releases with timestamps", () => {
@@ -129,17 +144,53 @@ test("the refresh control shows recent releases with timestamps", () => {
   const panel = read("src/components/DesktopChangesPanel.tsx");
   const changes = read("src/components/useDesktopChanges.ts");
 
-  assert.match(changes, /export function hasChangesToShow/, "one rule decides whether the panel is worth opening");
-  assert.match(changes, /payload\.releases\.length > 0 \|\| payload\.update !== null/, "an update offer alone still counts");
+  assert.match(
+    changes,
+    /export function hasChangesToShow/,
+    "one rule decides whether the panel is worth opening",
+  );
+  assert.match(
+    changes,
+    /payload\.releases\.length > 0 \|\| payload\.update !== null/,
+    "an update offer alone still counts",
+  );
 
-  assert.match(sidebar, /const showChangesButton = changes\.desktop \|\| pendingUpdate !== null/, "the control renders on desktop always, and on web only while an update is pending");
-  assert.match(sidebar, /const changesButton = showChangesButton \?/, "the web app must not render the recent-changes control without a pending update");
-  assert.match(sidebar, /DesktopChangesPanel/, "the changelog panel is mounted by the refresh control");
-  assert.match(sidebar, /update=\{changes\.update\}/, "the panel receives the validated build offer");
-  assert.match(sidebar, /open=\{changesPopoverOpen\}/, "the panel's open state is driven by the check or a pending update");
-  assert.match(sidebar, /details\.reason === "trigger-press"/, "pressing the control checks before opening");
+  assert.match(
+    sidebar,
+    /const showChangesButton = changes\.desktop \|\| pendingUpdate !== null/,
+    "the control renders on desktop always, and on web only while an update is pending",
+  );
+  assert.match(
+    sidebar,
+    /const changesButton = showChangesButton \?/,
+    "the web app must not render the recent-changes control without a pending update",
+  );
+  assert.match(
+    sidebar,
+    /DesktopChangesPanel/,
+    "the changelog panel is mounted by the refresh control",
+  );
+  assert.match(
+    sidebar,
+    /update=\{changes\.update\}/,
+    "the panel receives the validated build offer",
+  );
+  assert.match(
+    sidebar,
+    /open=\{changesPopoverOpen\}/,
+    "the panel's open state is driven by the check or a pending update",
+  );
+  assert.match(
+    sidebar,
+    /details\.reason === "trigger-press"/,
+    "pressing the control checks before opening",
+  );
   assert.match(sidebar, /details\.cancel\(\)/, "the empty feed cannot flash the panel open");
-  assert.match(sidebar, /hasChangesToShow\(payload\)/, "an empty feed leaves the control with only its spin");
+  assert.match(
+    sidebar,
+    /hasChangesToShow\(payload\)/,
+    "an empty feed leaves the control with only its spin",
+  );
   assert.match(panel, /Recent changes/);
   assert.match(panel, /releases\.map/, "the recent releases are listed");
   assert.match(panel, /fmtDateTime\(release\.publishedAt\)/, "each release carries its timestamp");
@@ -157,29 +208,88 @@ test("a pending deployment update shows on the web refresh control, anchored abo
   const watcher = read("src/components/useDeploymentUpdate.ts");
   const css = read("src/app/base.css");
 
-  assert.match(sidebar, /useDeploymentUpdateAnchor/, "the sidebar claims the announcement for its refresh control");
-  assert.match(sidebar, /DeploymentUpdateDetails/, "the anchored panel reuses the banner's update content");
+  assert.match(
+    sidebar,
+    /useDeploymentUpdateAnchor/,
+    "the sidebar claims the announcement for its refresh control",
+  );
+  assert.match(
+    sidebar,
+    /DeploymentUpdateDetails/,
+    "the anchored panel reuses the banner's update content",
+  );
   assert.match(sidebar, /bg-amber-300/, "a pending update carries a visible dot on the control");
-  assert.match(sidebar, /"New version available"/, "the pending control is labelled as an available version");
-  assert.match(sidebar, /side=\{rail \? "right" : "top"\} align="end"/, "the panel opens above the control (right of the rail)");
+  assert.match(
+    sidebar,
+    /"New version available"/,
+    "the pending control is labelled as an available version",
+  );
+  assert.match(
+    sidebar,
+    /side=\{rail \? "right" : "top"\}\s+align="end"/,
+    "the panel opens above the control (right of the rail)",
+  );
   assert.match(sidebar, /updateAutoOpen/, "the panel opens on its own when the update lands");
-  assert.match(sidebar, /setClosedUpdateId\(pendingId\)/, "closing the panel keeps the pending control for reopening");
-  assert.doesNotMatch(sidebar, /mb-2 border-b border-white/, "the update and the feed are not two stacked sections");
-  assert.match(sidebar, /<DesktopChangesPanel[\s\S]*?embedded/, "the feed merges into the update panel as one layout");
-  assert.match(panel, /embedded \? "update-banner__merged/, "the merged feed carries the in-panel divider");
-  assert.match(panel, /if \(embedded && releases\.length === 0/, "an empty feed adds no heading or empty line under the update notes");
-  assert.match(panel, /hideUpdateOffer/, "the merged layout does not duplicate the installer offer");
+  assert.match(
+    sidebar,
+    /setClosedUpdateId\(pendingId\)/,
+    "closing the panel keeps the pending control for reopening",
+  );
+  assert.doesNotMatch(
+    sidebar,
+    /mb-2 border-b border-white/,
+    "the update and the feed are not two stacked sections",
+  );
+  assert.match(
+    sidebar,
+    /<DesktopChangesPanel[\s\S]*?embedded/,
+    "the feed merges into the update panel as one layout",
+  );
+  assert.match(
+    panel,
+    /embedded \? "update-banner__merged/,
+    "the merged feed carries the in-panel divider",
+  );
+  assert.match(
+    panel,
+    /if \(\s*embedded &&\s*releases\.length === 0/,
+    "an empty feed adds no heading or empty line under the update notes",
+  );
+  assert.match(
+    panel,
+    /hideUpdateOffer/,
+    "the merged layout does not duplicate the installer offer",
+  );
 
-  assert.match(watcher, /export function useHasDeploymentUpdateAnchor/, "the banner can tell a claim is held");
-  assert.match(banner, /if \(anchored \|\| update === null\) return null/, "the banner stands down behind the sidebar claim");
-  assert.match(css, /\.update-banner \{ left: 1rem; right: auto; width: 26rem;/, "routes without a sidebar keep the update bottom-left");
-  assert.doesNotMatch(css, /\.update-banner \{ left: auto; right: 1rem;/, "the banner no longer floats bottom-right");
+  assert.match(
+    watcher,
+    /export function useHasDeploymentUpdateAnchor/,
+    "the banner can tell a claim is held",
+  );
+  assert.match(
+    banner,
+    /if \(anchored \|\| update === null\) return null/,
+    "the banner stands down behind the sidebar claim",
+  );
+  assert.match(
+    css,
+    /\.update-banner \{\s*left: 1rem;\s*right: auto;\s*width: 26rem;/,
+    "routes without a sidebar keep the update bottom-left",
+  );
+  assert.doesNotMatch(
+    css,
+    /\.update-banner \{\s*left: auto;\s*right: 1rem;/,
+    "the banner no longer floats bottom-right",
+  );
 });
 
 test("the recent-changes panel can be previewed in an unpackaged shell only", () => {
   // Lets a dev run (and screenshots) paint the panel without hitting GitHub,
   // while a packaged app can never be steered by the env var.
-  assert.match(main, /const CHANGES_PREVIEW = !app\.isPackaged && Boolean\(Number\(process\.env\.OLANTIS_CHANGES_PREVIEW/);
+  assert.match(
+    main,
+    /const CHANGES_PREVIEW =\s*!app\.isPackaged && Boolean\(Number\(process\.env\.OLANTIS_CHANGES_PREVIEW/,
+  );
   assert.match(main, /function previewChanges\(\)/);
   assert.match(main, /if \(CHANGES_PREVIEW\) return previewChanges\(\);/);
 });
@@ -188,7 +298,10 @@ test("a first renderer failure schedules a short recovery reload", () => {
   // Nothing has been attempted yet: reload once, quickly.
   assert.deepEqual(nextRecoveryDelay([], 1_000), { recover: true, delayMs: 500 });
   // The caller can pass its own backoff step.
-  assert.deepEqual(nextRecoveryDelay([], 1_000, { delayMs: 1500 }), { recover: true, delayMs: 1500 });
+  assert.deepEqual(nextRecoveryDelay([], 1_000, { delayMs: 1500 }), {
+    recover: true,
+    delayMs: 1500,
+  });
 });
 
 test("recovery stops once the attempt budget inside the window is spent", () => {
@@ -208,7 +321,10 @@ test("attempts that aged out of the window stop counting", () => {
 
   assert.deepEqual(nextRecoveryDelay(attempts, now), { recover: true, delayMs: 500 });
   // Custom limits are honoured, which is what keeps the helper testable.
-  assert.equal(nextRecoveryDelay([now - 1_000, now - 2_000], now, { maxAttempts: 2 }).recover, false);
+  assert.equal(
+    nextRecoveryDelay([now - 1_000, now - 2_000], now, { maxAttempts: 2 }).recover,
+    false,
+  );
 });
 
 test("the log file rotates and the live file stays bounded", () => {
@@ -238,7 +354,10 @@ test("the logger prefixes the timestamp, level and scope", () => {
     logger.info("session started", { version: "0.1.0" });
 
     const text = fs.readFileSync(path.join(dir, "main.log"), "utf8");
-    assert.match(text, /^\d{4}-\d{2}-\d{2}T[\d:.]+Z \[info\] \[main\] session started \{"version":"0.1.0"\}$/m);
+    assert.match(
+      text,
+      /^\d{4}-\d{2}-\d{2}T[\d:.]+Z \[info\] \[main\] session started \{"version":"0.1.0"\}$/m,
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -249,7 +368,11 @@ test("the shell has a hidden recovery panel wired to a reload channel", () => {
   assert.match(shell, /id="app-error-message"/);
   assert.match(shell, /id="app-error-reload"/);
   assert.match(shellCss, /\.app-error\s*\{/);
-  assert.match(shellCss, /\.app-error\[hidden\]\s*\{[^}]*display:\s*none/, "hidden must win over the panel layout");
+  assert.match(
+    shellCss,
+    /\.app-error\[hidden\]\s*\{[^}]*display:\s*none/,
+    "hidden must win over the panel layout",
+  );
 
   const shellJs = read("electron/shell.js");
   const shellPreload = read("electron/shell-preload.cjs");
@@ -259,11 +382,17 @@ test("the shell has a hidden recovery panel wired to a reload channel", () => {
   assert.match(shellPreload, /onAppError:\s*\(callback\)/);
   assert.match(shellPreload, /reloadApp:\s*\(\)\s*=>\s*ipcRenderer\.send\("olantis:app:reload"\)/);
   assert.match(main, /ipcMain\.on\("olantis:app:reload"/);
-  assert.match(main, /send\("olantis:app:error", \{ message: next \}\)|send\("olantis:app:error", \{ message/);
+  assert.match(
+    main,
+    /send\("olantis:app:error", \{ message: next \}\)|send\("olantis:app:error", \{ message/,
+  );
 });
 
 test("the main process retries failed loads and recovers dead renderers", () => {
-  assert.match(main, /"did-fail-load"[\s\S]*isRetryableLoadError\(code\)[\s\S]*setTimeout\(reloadAppView/);
+  assert.match(
+    main,
+    /"did-fail-load"[\s\S]*isRetryableLoadError\(code\)[\s\S]*setTimeout\(reloadAppView/,
+  );
   assert.match(main, /"render-process-gone"/);
   assert.match(main, /nextRecoveryDelay\(recoveryAttempts, Date\.now\(\)/);
   // A hung renderer is reported, never killed outright.
@@ -288,5 +417,3 @@ test("entry resolution is time-bounded so a cold session store cannot delay navi
   );
   assert.match(main, /function installWindowControls\(entryUrl = homeUrlWithTimeout\(\)\)/);
 });
-
-

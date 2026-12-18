@@ -2,15 +2,39 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getDb } from "@/lib/db";
-import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, retirementPlanProfiles, watchlistItems, dashboards } from "@/lib/db/schema";
+import {
+  accounts,
+  providers,
+  portfolios,
+  holdings,
+  snapshots,
+  portfolioSnapshots,
+  holdingSnapshots,
+  userSettings,
+  goals,
+  retirementPlanProfiles,
+  watchlistItems,
+  dashboards,
+} from "@/lib/db/schema";
 import { CURRENT_RULESET_VERSION } from "@/lib/retirement-rules";
 import { count, eq, sql } from "drizzle-orm";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { newDemoSessionId, signDemoSessionToken, verifyDemoSessionToken } from "@/lib/demo-session";
 import { clearDemo } from "@/lib/demo-cleanup";
 import { createDashboardWidget } from "@/lib/dashboards";
-import { buildDemoHistory, buildDemoHistoryFromSeries, dailyDates, demoHistoryNeedsDailyRebuild, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
-import { ensureDemoMarketHistory, loadDemoMarketPath, loadDemoMarketSeries } from "@/lib/demo-history-store";
+import {
+  buildDemoHistory,
+  buildDemoHistoryFromSeries,
+  dailyDates,
+  demoHistoryNeedsDailyRebuild,
+  DEMO_HISTORY_YEARS,
+  type DemoHistoryHolding,
+} from "@/lib/demo-history";
+import {
+  ensureDemoMarketHistory,
+  loadDemoMarketPath,
+  loadDemoMarketSeries,
+} from "@/lib/demo-history-store";
 import { applyDemoSeedQuotes, demoSeedQuoteRequests } from "@/lib/demo-seed";
 import { fetchDemoQuotes, hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { getLatestFxRates } from "@/lib/fx";
@@ -46,14 +70,21 @@ import { withTelemetryFlush } from "@/lib/telemetry-route";
  * in from the deterministic map so a returning visitor's Sectors tab is as
  * complete as a fresh tenant's.
  */
-async function backfillDemoSectors(rows: ReadonlyArray<{ id: string; symbol: string; sector?: string | null }>) {
+async function backfillDemoSectors(
+  rows: ReadonlyArray<{ id: string; symbol: string; sector?: string | null }>,
+) {
   const updates = rows
     .filter((row) => !row.sector)
     .map((row) => ({ id: row.id, sector: sectorForSymbol(row.symbol) }))
     .filter((row): row is { id: string; sector: string } => Boolean(row.sector));
   if (!updates.length) return;
   const db = getDb();
-  await db.execute(sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(updates.map((row) => sql`(${row.id}, ${row.sector})`), sql`, `)}) AS v(id, sector) WHERE holdings.id = v.id`);
+  await db.execute(
+    sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(
+      updates.map((row) => sql`(${row.id}, ${row.sector})`),
+      sql`, `,
+    )}) AS v(id, sector) WHERE holdings.id = v.id`,
+  );
 }
 
 /**
@@ -99,7 +130,10 @@ function demoDashboardRows(userId: string, now: number): Array<typeof dashboards
  * Demo projection inputs: the pot itself comes from the seeded holdings. Three
  * profiles show the plan switcher with contrasting what-ifs out of the box.
  */
-function demoRetirementPlans(userId: string, now: number): Array<typeof retirementPlanProfiles.$inferInsert> {
+function demoRetirementPlans(
+  userId: string,
+  now: number,
+): Array<typeof retirementPlanProfiles.$inferInsert> {
   const base = {
     userId,
     currentAge: 35,
@@ -187,11 +221,25 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       .where(eq(holdings.userId, userId)),
     db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
     db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
-    db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
-    db.select({ id: retirementPlanProfiles.id }).from(retirementPlanProfiles).where(eq(retirementPlanProfiles.userId, userId)),
+    db
+      .select({ symbol: watchlistItems.symbol })
+      .from(watchlistItems)
+      .where(eq(watchlistItems.userId, userId)),
+    db
+      .select({ id: retirementPlanProfiles.id })
+      .from(retirementPlanProfiles)
+      .where(eq(retirementPlanProfiles.userId, userId)),
     db.select({ value: count() }).from(snapshots).where(eq(snapshots.userId, userId)),
   ]);
-  const [existing, existingHoldings, existingDashboards, existingGoals, existingWatchlist, existingRetirement, snapshotCountRows] = batch as unknown as [
+  const [
+    existing,
+    existingHoldings,
+    existingDashboards,
+    existingGoals,
+    existingWatchlist,
+    existingRetirement,
+    snapshotCountRows,
+  ] = batch as unknown as [
     Array<{ id: string }>,
     ExistingHolding[],
     Array<{ id: string }>,
@@ -228,7 +276,9 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     }
     const sparseHistory = demoHistoryNeedsDailyRebuild(demoSnapshotCount);
     if (sparseHistory || holdingsForRepair.some((holding) => holding.historyBackfilledAt == null)) {
-      const result = await ensureDemoMarketHistory(userId, holdingsForRepair, { force: sparseHistory }).catch(() => null);
+      const result = await ensureDemoMarketHistory(userId, holdingsForRepair, {
+        force: sparseHistory,
+      }).catch(() => null);
       if (result?.changed) {
         holdingsForRepair = holdingsForRepair.map((holding) => {
           const patch = result.patches.get(holding.id);
@@ -243,10 +293,20 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     // A tenant seeded before custom dashboards existed still gets the two
     // starting layouts, so the sidebar section is populated on return visits.
     if (existingDashboards.length === 0) {
-      repairs.push(() => db.insert(dashboards).values(demoDashboardRows(userId, now)).catch(() => {}));
+      repairs.push(() =>
+        db
+          .insert(dashboards)
+          .values(demoDashboardRows(userId, now))
+          .catch(() => {}),
+      );
     }
     if (existingRetirement.length === 0) {
-      repairs.push(() => db.insert(retirementPlanProfiles).values(demoRetirementPlans(userId, now)).catch(() => {}));
+      repairs.push(() =>
+        db
+          .insert(retirementPlanProfiles)
+          .values(demoRetirementPlans(userId, now))
+          .catch(() => {}),
+      );
     }
     if (repairs.length) {
       if (deferRepairs) {
@@ -276,16 +336,70 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     { symbol: "TSLA", name: "Tesla, Inc.", exchange: "NASDAQ", currency: "USD" },
   ].filter((item) => !existingSymbols.has(item.symbol));
 
-  const accHousehold: typeof accounts.$inferInsert = { id: crypto.randomUUID(), userId, name: "Household", icon: "users", createdAt: now };
-  const accPersonal: typeof accounts.$inferInsert = { id: crypto.randomUUID(), userId, name: "Personal", icon: "user", createdAt: now };
+  const accHousehold: typeof accounts.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    name: "Household",
+    icon: "users",
+    createdAt: now,
+  };
+  const accPersonal: typeof accounts.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    name: "Personal",
+    icon: "user",
+    createdAt: now,
+  };
 
-  const provVanguard: typeof providers.$inferInsert = { id: crypto.randomUUID(), userId, accountId: accHousehold.id, name: "Vanguard", createdAt: now };
-  const provT212: typeof providers.$inferInsert = { id: crypto.randomUUID(), userId, accountId: accHousehold.id, name: "Trading 212", createdAt: now };
-  const provHL: typeof providers.$inferInsert = { id: crypto.randomUUID(), userId, accountId: accPersonal.id, name: "Hargreaves Lansdown", createdAt: now };
+  const provVanguard: typeof providers.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    accountId: accHousehold.id,
+    name: "Vanguard",
+    createdAt: now,
+  };
+  const provT212: typeof providers.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    accountId: accHousehold.id,
+    name: "Trading 212",
+    createdAt: now,
+  };
+  const provHL: typeof providers.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    accountId: accPersonal.id,
+    name: "Hargreaves Lansdown",
+    createdAt: now,
+  };
 
-  const p1: typeof portfolios.$inferInsert = { id: crypto.randomUUID(), userId, accountId: accHousehold.id, providerId: provVanguard.id, name: "ISA — Global Tracker", type: "live", createdAt: now };
-  const p2: typeof portfolios.$inferInsert = { id: crypto.randomUUID(), userId, accountId: accHousehold.id, providerId: provT212.id, name: "Trading 212 — Growth", type: "live", createdAt: now };
-  const p3: typeof portfolios.$inferInsert = { id: crypto.randomUUID(), userId, accountId: accPersonal.id, providerId: provHL.id, name: "SIPP — Retirement", type: "live", createdAt: now };
+  const p1: typeof portfolios.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    accountId: accHousehold.id,
+    providerId: provVanguard.id,
+    name: "ISA — Global Tracker",
+    type: "live",
+    createdAt: now,
+  };
+  const p2: typeof portfolios.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    accountId: accHousehold.id,
+    providerId: provT212.id,
+    name: "Trading 212 — Growth",
+    type: "live",
+    createdAt: now,
+  };
+  const p3: typeof portfolios.$inferInsert = {
+    id: crypto.randomUUID(),
+    userId,
+    accountId: accPersonal.id,
+    providerId: provHL.id,
+    name: "SIPP — Retirement",
+    type: "live",
+    createdAt: now,
+  };
 
   const slotFor: Record<string, string> = { [p1.id]: "p1", [p2.id]: "p2", [p3.id]: "p3" };
   const hs: Array<typeof holdings.$inferInsert> = [];
@@ -296,7 +410,14 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       // null so the UI marks it stale and the next cron run replaces it.
       const id = crypto.randomUUID();
       liveQuoteById.set(id, liveQuote);
-      hs.push({ id, userId, portfolioId: pid, lastRefreshedAt: liveQuote ? now : null, historyBackfilledAt: null, ...holding });
+      hs.push({
+        id,
+        userId,
+        portfolioId: pid,
+        lastRefreshedAt: liveQuote ? now : null,
+        historyBackfilledAt: null,
+        ...holding,
+      });
     }
   }
 
@@ -353,24 +474,26 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
   nearDate.setUTCFullYear(nearDate.getUTCFullYear() + 2);
   const longDate = new Date();
   longDate.setUTCFullYear(longDate.getUTCFullYear() + 5);
-  const demoGoals: Array<typeof goals.$inferInsert> = existingGoals.length ? [] : [
-    {
-      id: crypto.randomUUID(),
-      userId,
-      name: "Build a £50,000 portfolio",
-      targetValue: 50000,
-      targetDate: nearDate.toISOString().slice(0, 10),
-      createdAt: now,
-    },
-    {
-      id: crypto.randomUUID(),
-      userId,
-      name: "Reach £100,000",
-      targetValue: 100000,
-      targetDate: longDate.toISOString().slice(0, 10),
-      createdAt: now + 1,
-    },
-  ];
+  const demoGoals: Array<typeof goals.$inferInsert> = existingGoals.length
+    ? []
+    : [
+        {
+          id: crypto.randomUUID(),
+          userId,
+          name: "Build a £50,000 portfolio",
+          targetValue: 50000,
+          targetDate: nearDate.toISOString().slice(0, 10),
+          createdAt: now,
+        },
+        {
+          id: crypto.randomUUID(),
+          userId,
+          name: "Reach £100,000",
+          targetValue: 100000,
+          targetDate: longDate.toISOString().slice(0, 10),
+          createdAt: now + 1,
+        },
+      ];
 
   // Every insert in ONE Neon batch, in foreign-key order. The statements run
   // sequentially on the server, so the client pays a single round trip instead
@@ -382,30 +505,74 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     db.insert(portfolios).values([p1, p2, p3]),
     db.insert(holdings).values(hs),
     ...(history.holdingRows.length
-      ? [db.insert(holdingSnapshots)
-          .values(history.holdingRows)
-          .onConflictDoUpdate({ target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date], set: { value: holdingSnapshots.value } })]
+      ? [
+          db
+            .insert(holdingSnapshots)
+            .values(history.holdingRows)
+            .onConflictDoUpdate({
+              target: [holdingSnapshots.userId, holdingSnapshots.holdingId, holdingSnapshots.date],
+              set: { value: holdingSnapshots.value },
+            }),
+        ]
       : []),
     ...(history.snapshotRows.length
-      ? [db.insert(snapshots)
-          .values(history.snapshotRows)
-          .onConflictDoUpdate({ target: [snapshots.userId, snapshots.date], set: { value: snapshots.value } })]
+      ? [
+          db
+            .insert(snapshots)
+            .values(history.snapshotRows)
+            .onConflictDoUpdate({
+              target: [snapshots.userId, snapshots.date],
+              set: { value: snapshots.value },
+            }),
+        ]
       : []),
     ...(history.portfolioRows.length
-      ? [db.insert(portfolioSnapshots)
-          .values(history.portfolioRows)
-          .onConflictDoUpdate({ target: [portfolioSnapshots.userId, portfolioSnapshots.portfolioId, portfolioSnapshots.date], set: { value: portfolioSnapshots.value } })]
+      ? [
+          db
+            .insert(portfolioSnapshots)
+            .values(history.portfolioRows)
+            .onConflictDoUpdate({
+              target: [
+                portfolioSnapshots.userId,
+                portfolioSnapshots.portfolioId,
+                portfolioSnapshots.date,
+              ],
+              set: { value: portfolioSnapshots.value },
+            }),
+        ]
       : []),
     db.insert(dashboards).values(demoDashboardRows(userId, now)),
     ...(demoGoals.length ? [db.insert(goals).values(demoGoals)] : []),
-    db.insert(retirementPlanProfiles).values(demoRetirementPlans(userId, now)).onConflictDoNothing(),
+    db
+      .insert(retirementPlanProfiles)
+      .values(demoRetirementPlans(userId, now))
+      .onConflictDoNothing(),
     ...(demoWatchlist.length
-      ? [db.insert(watchlistItems)
-          .values(demoWatchlist.map((item) => ({ id: crypto.randomUUID(), userId, ...item, createdAt: now })))
-          .onConflictDoNothing()]
+      ? [
+          db
+            .insert(watchlistItems)
+            .values(
+              demoWatchlist.map((item) => ({
+                id: crypto.randomUUID(),
+                userId,
+                ...item,
+                createdAt: now,
+              })),
+            )
+            .onConflictDoNothing(),
+        ]
       : []),
-    db.insert(userSettings)
-      .values({ userId, currency: "GBP", dateFormat: "en-GB", defaultRange: "1Y", showTradeMarkers: 1, showCustomDashboards: 0, updatedAt: now })
+    db
+      .insert(userSettings)
+      .values({
+        userId,
+        currency: "GBP",
+        dateFormat: "en-GB",
+        defaultRange: "1Y",
+        showTradeMarkers: 1,
+        showCustomDashboards: 0,
+        updatedAt: now,
+      })
       .onConflictDoNothing(),
   ]);
 }
@@ -438,7 +605,10 @@ async function GET_unwrapped(req: Request) {
   const token = signDemoSessionToken(sessionId);
   if (!token) {
     return Response.json(
-      { error: "Demo is unavailable", message: "Demo sessions cannot be signed on this deployment." },
+      {
+        error: "Demo is unavailable",
+        message: "Demo sessions cannot be signed on this deployment.",
+      },
       { status: 503 },
     );
   }

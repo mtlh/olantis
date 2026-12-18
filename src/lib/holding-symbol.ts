@@ -29,12 +29,16 @@ export function parseSymbolSearchResults(value: unknown): SymbolSearchResult[] {
     const record = item as Record<string, unknown>;
     const symbol = typeof record.symbol === "string" ? record.symbol.trim().toUpperCase() : "";
     if (!symbol) continue;
-    const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : symbol;
-    const exchange = typeof record.exchange === "string" && record.exchange.trim() ? record.exchange.trim() : null;
-    const price = typeof record.price === "number" && Number.isFinite(record.price) && record.price > 0
-      ? record.price
-      : null;
-    const currency = typeof record.currency === "string" && record.currency.trim() ? record.currency.trim() : null;
+    const name =
+      typeof record.name === "string" && record.name.trim() ? record.name.trim() : symbol;
+    const exchange =
+      typeof record.exchange === "string" && record.exchange.trim() ? record.exchange.trim() : null;
+    const price =
+      typeof record.price === "number" && Number.isFinite(record.price) && record.price > 0
+        ? record.price
+        : null;
+    const currency =
+      typeof record.currency === "string" && record.currency.trim() ? record.currency.trim() : null;
     results.push({ symbol, name, exchange, price, currency });
   }
   return results;

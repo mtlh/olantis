@@ -53,15 +53,26 @@ export function MainDashboard({
           </>
         }
         actions={
-          <Button size="sm" className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200" onClick={onNewPortfolio}>
+          <Button
+            size="sm"
+            className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200"
+            onClick={onNewPortfolio}
+          >
             <Plus className="h-3.5 w-3.5" /> New portfolio
           </Button>
         }
-        below={portfoliosCount === 0 ? (
-          <Button variant="link" size="xs" className="mt-1 h-auto p-0 text-xs text-zinc-400" onClick={onCreateFirstPortfolio}>
-            Create your first portfolio
-          </Button>
-        ) : null}
+        below={
+          portfoliosCount === 0 ? (
+            <Button
+              variant="link"
+              size="xs"
+              className="mt-1 h-auto p-0 text-xs text-zinc-400"
+              onClick={onCreateFirstPortfolio}
+            >
+              Create your first portfolio
+            </Button>
+          ) : null
+        }
       />
 
       {isLoading ? (
@@ -73,7 +84,8 @@ export function MainDashboard({
           value={fmtGBP(totalValue)}
           sub={
             <>
-              Cost basis {fmtGBP(totalCost)} · {plural(holdingCount, "holding")} in {plural(portfoliosCount, "portfolio")}
+              Cost basis {fmtGBP(totalCost)} · {plural(holdingCount, "holding")} in{" "}
+              {plural(portfoliosCount, "portfolio")}
             </>
           }
           bar={{ value: totalValue, cost: totalCost }}
@@ -87,7 +99,9 @@ export function MainDashboard({
               label: `Change · ${range}`,
               value: periodChange ? fmtSignedGBP(periodChange.amount) : "—",
               pillPercent: periodChange?.percent ?? null,
-              sub: periodChange ? `Since ${fmtSnapshotDate(periodChange.fromDate)}` : "More history needed",
+              sub: periodChange
+                ? `Since ${fmtSnapshotDate(periodChange.fromDate)}`
+                : "More history needed",
             },
           ]}
         />

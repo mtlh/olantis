@@ -17,7 +17,15 @@ export function LogoGlyph({ size = 36, className = "" }: { size?: number; classN
   );
 }
 
-export function Logo({ size = 36, showText = true, className = "" }: { size?: number; showText?: boolean; className?: string }) {
+export function Logo({
+  size = 36,
+  showText = true,
+  className = "",
+}: {
+  size?: number;
+  showText?: boolean;
+  className?: string;
+}) {
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <div

@@ -11,6 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 # Olantis — Agent Rules (project-specific)
 
 ## Project
+
 - Name: **olantis** (Personal Finance — Portfolio Dashboard). Tagline: "Your portfolios, beautifully simple."
 - Stack: Next.js 16.4.6 (Turbopack) + React 19.3.1, Tailwind 4 + tw-animate-css, shadcn + Base UI, Recharts, Drizzle ORM + Neon Postgres (serverless), WorkOS AuthKit Next.js 4.6.3, Yahoo Finance, Vercel Cron (06:00 UTC daily refresh).
 - TypeScript runs side-by-side: `@typescript/native` is the TypeScript 7 `tsc` used by `npm run typecheck`, while `typescript` aliases `@typescript/typescript6` because typescript-eslint (and therefore ESLint) still needs the TypeScript 6 API. Do not collapse the two aliases.
@@ -19,7 +20,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - DB schema: `src/lib/db/schema.ts` — accounts/portfolios/holdings/snapshots plus user-built `dashboards` (ordered widget layout in `dashboards.widgets`, validated by `src/lib/dashboards.ts`), isolated by `userId`. Seeding in `src/app/api/demo/route.ts`.
 
 ## Lint Contract (agent guardrails)
-- `npm run lint` = `eslint . --max-warnings=0` — **warnings fail**. `npm run lint:fix` autofixes. `npm run check` = lint + typecheck + test; run it before saying you are done.
+
+- `npm run lint` = `eslint . --max-warnings=0` — **warnings fail**. `npm run lint:fix` autofixes. `npm run format` rewrites with Prettier and `npm run format:check` verifies it. `npm run check` = lint + typecheck + format:check + test; run it before saying you are done.
 - **Never add `eslint-disable`, `@ts-ignore`, `@ts-nocheck` or `any`** — fix the cause. Stale disables fail too (`reportUnusedDisableDirectives`), and `@ts-expect-error` needs a >=10 character description.
 - **No new `useEffect`/`useLayoutEffect`.** Derive values during render, put side effects in event handlers, use `useSyncExternalStore` for external state, or model two synced values as one. Files in `LEGACY_EFFECT_FILES` (`eslint.config.mjs`) may keep their existing effects — do not add more, and remove the file from the list when you migrate it.
 - **Client boundary**: `src/components/**` and `src/lib/store.ts` / `src/lib/use-chart-animation.ts` must not import `@/lib/db`, `drizzle-orm`, `@neondatabase/serverless` or `yahoo-finance2`. Call `/api/*` or read `useWorkspaceBootstrap()`.
@@ -30,6 +32,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **React**: no array indexes as keys, no constructed context values, self-closing components, and no boolean props written as `={true}`.
 
 ## Git Control (this repo only)
+
 - **Remote**: `origin` = `https://github.com/mtlh/olantis.git` (public). **Branch**: `master` (not `main`) — `origin/HEAD -> origin/master`. Always `master`.
 - **GitHub CLI on Windows**: `gh` 2.107.0 is installed at `C:\Program Files\GitHub CLI\gh.exe` and resolves in PowerShell (`gh --version` to confirm); if a shell cannot find it, use the full path: `& "C:\Program Files\GitHub CLI\gh.exe" ...`. `--attach` needs 2.99.0+ (`gh pr review --attach` needs 2.107.0+) — on an older `gh`, upgrade from <https://github.com/cli/cli/releases> before attaching screenshots from the CLI. Auth: `mtlh` logged in via keyring, scopes `repo workflow gist read:org`.
 - **Create/check repo**: `& "C:\Program Files\GitHub CLI\gh.exe" repo view mtlh/olantis --json name,visibility,url` → `PUBLIC` (description/tagline and topics are set on the repo itself — see `gh repo edit`). If creating fresh: `& "C:\Program Files\GitHub CLI\gh.exe" repo create olantis --private --source=. --remote=origin` — expect "Name already exists" if linked.
@@ -38,6 +41,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Vercel git link**: already `vercel git connect https://github.com/mtlh/olantis.git` → "mtlh/olantis is already connected". `.vercel/project.json` confirms link.
 
 ## Pull Requests (screenshots are the proof)
+
 - Work lands as a PR against `master`; the template is `.github/pull_request_template.md`. Merge once CI (`.github/workflows/ci.yml`) is green — a plain merge commit, then delete the branch.
 - **Every PR that changes anything visible must embed screenshots in the body.** Before/after images for a changed screen, after-only for something new, cropped to the changed area. A description alone is not evidence the UI renders.
 - Capture at **1440×900** desktop, and add **390×844** when small-screen layout changes. Load the demo workspace (`/api/demo`, or the demo button on `/`) so screenshots show populated data, not an empty dashboard.
@@ -46,6 +50,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Pure refactor / DB / CI / docs PRs skip screenshots but must say so in **What changed**. Agents: run `npm run check` before pushing; if a UI PR arrives without screenshots, ask for them instead of merging.
 
 ## Vercel Deployment (project-specific)
+
 - **Project**: `olantis` in team `mtlhs-projects`. IDs: `projectId=prj_WeClpTjEIndqh9AW8IBT1WsTP2pG`, `orgId=team_rZcougDtgd3bcmkavBTGm01K`. Config: `.vercel/project.json`.
 - **URLs**: Production `https://olantis.vercel.app` (aliased), deployments like `https://olantis-*.vercel.app` (e.g. `olantis-kdnbxvsj6...`). CLI: `vercel project ls` lists `olantis` → `olantis.vercel.app` Node 24.x.
 - **CLI on Windows**: `vercel` 53.1.0 via npm (`C:\Users\matth\AppData\Roaming\npm\vercel.ps1`). PowerShell wraps `node.exe` — ignore `NativeCommandError` wrapper, read stdout.
@@ -72,8 +77,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Build check** locally before push: `npm run build` (Next 16 Turbopack → expect `✓ Compiled successfully`, `Generating static pages (20/20)` listing `ƒ /` `ƒ /dashboard` `○ /signin`).
 
 ## Local Dev
+
 - `npm run dev` (requires `.env.local`), `npm run build` / `npm run lint`. No middleware file — WorkOS handled via `withAuth({ensureSignedIn:false})` per-page + `handleAuth` callback.
 - Fast worktree setup: `npm run dev:setup` (hardlinks `node_modules` and `electron/node_modules` from a sibling checkout with a matching lockfile, and copies `.env.local`). `npm run dev:clean` removes `.dev/`.
 - Desktop + web automation: `npm run electron:demo` opens Electron signed into the demo workspace with an isolated `.dev/electron-profile` and `--low-memory`; add `--cdp` (`npm run electron:dev -- --demo --cdp --low-memory`) to expose CDP on 9222. `npm run dev:browser -- --demo ...` drives the web app headlessly (or `--cdp 9222` attaches to Electron): ordered `--wait-for`, `--wait-text`, `--click`, `--fill <selector> <value>`, `--eval`, `--screenshot`, `--size WxH`; cached signed demo session lives in `.dev/demo-session.json`, browser profile in `.dev/browser-profile`.
 - Don't commit `.env.local`, `.neon`, `.vercel` (in `.gitignore` after `d52a6d6` adds `.vercel`), or `.dev/`.
-

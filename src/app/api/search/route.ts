@@ -17,8 +17,13 @@ async function GET_unwrapped(req: Request) {
   const top5 = results.slice(0, 5);
   let quotes: Awaited<ReturnType<typeof fetchQuotes>> = {};
   try {
-    quotes = await fetchQuotes(top5.map((r) => ({ symbol: r.symbol, exchange: r.exchange })), { disambiguate: true });
-  } catch { quotes = {}; }
+    quotes = await fetchQuotes(
+      top5.map((r) => ({ symbol: r.symbol, exchange: r.exchange })),
+      { disambiguate: true },
+    );
+  } catch {
+    quotes = {};
+  }
   const enriched = top5.map((r) => {
     const hit = quotes[r.symbol] ?? quotes[`${r.symbol}:${r.exchange}`];
     return { ...r, price: hit?.price ?? null, currency: hit?.currency ?? null };

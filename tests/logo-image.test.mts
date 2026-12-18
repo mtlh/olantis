@@ -23,21 +23,29 @@ async function redDiamondOnWhite(): Promise<Buffer> {
       pixels[at + 3] = 255;
     }
   }
-  return sharp(pixels, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer();
+  return sharp(pixels, { raw: { width: size, height: size, channels: 4 } })
+    .png()
+    .toBuffer();
 }
 
 test("strips the backdrop without leaving a pale halo on the mark", async () => {
   const normalized = await normalizeLogo(await redDiamondOnWhite());
   assert.ok(normalized, "expected a usable mark");
 
-  const { data } = await sharp(normalized).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data } = await sharp(normalized)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
   let solidRed = 0;
   for (let i = 0; i < data.length; i += 4) {
     const alpha = data[i + 3];
     if (alpha < 40) continue;
     // A pale pink/white fringe pixel reads as a white outline on the dark
     // UI. Edge pixels must be the mark's red at partial alpha instead.
-    assert.ok(data[i + 1] < 90 || data[i] < 150, `pale fringe pixel ${data[i]},${data[i + 1]},${data[i + 2]} alpha ${alpha}`);
+    assert.ok(
+      data[i + 1] < 90 || data[i] < 150,
+      `pale fringe pixel ${data[i]},${data[i + 1]},${data[i + 2]} alpha ${alpha}`,
+    );
     if (alpha > 200 && data[i] > 150 && data[i + 1] < 90) solidRed += 1;
   }
   assert.ok(solidRed > 100, `expected the solid mark to survive, got ${solidRed} solid pixels`);
@@ -58,7 +66,16 @@ test("the cross-deployment icon cache key carries the renderer version", () => {
   // unstable_cache is shared across deployments: without the version in the
   // key parts, a renderer fix (like the fringe decontamination above) never
   // reaches production — the stale PNG is served until the TTL expires.
-  const route = readFileSync(new URL("../src/app/api/brand-icon/route.ts", import.meta.url), "utf8");
-  const cacheCall = route.slice(route.indexOf("unstable_cache("), route.indexOf("RESOLVED_ICON_TTL_SECONDS", route.indexOf("unstable_cache(")));
-  assert.ok(cacheCall.includes("BRAND_ICON_VERSION"), "unstable_cache key parts must include BRAND_ICON_VERSION");
+  const route = readFileSync(
+    new URL("../src/app/api/brand-icon/route.ts", import.meta.url),
+    "utf8",
+  );
+  const cacheCall = route.slice(
+    route.indexOf("unstable_cache("),
+    route.indexOf("RESOLVED_ICON_TTL_SECONDS", route.indexOf("unstable_cache(")),
+  );
+  assert.ok(
+    cacheCall.includes("BRAND_ICON_VERSION"),
+    "unstable_cache key parts must include BRAND_ICON_VERSION",
+  );
 });

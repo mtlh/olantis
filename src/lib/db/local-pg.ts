@@ -50,7 +50,11 @@ function toLocalResult(result: QueryResult, arrayMode: boolean): LocalResult {
   };
 }
 
-async function execute(pool: Pool, client: PoolClient | null, spec: QuerySpec): Promise<LocalResult> {
+async function execute(
+  pool: Pool,
+  client: PoolClient | null,
+  spec: QuerySpec,
+): Promise<LocalResult> {
   const config = {
     text: spec.sql,
     values: spec.params,
@@ -103,12 +107,10 @@ async function runBatch(pool: Pool, queries: readonly LocalQuery[]): Promise<Loc
     await client.query("COMMIT");
     return results;
   } catch (error) {
-    await client
-      .query("ROLLBACK")
-      .then(
-        () => undefined,
-        () => undefined,
-      );
+    await client.query("ROLLBACK").then(
+      () => undefined,
+      () => undefined,
+    );
     throw error;
   } finally {
     client.release();

@@ -19,7 +19,9 @@ function parseBaseUrl(value) {
     throw new Error("PULSE_BASE_URL must use http:// or https://");
   }
   if (parsed.pathname !== "/" || parsed.search.length > 0 || parsed.hash.length > 0) {
-    throw new Error(`PULSE_BASE_URL must be a bare origin such as http://127.0.0.1:4173 (got "${value}")`);
+    throw new Error(
+      `PULSE_BASE_URL must be a bare origin such as http://127.0.0.1:4173 (got "${value}")`,
+    );
   }
   return parsed;
 }
@@ -64,7 +66,8 @@ function localizePageResults(results) {
     const localized = { ...entry };
     if (typeof url === "string") localized.url = url;
     if (typeof entry.finalUrl === "string") localized.finalUrl = localizeUrl(entry.finalUrl);
-    const nextKey = typeof preset === "string" && typeof url === "string" ? `${preset}::${url}` : key;
+    const nextKey =
+      typeof preset === "string" && typeof url === "string" ? `${preset}::${url}` : key;
     next[nextKey] = localized;
   }
   return next;
@@ -113,7 +116,8 @@ function main() {
   if (!isRecord(baseline)) throw new Error(`Unsupported baseline format in ${file}`);
   const before = JSON.stringify(baseline);
   if (isRecord(baseline.results)) baseline.results = localizePageResults(baseline.results);
-  if (isRecord(baseline.actionResults)) baseline.actionResults = localizeActionResults(baseline.actionResults);
+  if (isRecord(baseline.actionResults))
+    baseline.actionResults = localizeActionResults(baseline.actionResults);
   if (isRecord(baseline.apiResults)) baseline.apiResults = localizeApiResults(baseline.apiResults);
   if (JSON.stringify(baseline) === before) {
     console.warn(`baseline ${file} already targets ${base.origin}`);

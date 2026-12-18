@@ -82,7 +82,12 @@ export function classifyRetirementAccount(names: {
     .toLowerCase();
   if (/\b(sipp|ssas|pension)\b/.test(haystack)) return "pension";
   if (/\bisa\b/.test(haystack) || haystack.includes("individual savings account")) return "isa";
-  if (/\bgia\b/.test(haystack) || haystack.includes("general investment account") || /taxable (investment )?account/.test(haystack)) return "gia";
+  if (
+    /\bgia\b/.test(haystack) ||
+    haystack.includes("general investment account") ||
+    /taxable (investment )?account/.test(haystack)
+  )
+    return "gia";
   return "other";
 }
 
@@ -137,13 +142,19 @@ export function defaultRetirementProfile(): RetirementPlanProfile {
 /** Trim, collapse whitespace and strip control characters; null when invalid. */
 export function normalizeRetirementPlanName(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const name = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().replace(/\s+/g, " ");
+  const name = value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
   if (name.length < RETIREMENT_PLAN_NAME_MIN || name.length > RETIREMENT_PLAN_NAME_MAX) return null;
   return name;
 }
 
 /** First available "<source> copy" / "<source> copy 2" name within the limit. */
-export function nextRetirementCopyName(sourceName: string, existingNames: Iterable<string>): string {
+export function nextRetirementCopyName(
+  sourceName: string,
+  existingNames: Iterable<string>,
+): string {
   const base = normalizeRetirementPlanName(sourceName) ?? DEFAULT_RETIREMENT_PLAN_NAME;
   const taken = new Set([...existingNames].map((name) => name.trim().toLowerCase()));
   const suffix = " copy";
@@ -159,7 +170,11 @@ export function nextRetirementCopyName(sourceName: string, existingNames: Iterab
 
 export type RetirementScenarioKey = "cautious" | "expected" | "optimistic";
 
-const RETIREMENT_SCENARIOS: ReadonlyArray<{ key: RetirementScenarioKey; label: string; growthOffset: number }> = [
+const RETIREMENT_SCENARIOS: ReadonlyArray<{
+  key: RetirementScenarioKey;
+  label: string;
+  growthOffset: number;
+}> = [
   { key: "cautious", label: "Cautious", growthOffset: -0.015 },
   { key: "expected", label: "Expected", growthOffset: 0 },
   { key: "optimistic", label: "Optimistic", growthOffset: 0.015 },
@@ -257,7 +272,11 @@ const WITHDRAWAL_MAX = 0.2;
 
 /** Validate plan fields (everything except the live pot). Returns an error or null. */
 export function retirementPlanError(plan: RetirementPlan): string | null {
-  if (!Number.isInteger(plan.currentAge) || plan.currentAge < AGE_MIN || plan.currentAge > AGE_MAX) {
+  if (
+    !Number.isInteger(plan.currentAge) ||
+    plan.currentAge < AGE_MIN ||
+    plan.currentAge > AGE_MAX
+  ) {
     return "Current age must be between 18 and 100.";
   }
   if (!Number.isInteger(plan.retireAge) || plan.retireAge < AGE_MIN || plan.retireAge > AGE_MAX) {
@@ -268,22 +287,48 @@ export function retirementPlanError(plan: RetirementPlan): string | null {
   }
   if (plan.retireAge <= plan.currentAge) return "Retirement age must be after your current age.";
   if (plan.planToAge <= plan.retireAge) return "Plan-to age must be after your retirement age.";
-  if (!Number.isFinite(plan.monthlyContribution) || plan.monthlyContribution < 0 || plan.monthlyContribution > CONTRIBUTION_MAX) {
+  if (
+    !Number.isFinite(plan.monthlyContribution) ||
+    plan.monthlyContribution < 0 ||
+    plan.monthlyContribution > CONTRIBUTION_MAX
+  ) {
     return "Monthly contribution must be £0–£100,000.";
   }
-  if (!Number.isFinite(plan.growthRate) || plan.growthRate < GROWTH_MIN || plan.growthRate > GROWTH_MAX) {
+  if (
+    !Number.isFinite(plan.growthRate) ||
+    plan.growthRate < GROWTH_MIN ||
+    plan.growthRate > GROWTH_MAX
+  ) {
     return "Assumed growth must be between −5% and 15%.";
   }
-  if (!Number.isFinite(plan.inflationRate) || plan.inflationRate < 0 || plan.inflationRate > INFLATION_MAX) {
+  if (
+    !Number.isFinite(plan.inflationRate) ||
+    plan.inflationRate < 0 ||
+    plan.inflationRate > INFLATION_MAX
+  ) {
     return "Assumed inflation must be between 0% and 10%.";
   }
-  if (!Number.isFinite(plan.withdrawalRate) || plan.withdrawalRate < 0 || plan.withdrawalRate > WITHDRAWAL_MAX) {
+  if (
+    !Number.isFinite(plan.withdrawalRate) ||
+    plan.withdrawalRate < 0 ||
+    plan.withdrawalRate > WITHDRAWAL_MAX
+  ) {
     return "Withdrawal rate must be between 0% and 20% per year.";
   }
-  if (plan.targetIncomeMonthly != null && (!Number.isFinite(plan.targetIncomeMonthly) || plan.targetIncomeMonthly < 0 || plan.targetIncomeMonthly > CONTRIBUTION_MAX)) {
+  if (
+    plan.targetIncomeMonthly != null &&
+    (!Number.isFinite(plan.targetIncomeMonthly) ||
+      plan.targetIncomeMonthly < 0 ||
+      plan.targetIncomeMonthly > CONTRIBUTION_MAX)
+  ) {
     return "Target income must be £0–£100,000 per month.";
   }
-  if (plan.statePensionMonthly != null && (!Number.isFinite(plan.statePensionMonthly) || plan.statePensionMonthly < 0 || plan.statePensionMonthly > 5000)) {
+  if (
+    plan.statePensionMonthly != null &&
+    (!Number.isFinite(plan.statePensionMonthly) ||
+      plan.statePensionMonthly < 0 ||
+      plan.statePensionMonthly > 5000)
+  ) {
     return "State Pension must be £0–£5,000 per month.";
   }
   return null;
@@ -314,27 +359,43 @@ export function parseRetirementPlan(value: unknown): { plan: RetirementPlan } | 
     inflationRate: num("inflationRate"),
     // Plans saved before the withdrawal-rate assumption existed have no field;
     // they fall back to the 4% default rather than failing validation.
-    withdrawalRate: withdrawalRaw == null || withdrawalRaw === "" ? DEFAULT_WITHDRAWAL_RATE : num("withdrawalRate"),
+    withdrawalRate:
+      withdrawalRaw == null || withdrawalRaw === ""
+        ? DEFAULT_WITHDRAWAL_RATE
+        : num("withdrawalRate"),
     targetIncomeMonthly: target != null && target > 0 ? target : null,
     includeStatePension: record.includeStatePension === true || record.includeStatePension === 1,
-    statePensionMonthly: pensionRaw == null || pensionRaw === "" ? null : num("statePensionMonthly"),
-    rulesetVersion: typeof record.rulesetVersion === "string" && record.rulesetVersion.length > 0 && record.rulesetVersion.length <= 32
-      ? record.rulesetVersion
-      : CURRENT_RULESET_VERSION,
+    statePensionMonthly:
+      pensionRaw == null || pensionRaw === "" ? null : num("statePensionMonthly"),
+    rulesetVersion:
+      typeof record.rulesetVersion === "string" &&
+      record.rulesetVersion.length > 0 &&
+      record.rulesetVersion.length <= 32
+        ? record.rulesetVersion
+        : CURRENT_RULESET_VERSION,
   };
-  if (plan.statePensionMonthly != null && !(plan.statePensionMonthly > 0)) plan.statePensionMonthly = null;
+  if (plan.statePensionMonthly != null && !(plan.statePensionMonthly > 0))
+    plan.statePensionMonthly = null;
   const error = retirementPlanError(plan);
   return error == null ? { plan } : { error };
 }
 
 /** Effective State Pension per month (today's money): user override or ruleset full rate. */
-export function effectiveStatePensionMonthly(plan: RetirementPlan, ruleset?: RetirementRuleset): number {
+export function effectiveStatePensionMonthly(
+  plan: RetirementPlan,
+  ruleset?: RetirementRuleset,
+): number {
   if (!plan.includeStatePension) return 0;
   if (plan.statePensionMonthly != null) return plan.statePensionMonthly;
   return statePensionMonthly(ruleset ?? resolveRetirementRuleset(plan.rulesetVersion));
 }
 
-function accumulate(currentPot: number, monthlyContribution: number, growthRate: number, years: number): number {
+function accumulate(
+  currentPot: number,
+  monthlyContribution: number,
+  growthRate: number,
+  years: number,
+): number {
   const monthly = growthRate / 12;
   let balance = Math.max(0, currentPot);
   const months = Math.max(0, Math.round(years * 12));
@@ -348,7 +409,12 @@ function accumulate(currentPot: number, monthlyContribution: number, growthRate:
  * each year of drawdown (see scenarioSeries). £0 when there is no pot or
  * the rate is 0.
  */
-function withdrawalMonthlyToday(potNominal: number, withdrawalRate: number, inflationRate: number, yearsToRetirement: number): number {
+function withdrawalMonthlyToday(
+  potNominal: number,
+  withdrawalRate: number,
+  inflationRate: number,
+  yearsToRetirement: number,
+): number {
   if (!(potNominal > 0) || !(withdrawalRate > 0)) return 0;
   return (withdrawalRate * potNominal) / (1 + inflationRate) ** Math.max(0, yearsToRetirement) / 12;
 }
@@ -358,7 +424,9 @@ function requiredMonthlyForTarget(inputs: RetirementInputs, targetToday: number)
   const years = inputs.retireAge - inputs.currentAge;
   const reaches = (monthlyContribution: number): boolean => {
     const pot = accumulate(inputs.currentPot, monthlyContribution, inputs.growthRate, years);
-    return withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years) >= targetToday;
+    return (
+      withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years) >= targetToday
+    );
   };
   if (reaches(0)) return 0;
   let lo = 0;
@@ -410,7 +478,10 @@ function scenarioSeries(
 }
 
 /** Personal Allowance after the £100k taper (£1 lost per £2 of income over it). */
-export function effectivePersonalAllowance(ruleset: RetirementRuleset, annualIncome: number): number {
+export function effectivePersonalAllowance(
+  ruleset: RetirementRuleset,
+  annualIncome: number,
+): number {
   const over = Math.max(0, annualIncome - ruleset.personalAllowanceTaperThreshold);
   return Math.max(0, ruleset.personalAllowance - over / 2);
 }
@@ -428,24 +499,40 @@ export function incomeTaxAnnual(ruleset: RetirementRuleset, annualIncome: number
   const inBasic = Math.min(taxable, basicWidth);
   const inHigher = Math.min(Math.max(0, taxable - basicWidth), higherWidth);
   const inAdditional = Math.max(0, taxable - basicWidth - higherWidth);
-  return inBasic * ruleset.basicRate + inHigher * ruleset.higherRate + inAdditional * ruleset.additionalRate;
+  return (
+    inBasic * ruleset.basicRate +
+    inHigher * ruleset.higherRate +
+    inAdditional * ruleset.additionalRate
+  );
 }
 
 const BUCKET_ORDER: readonly RetirementAccountKind[] = ["pension", "isa", "gia", "other"];
 
-type NormalisedBucket = { kind: RetirementAccountKind; currentValue: number; costBasis: number | null };
+type NormalisedBucket = {
+  kind: RetirementAccountKind;
+  currentValue: number;
+  costBasis: number | null;
+};
 
 function normaliseBuckets(inputs: RetirementInputs): NormalisedBucket[] {
   const merged = new Map<RetirementAccountKind, NormalisedBucket>();
   for (const bucket of inputs.buckets ?? []) {
     if (!Number.isFinite(bucket.currentValue) || bucket.currentValue < 0) continue;
     const existing = merged.get(bucket.kind);
-    const cost = bucket.costBasis != null && Number.isFinite(bucket.costBasis) && bucket.costBasis >= 0 ? bucket.costBasis : null;
+    const cost =
+      bucket.costBasis != null && Number.isFinite(bucket.costBasis) && bucket.costBasis >= 0
+        ? bucket.costBasis
+        : null;
     if (existing) {
       existing.currentValue += bucket.currentValue;
-      existing.costBasis = existing.costBasis == null && cost == null ? null : (existing.costBasis ?? 0) + (cost ?? 0);
+      existing.costBasis =
+        existing.costBasis == null && cost == null ? null : (existing.costBasis ?? 0) + (cost ?? 0);
     } else {
-      merged.set(bucket.kind, { kind: bucket.kind, currentValue: bucket.currentValue, costBasis: cost });
+      merged.set(bucket.kind, {
+        kind: bucket.kind,
+        currentValue: bucket.currentValue,
+        costBasis: cost,
+      });
     }
   }
   const pot = Math.max(0, inputs.currentPot);
@@ -472,7 +559,11 @@ function incomeBreakdown(
   ruleset: RetirementRuleset,
   growthRate: number,
   statePensionToday: number,
-): { items: RetirementIncomeItem[]; estimatedTaxMonthlyToday: number; marginalIncomeTaxRate: number } {
+): {
+  items: RetirementIncomeItem[];
+  estimatedTaxMonthlyToday: number;
+  marginalIncomeTaxRate: number;
+} {
   const years = inputs.retireAge - inputs.currentAge;
   const buckets = normaliseBuckets(inputs);
   const totalValue = buckets.reduce((sum, bucket) => sum + bucket.currentValue, 0);
@@ -481,14 +572,18 @@ function incomeBreakdown(
   // to the pension bucket if there is one, else the first bucket listed.
   const contributionFor = (bucket: NormalisedBucket): number => {
     if (totalValue > 0) return (bucket.currentValue / totalValue) * inputs.monthlyContribution;
-    const preferred = buckets.find((entry) => entry.kind === "pension")?.kind ?? buckets.at(0)?.kind;
+    const preferred =
+      buckets.find((entry) => entry.kind === "pension")?.kind ?? buckets.at(0)?.kind;
     return bucket.kind === preferred ? inputs.monthlyContribution : 0;
   };
 
   const grossByKind = new Map<RetirementAccountKind, number>();
   for (const bucket of buckets) {
     const pot = accumulate(bucket.currentValue, contributionFor(bucket), growthRate, years);
-    grossByKind.set(bucket.kind, withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years));
+    grossByKind.set(
+      bucket.kind,
+      withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years),
+    );
   }
 
   // Gains are realised pro-rata as a taxable bucket is drawn: only the gain
@@ -496,9 +591,10 @@ function incomeBreakdown(
   const gainByKind = new Map<RetirementAccountKind, number>();
   for (const bucket of buckets) {
     if (bucket.kind !== "gia" && bucket.kind !== "other") continue;
-    const fraction = bucket.costBasis != null && bucket.currentValue > 0
-      ? Math.min(1, Math.max(0, (bucket.currentValue - bucket.costBasis) / bucket.currentValue))
-      : 0;
+    const fraction =
+      bucket.costBasis != null && bucket.currentValue > 0
+        ? Math.min(1, Math.max(0, (bucket.currentValue - bucket.costBasis) / bucket.currentValue))
+        : 0;
     gainByKind.set(bucket.kind, (grossByKind.get(bucket.kind) ?? 0) * 12 * fraction);
   }
   const pensionAnnual = (grossByKind.get("pension") ?? 0) * 12;
@@ -508,12 +604,16 @@ function incomeBreakdown(
   // Gains first fill any basic-rate band the pension/State Pension left unused.
   const basicRoom = Math.max(0, ruleset.higherRateThreshold - (stateAnnual + pensionAnnual));
   const gainInBasic = Math.min(taxableGain, basicRoom);
-  const cgtAnnual = gainInBasic * ruleset.cgtBasicRate + (taxableGain - gainInBasic) * ruleset.cgtHigherRate;
+  const cgtAnnual =
+    gainInBasic * ruleset.cgtBasicRate + (taxableGain - gainInBasic) * ruleset.cgtHigherRate;
 
   // Stack State Pension below the private pension: it uses the Personal
   // Allowance first, so the pension slice pays the tax its income adds.
   const stateTaxAnnual = statePensionToday > 0 ? incomeTaxAnnual(ruleset, stateAnnual) : 0;
-  const pensionTaxAnnual = Math.max(0, incomeTaxAnnual(ruleset, stateAnnual + pensionAnnual) - stateTaxAnnual);
+  const pensionTaxAnnual = Math.max(
+    0,
+    incomeTaxAnnual(ruleset, stateAnnual + pensionAnnual) - stateTaxAnnual,
+  );
 
   const basisByKind: Record<RetirementAccountKind, string> = {
     pension: "Taxed as income",
@@ -541,17 +641,36 @@ function incomeBreakdown(
 
   const items: RetirementIncomeItem[] = buckets.map((bucket) => {
     const gross = grossByKind.get(bucket.kind) ?? 0;
-    const taxAnnual = bucket.kind === "pension"
-      ? pensionTaxAnnual
-      : bucket.kind === "isa"
-        ? 0
-        : totalGain > 0 ? cgtAnnual * ((gainByKind.get(bucket.kind) ?? 0) / totalGain) : 0;
-    return item(bucket.kind, RETIREMENT_ACCOUNT_LABELS[bucket.kind], bucket.currentValue, gross, taxAnnual, basisByKind[bucket.kind]);
+    const taxAnnual =
+      bucket.kind === "pension"
+        ? pensionTaxAnnual
+        : bucket.kind === "isa"
+          ? 0
+          : totalGain > 0
+            ? cgtAnnual * ((gainByKind.get(bucket.kind) ?? 0) / totalGain)
+            : 0;
+    return item(
+      bucket.kind,
+      RETIREMENT_ACCOUNT_LABELS[bucket.kind],
+      bucket.currentValue,
+      gross,
+      taxAnnual,
+      basisByKind[bucket.kind],
+    );
   });
-  items.push(item("statePension", "State Pension", 0, statePensionToday, stateTaxAnnual, "Taxed as income"));
+  items.push(
+    item("statePension", "State Pension", 0, statePensionToday, stateTaxAnnual, "Taxed as income"),
+  );
 
   const incomeAnnual = stateAnnual + pensionAnnual;
-  const marginalIncomeTaxRate = Math.min(1, Math.max(0, (incomeTaxAnnual(ruleset, incomeAnnual + 1200) - incomeTaxAnnual(ruleset, incomeAnnual)) / 1200));
+  const marginalIncomeTaxRate = Math.min(
+    1,
+    Math.max(
+      0,
+      (incomeTaxAnnual(ruleset, incomeAnnual + 1200) - incomeTaxAnnual(ruleset, incomeAnnual)) /
+        1200,
+    ),
+  );
   return {
     items,
     estimatedTaxMonthlyToday: items.reduce((sum, entry) => sum + entry.estimatedTaxMonthlyToday, 0),
@@ -561,7 +680,11 @@ function incomeBreakdown(
 
 export function projectRetirement(inputs: RetirementInputs): RetirementProjection {
   const ruleset = resolveRetirementRuleset(inputs.rulesetVersion);
-  const error = retirementPlanError(inputs) ?? (Number.isFinite(inputs.currentPot) && inputs.currentPot >= 0 ? null : "Current pot must be £0 or more.");
+  const error =
+    retirementPlanError(inputs) ??
+    (Number.isFinite(inputs.currentPot) && inputs.currentPot >= 0
+      ? null
+      : "Current pot must be £0 or more.");
   const years = inputs.retireAge - inputs.currentAge;
   const drawdownYears = inputs.planToAge - inputs.retireAge;
   const inflationFactor = (1 + inputs.inflationRate) ** Math.max(0, years);
@@ -576,13 +699,24 @@ export function projectRetirement(inputs: RetirementInputs): RetirementProjectio
       growthRate,
       potAtRetirement: pot,
       potAtRetirementToday: potToday,
-      withdrawalMonthlyToday: withdrawalMonthlyToday(pot, inputs.withdrawalRate, inputs.inflationRate, years),
+      withdrawalMonthlyToday: withdrawalMonthlyToday(
+        pot,
+        inputs.withdrawalRate,
+        inputs.inflationRate,
+        years,
+      ),
     };
   });
 
-  const byScenario = new Map<RetirementScenarioKey, { today: number[]; nominal: number[]; lastsToAge: number | null }>();
+  const byScenario = new Map<
+    RetirementScenarioKey,
+    { today: number[]; nominal: number[]; lastsToAge: number | null }
+  >();
   for (const scenario of baseScenarios) {
-    byScenario.set(scenario.key, scenarioSeries(inputs, scenario.growthRate, scenario.withdrawalMonthlyToday));
+    byScenario.set(
+      scenario.key,
+      scenarioSeries(inputs, scenario.growthRate, scenario.withdrawalMonthlyToday),
+    );
   }
   const scenarios: RetirementScenario[] = baseScenarios.map((scenario) => {
     const series = byScenario.get(scenario.key);
@@ -620,9 +754,10 @@ export function projectRetirement(inputs: RetirementInputs): RetirementProjectio
     potAtPlanAgeToday: expected.potAtPlanAgeToday,
     statePensionMonthlyToday: statePensionToday,
     totalMonthlyToday: withdrawalToday + statePensionToday,
-    requiredMonthlyForTarget: error == null && inputs.targetIncomeMonthly != null && inputs.targetIncomeMonthly > 0
-      ? requiredMonthlyForTarget(inputs, inputs.targetIncomeMonthly)
-      : null,
+    requiredMonthlyForTarget:
+      error == null && inputs.targetIncomeMonthly != null && inputs.targetIncomeMonthly > 0
+        ? requiredMonthlyForTarget(inputs, inputs.targetIncomeMonthly)
+        : null,
     incomeBreakdown: breakdown.items,
     estimatedTaxMonthlyToday: breakdown.estimatedTaxMonthlyToday,
     netMonthlyToday: totalMonthly - breakdown.estimatedTaxMonthlyToday,

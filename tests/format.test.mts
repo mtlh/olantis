@@ -60,7 +60,13 @@ test("holding market value and cost both use the same FX rate", () => {
 });
 
 test("cash is a GBP balance even when a quote put a foreign currency on it", () => {
-  const holding = { symbol: "CASH", shares: 1, currentPrice: 2899, avgPrice: 2899, currency: "USD" };
+  const holding = {
+    symbol: "CASH",
+    shares: 1,
+    currentPrice: 2899,
+    avgPrice: 2899,
+    currency: "USD",
+  };
   const rates = { GBP: 1, USD: 0.8 };
   assert.equal(holdingCurrency(holding), "GBP");
   assert.equal(holdingValueGBP(holding, rates), 2899);
@@ -69,19 +75,34 @@ test("cash is a GBP balance even when a quote put a foreign currency on it", () 
 
 test("range filtering uses calendar age rather than snapshot count", () => {
   const today = new Date();
-  const iso = (daysAgo: number) => new Date(today.getTime() - daysAgo * 86400000).toISOString().slice(0, 10);
+  const iso = (daysAgo: number) =>
+    new Date(today.getTime() - daysAgo * 86400000).toISOString().slice(0, 10);
   const rows = [1, 20, 45, 100, 400].map((age) => ({ date: iso(age), value: age }));
-  assert.deepEqual(filterByRange(rows, "1M").map((row) => row.value), [1, 20]);
-  assert.deepEqual(filterByRange(rows, "3M").map((row) => row.value), [1, 20, 45]);
-  assert.deepEqual(filterByRange(rows, "1Y").map((row) => row.value), [1, 20, 45, 100]);
+  assert.deepEqual(
+    filterByRange(rows, "1M").map((row) => row.value),
+    [1, 20],
+  );
+  assert.deepEqual(
+    filterByRange(rows, "3M").map((row) => row.value),
+    [1, 20, 45],
+  );
+  assert.deepEqual(
+    filterByRange(rows, "1Y").map((row) => row.value),
+    [1, 20, 45, 100],
+  );
   assert.equal(filterByRange(rows, "MAX").length, 5);
 });
 
 test("axis ticks for a value chart are evenly spaced and cover the data", () => {
   const axis = evenAxisTicks([34000, 46000, 52000, 39500]);
   assert.ok(axis);
-  const steps = axis.ticks.slice(1).map((tick, i) => Number((tick - axis.ticks[i]).toPrecision(12)));
-  assert.ok(steps.every((step) => step === steps[0]), `uneven steps: ${steps.join(",")}`);
+  const steps = axis.ticks
+    .slice(1)
+    .map((tick, i) => Number((tick - axis.ticks[i]).toPrecision(12)));
+  assert.ok(
+    steps.every((step) => step === steps[0]),
+    `uneven steps: ${steps.join(",")}`,
+  );
   assert.ok(axis.ticks[0] <= 34000 && axis.ticks[axis.ticks.length - 1] >= 52000);
   assert.deepEqual(axis.domain, [axis.ticks[0], axis.ticks[axis.ticks.length - 1]]);
   assert.equal(evenAxisTicks([]), undefined);
@@ -111,12 +132,16 @@ test("percent axis ticks keep decimals only when needed", () => {
 test("GBP axis labels zero without a trailing k", () => {
   assert.equal(gbpAxisFormatter([0, 20_000, 40_000])(0), "£0");
   assert.equal(gbpAxisFormatter([0, 20_000, 40_000])(20_000), "£20k");
-  assert.equal(gbpAxisFormatter([30_000, 32_500, 35_000], [30_000, 32_500, 35_000])(32_500), "£32.5k");
+  assert.equal(
+    gbpAxisFormatter([30_000, 32_500, 35_000], [30_000, 32_500, 35_000])(32_500),
+    "£32.5k",
+  );
 });
 
 test("period value change uses the last saved value at or before the range start", () => {
   const today = new Date();
-  const iso = (daysAgo: number) => new Date(today.getTime() - daysAgo * 86400000).toISOString().slice(0, 10);
+  const iso = (daysAgo: number) =>
+    new Date(today.getTime() - daysAgo * 86400000).toISOString().slice(0, 10);
   const rows = [
     { date: iso(400), value: 10 },
     { date: iso(100), value: 20 },
@@ -146,7 +171,9 @@ const FIXTURE_START = "2025-01-06";
 const FIXTURE_DAYS = 320;
 
 function isoDay(offset: number) {
-  return new Date(Date.parse(`${FIXTURE_START}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${FIXTURE_START}T00:00:00Z`) + offset * 86400000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 function lcg(seed: number) {
@@ -172,7 +199,9 @@ function makeHistories(seriesCount: number, days: number): DatedValue[][] {
 }
 
 function dateAxis(histories: DatedValue[][]) {
-  return [...new Set(histories.flatMap((history) => history.map((point) => point.date)))].sort((a, b) => a.localeCompare(b));
+  return [...new Set(histories.flatMap((history) => history.map((point) => point.date)))].sort(
+    (a, b) => a.localeCompare(b),
+  );
 }
 
 // The implementations these replace, kept here as the reference result.
@@ -230,7 +259,10 @@ test("date-keyed series maps join the overview axis exactly like find", () => {
 
   for (const date of dateAxis(histories)) {
     histories.forEach((history, index) => {
-      assert.equal(seriesMaps[index].get(date), history.find((point) => point.date === date)?.value);
+      assert.equal(
+        seriesMaps[index].get(date),
+        history.find((point) => point.date === date)?.value,
+      );
     });
   }
   assert.equal(valueByDate(histories[0]).get("1990-01-01"), undefined);
@@ -296,7 +328,13 @@ test("cached date formatters match the uncached Intl output", () => {
   const iso = "2026-11-23T13:08:32Z";
   assert.equal(
     fmtDateTime(iso, "en-GB"),
-    new Intl.DateTimeFormat("en-GB", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)),
+    new Intl.DateTimeFormat("en-GB", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso)),
   );
   assert.equal(fmtDateTime("nope"), "nope");
 });
