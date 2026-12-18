@@ -154,6 +154,7 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
     ["resolve segment modules", "NextNodeServer.getLayoutOrPageModule"],
     ["build component tree", "NextNodeServer.createComponentTree"],
     ["start response", "NextNodeServer.startResponse"],
+    ["NextNodeServer.clientComponentLoading", "NextNodeServer.clientComponentLoading"],
   ];
   for (const [name, type] of bootstrapTypes) {
     const candidate = span(name, { "next.span_type": type });

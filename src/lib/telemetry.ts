@@ -124,6 +124,9 @@ export interface SpanQualityInput {
 // Low-value Next.js lifecycle spans that only describe cold-start/module
 // loading and framework plumbing. They add noise to hotspot rankings without
 // saying anything about route execution or upstream latency.
+// NextNodeServer.clientComponentLoading measures client chunk loading on the
+// same timeline as the route render, so keeping it double-counts the whole
+// render as self time and hides the real children in hotspot rankings.
 const DROPPED_NEXT_SPAN_TYPES = new Set([
   "Instrumentation.register",
   "Instrumentation.loadModule",
@@ -134,6 +137,7 @@ const DROPPED_NEXT_SPAN_TYPES = new Set([
   "NextNodeServer.getLayoutOrPageModule",
   "NextNodeServer.createComponentTree",
   "NextNodeServer.startResponse",
+  "NextNodeServer.clientComponentLoading",
 ]);
 
 const DROPPED_NEXT_SPAN_NAMES = new Set([
@@ -146,6 +150,7 @@ const DROPPED_NEXT_SPAN_NAMES = new Set([
   "resolve segment modules",
   "build component tree",
   "start response",
+  "nextnodeserver.clientcomponentloading",
 ]);
 
 const SPAN_STATUS_ERROR = 2;
