@@ -15,7 +15,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { chartDateLabel, evenAxisTicks, fmtPct, lookupQuote, pluralWord } from "@/lib/format";
+import {
+  chartDateLabel,
+  evenAxisTicks,
+  fmtPct,
+  lookupQuote,
+  percentAxisTick,
+  pluralWord,
+} from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { useChartAnimation } from "@/lib/use-chart-animation";
@@ -45,11 +52,6 @@ const FALLBACK_COLOR = "#60a5fa";
 const EMPTY_CHARTS: Partial<Record<string, WatchPricePoint[]>> = {};
 const EMPTY_STATS: Partial<Record<string, WatchStat>> = {};
 const EMPTY_ITEMS: WatchItem[] = [];
-
-function percentTick(value: number) {
-  if (value === 0) return "0%";
-  return `${value > 0 ? "+" : ""}${Number(value.toFixed(2))}%`;
-}
 
 type WatchlistChartProps = {
   data: WatchChartRow[];
@@ -112,7 +114,7 @@ function WatchlistChart({
               tick={{ fontSize: 11, fill: "#8b8b94" }}
               axisLine={false}
               tickLine={false}
-              tickFormatter={(value: number) => percentTick(value)}
+              tickFormatter={percentAxisTick}
               width={58}
             />
             <ReferenceLine y={0} stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />

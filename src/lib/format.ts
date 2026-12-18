@@ -467,10 +467,11 @@ export function paddedDomain(values: number[]): [number, number] | undefined {
 /**
  * Evenly spaced, round Y ticks for a relative (non-zero-based) axis.
  *
- * The padded domain alone lets recharts invent its own ticks, which can land on
- * uneven steps (4k / 19k / 34k / 46k) and make the grid look lopsided. Here the
- * domain and the ticks are derived from one nice step, so every grid line sits
- * the same distance from the last and the labels stay round numbers.
+ * The domain hugs the data instead of padding it out: each end is rounded to
+ * the nearest nice step in/out of the data (for example 23.5% tops out at 25%,
+ * not 30%). Among the candidate round steps, the one with the least wasted
+ * space wins, with a small preference for the wanted number of gaps so labels
+ * stay readable and grid lines stay evenly spaced.
  */
 export function evenAxisTicks(
   values: number[],
@@ -478,31 +479,28 @@ export function evenAxisTicks(
 ): { domain: [number, number]; ticks: number[] } | undefined {
   const nums = values.filter((n) => Number.isFinite(n));
   if (!nums.length) return undefined;
-  const { min, max, span } = extent(nums);
-  const pad = span * 0.08;
-  const lo = min - pad;
-  const hi = max + pad;
-  const magnitude =
-    10 ** Math.floor(Math.log10(Math.max((hi - lo) / Math.max(1, tickCount), Number.EPSILON)));
+  const { min: rawMin, max: rawMax, span } = extent(nums);
+  // A flat series still needs a window around its value so ticks have room.
+  const flat = rawMin === rawMax;
+  const min = flat ? rawMin - span / 2 : rawMin;
+  const max = flat ? rawMax + span / 2 : rawMax;
+  const dataSpan = max - min;
+  const roughStep = dataSpan / Math.max(1, tickCount);
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(roughStep, Number.EPSILON)));
+  const maxGaps = tickCount * 2;
 
-  // Candidate round steps, from a tenth of the rough step up to ten times it.
-  // Pick the one landing nearest the wanted number of gaps, then the one that
-  // wastes least space — a coarse step otherwise strands the data in the middle.
-  let best: { start: number; end: number; step: number; gaps: number } | undefined;
+  let best: { start: number; end: number; step: number; gaps: number; score: number } | undefined;
   for (const scale of [0.1, 1, 10]) {
     for (const fraction of [1, 2, 2.5, 5]) {
       const step = fraction * magnitude * scale;
       if (!Number.isFinite(step) || step <= 0) continue;
-      const start = Math.floor(lo / step) * step;
-      const end = Math.ceil(hi / step) * step;
+      const start = Math.floor(min / step + 1e-9) * step;
+      const end = Math.ceil(max / step - 1e-9) * step;
       const gaps = Math.round((end - start) / step);
-      if (gaps < 2) continue;
-      const better =
-        !best ||
-        Math.abs(gaps - tickCount) < Math.abs(best.gaps - tickCount) ||
-        (Math.abs(gaps - tickCount) === Math.abs(best.gaps - tickCount) &&
-          end - start < best.end - best.start);
-      if (better) best = { start, end, step, gaps };
+      if (gaps < 2 || gaps > maxGaps) continue;
+      const waste = (end - start - dataSpan) / dataSpan;
+      const score = waste + Math.abs(gaps - tickCount) * 0.02;
+      if (!best || score < best.score) best = { start, end, step, gaps, score };
     }
   }
   if (!best) return undefined;
@@ -513,11 +511,20 @@ export function evenAxisTicks(
   return { domain: [ticks[0], ticks[ticks.length - 1]], ticks };
 }
 
+/** Signed percent label for Y-axis ticks, dropping decimals when whole. */
+export function percentAxisTick(value: number): string {
+  const rounded = Number(value.toFixed(2));
+  if (rounded === 0) return "0%";
+  return `${rounded > 0 ? "+" : ""}${rounded}%`;
+}
+
 /**
  * GBP axis ticks adapt to the visible range. The axis is relative (not zero-based),
  * so precision has to follow the zoom level or every tick rounds to the same label.
+ * When the axis ticks are supplied, their step decides how many decimal places the
+ * thousands labels need (for example a £2,500 step prints £32.5k, not £33k).
  */
-export function gbpAxisFormatter(values: number[]): (v: number) => string {
+export function gbpAxisFormatter(values: number[], ticks?: number[]): (v: number) => string {
   const nums = values.filter((n) => Number.isFinite(n));
   if (!nums.length) return (v) => fmtGBP(v);
   const { max, span } = extent(nums);
@@ -525,6 +532,17 @@ export function gbpAxisFormatter(values: number[]): (v: number) => string {
   // A relative axis that happens to reach zero should say "£0", not "£0k".
   const thousands = (v: number, digits: number) =>
     v === 0 ? "£0" : `£${(v / 1000).toFixed(digits)}k`;
+  const tickStep = ticks && ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : undefined;
+  if (tickStep != null && tickStep > 0) {
+    const stepThousands = tickStep / 1000;
+    let digits = 0;
+    while (
+      digits < 4 &&
+      Math.abs(stepThousands * 10 ** digits - Math.round(stepThousands * 10 ** digits)) > 1e-9
+    )
+      digits++;
+    return (v) => thousands(v, digits);
+  }
   if (span >= 10_000) return (v) => thousands(v, 0);
   if (span >= 1_000) return (v) => thousands(v, 1);
   return (v) => thousands(v, 2);

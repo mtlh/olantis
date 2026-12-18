@@ -15,9 +15,11 @@ import { Maximize2, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
+  evenAxisTicks,
   fmtGBP,
   fmtSignedGBP,
   filterByRange,
+  gbpAxisFormatter,
   todayISODate,
   chartDateLabel,
   pctOf,
@@ -160,14 +162,29 @@ export function GoalPanel({
       }),
     [allHistory, range, sortedGoals],
   );
-  const chartMax = useMemo(() => {
-    if (!chartGoals.length) return 100;
-    let max = 100;
-    for (const row of chartRows) {
-      for (const goal of chartGoals) max = Math.max(max, Number(row[goal.id] ?? 0));
+  const axisValues = useMemo(() => {
+    if (chartGoals.length) {
+      // Keep the 0% baseline and 100% target in view, and let the top scale hug
+      // the furthest progress value instead of rounding up to a coarse band.
+      const values = [0, 100];
+      for (const row of chartRows) {
+        for (const goal of chartGoals) {
+          const value = row[goal.id];
+          if (typeof value === "number" && Number.isFinite(value)) values.push(value);
+        }
+      }
+      return values;
     }
-    return Math.ceil(max / 10) * 10;
+    return chartRows.map((row) => row.value).filter((value) => Number.isFinite(value));
   }, [chartGoals, chartRows]);
+  const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
+  const axisFormatter = useMemo(
+    () =>
+      chartGoals.length
+        ? (value: number) => `${Number(value.toFixed(2))}%`
+        : gbpAxisFormatter(axisValues, axis?.ticks),
+    [axis, chartGoals.length, axisValues],
+  );
 
   const firstChartGoal = chartGoals.at(0);
   const primaryChartColor = firstChartGoal
@@ -212,8 +229,9 @@ export function GoalPanel({
                 tickLine={false}
               />
               <YAxis
-                domain={chartGoals.length ? [0, chartMax] : ["auto", "auto"]}
-                tickFormatter={(value: number) => (chartGoals.length ? `${value}%` : fmtGBP(value))}
+                domain={axis?.domain ?? ["auto", "auto"]}
+                ticks={axis?.ticks}
+                tickFormatter={axisFormatter}
                 tick={{ fontSize: 11, fill: "#8b8b94" }}
                 axisLine={false}
                 tickLine={false}

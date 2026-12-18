@@ -29,6 +29,7 @@ import {
   gbpAxisFormatter,
   numericValues,
   paddedDomain,
+  percentAxisTick,
   priceAxisFormatter,
 } from "@/lib/format";
 import { Maximize2 } from "lucide-react";
@@ -174,11 +175,13 @@ export const ValueTimeChart = memo(function ValueTimeChart({
     }
     return values;
   }, [chartZoom.visible, showSeriesToggle, totalVisible, visibleSeries]);
-  const axisFormatter = useMemo(() => {
-    if (mode === "percent") return (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(0)}%`;
-    return currency ? priceAxisFormatter(axisValues, currency) : gbpAxisFormatter(axisValues);
-  }, [mode, currency, axisValues]);
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
+  const axisFormatter = useMemo(() => {
+    if (mode === "percent") return percentAxisTick;
+    return currency
+      ? priceAxisFormatter(axisValues, currency)
+      : gbpAxisFormatter(axisValues, axis?.ticks);
+  }, [mode, currency, axis, axisValues]);
   const yDomain = axis?.domain ?? paddedDomain(axisValues);
   const canShowDots = showTradeMarkers && (!showSeriesToggle || totalVisible);
   const visibleDates = useMemo(
