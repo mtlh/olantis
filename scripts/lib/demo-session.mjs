@@ -32,7 +32,11 @@ export function parseSetCookie(headers, name = DEMO_COOKIE) {
   return null;
 }
 
-export function readDemoCache(cacheFile, origin, { now = Date.now(), ttlMs = DEMO_CACHE_TTL_MS } = {}) {
+export function readDemoCache(
+  cacheFile,
+  origin,
+  { now = Date.now(), ttlMs = DEMO_CACHE_TTL_MS } = {},
+) {
   if (!cacheFile) return null;
   try {
     const parsed = JSON.parse(readFileSync(cacheFile, "utf8"));
@@ -76,7 +80,10 @@ export async function ensureDemoSession(
 
   // A refresh can still send the old tenant id so the server reuses it rather
   // than seeding a second demo workspace.
-  const previous = readDemoCache(cacheFile, origin, { now: Number.MAX_SAFE_INTEGER, ttlMs: Number.MAX_SAFE_INTEGER });
+  const previous = readDemoCache(cacheFile, origin, {
+    now: Number.MAX_SAFE_INTEGER,
+    ttlMs: Number.MAX_SAFE_INTEGER,
+  });
   const response = await fetchImpl(new URL("/api/demo?warm=1", baseUrl), {
     headers: {
       Accept: "application/json",
@@ -90,7 +97,9 @@ export async function ensureDemoSession(
     if (response.status === 429 || response.status >= 500) return previous;
   }
   if (!response.ok) {
-    throw new Error(`Could not create a demo session (${response.status} from /api/demo?warm=1). Is the server reachable at ${origin}?`);
+    throw new Error(
+      `Could not create a demo session (${response.status} from /api/demo?warm=1). Is the server reachable at ${origin}?`,
+    );
   }
   const token = parseSetCookie(response.headers) ?? previous;
   if (!token) throw new Error("The server did not return an olantis_demo cookie.");

@@ -18,7 +18,13 @@ type AccountBreakdownCardProps = {
   onOpenPortfolio: (id: string) => void;
 };
 
-export function AccountBreakdownCard({ accounts, totalValue, onOpenAccount, onOpenProvider, onOpenPortfolio }: AccountBreakdownCardProps) {
+export function AccountBreakdownCard({
+  accounts,
+  totalValue,
+  onOpenAccount,
+  onOpenProvider,
+  onOpenPortfolio,
+}: AccountBreakdownCardProps) {
   return (
     <section className="min-w-0 xl:col-span-2 xl:pr-8" aria-labelledby="accounts-heading">
       <SectionHeading
@@ -39,30 +45,63 @@ export function AccountBreakdownCard({ accounts, totalValue, onOpenAccount, onOp
           <div className="divide-y divide-white/[0.05]">
             {accounts.map((account) => (
               <div key={account.id}>
-                <button type="button" onClick={() => onOpenAccount(account.id)} className={ACCOUNT_BREAKDOWN_ROW_CLASS}>
+                <button
+                  type="button"
+                  onClick={() => onOpenAccount(account.id)}
+                  className={ACCOUNT_BREAKDOWN_ROW_CLASS}
+                >
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-white">{account.name}</span>
-                    <span className="mt-0.5 block text-[11px] tabular-nums text-zinc-400">{percentOf(account.value, totalValue)} of total</span>
+                    <span className="block truncate text-sm font-medium text-white">
+                      {account.name}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] tabular-nums text-zinc-400">
+                      {percentOf(account.value, totalValue)} of total
+                    </span>
                   </span>
-                  <span className="text-right text-sm tabular-nums text-zinc-200">{fmtGBP(account.value)}</span>
+                  <span className="text-right text-sm tabular-nums text-zinc-200">
+                    {fmtGBP(account.value)}
+                  </span>
                   <SignedValue value={account.gain} className="text-right text-xs" />
                 </button>
-                {account.children.map((child) => child.kind === "direct" ? (
-                  <div key={`${account.id}-direct`} className={`${ACCOUNT_BREAKDOWN_CHILD_CLASS} text-xs text-zinc-400`}>
-                    <span className="min-w-0 truncate pl-6">Direct holdings</span>
-                    <span className="text-right tabular-nums text-zinc-400">{fmtGBP(child.value)}</span>
-                    <SignedValue value={child.gain} className="text-right text-xs" />
-                  </div>
-                ) : (
-                  <button key={child.id} type="button" onClick={() => child.kind === "provider" ? onOpenProvider(child.id) : onOpenPortfolio(child.id)} className={`${ACCOUNT_BREAKDOWN_CHILD_CLASS} transition-colors hover:bg-white/[0.025]`}>
-                    <span className="flex min-w-0 items-center gap-2 pl-6">
-                      {child.kind === "provider" && <ProviderIcon provider={{ name: child.name, icon: child.icon }} size={16} />}
-                      <span className="min-w-0 truncate text-xs text-zinc-400">{child.name}</span>
-                    </span>
-                    <span className="text-right text-xs tabular-nums text-zinc-400">{fmtGBP(child.value)}</span>
-                    <SignedValue value={child.gain} className="text-right text-xs" />
-                  </button>
-                ))}
+                {account.children.map((child) =>
+                  child.kind === "direct" ? (
+                    <div
+                      key={`${account.id}-direct`}
+                      className={`${ACCOUNT_BREAKDOWN_CHILD_CLASS} text-xs text-zinc-400`}
+                    >
+                      <span className="min-w-0 truncate pl-6">Direct holdings</span>
+                      <span className="text-right tabular-nums text-zinc-400">
+                        {fmtGBP(child.value)}
+                      </span>
+                      <SignedValue value={child.gain} className="text-right text-xs" />
+                    </div>
+                  ) : (
+                    <button
+                      key={child.id}
+                      type="button"
+                      onClick={() =>
+                        child.kind === "provider"
+                          ? onOpenProvider(child.id)
+                          : onOpenPortfolio(child.id)
+                      }
+                      className={`${ACCOUNT_BREAKDOWN_CHILD_CLASS} transition-colors hover:bg-white/[0.025]`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2 pl-6">
+                        {child.kind === "provider" && (
+                          <ProviderIcon
+                            provider={{ name: child.name, icon: child.icon }}
+                            size={16}
+                          />
+                        )}
+                        <span className="min-w-0 truncate text-xs text-zinc-400">{child.name}</span>
+                      </span>
+                      <span className="text-right text-xs tabular-nums text-zinc-400">
+                        {fmtGBP(child.value)}
+                      </span>
+                      <SignedValue value={child.gain} className="text-right text-xs" />
+                    </button>
+                  ),
+                )}
               </div>
             ))}
           </div>

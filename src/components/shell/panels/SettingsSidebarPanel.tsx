@@ -44,7 +44,12 @@ function isCategoryId(value: string | null): value is CategoryId {
   return CATEGORIES.some((category) => category.id === value);
 }
 
-export function SettingsSidebarPanel({ onJump, query, onClearQuery, rail = false }: {
+export function SettingsSidebarPanel({
+  onJump,
+  query,
+  onClearQuery,
+  rail = false,
+}: {
   onJump: (targetId: string) => void;
   /** Search text from the shared sidebar search slot. */
   query: string;
@@ -59,7 +64,9 @@ export function SettingsSidebarPanel({ onJump, query, onClearQuery, rail = false
   const active: CategoryId = picked ?? (isCategoryId(param) ? param : "preferences");
   const needle = query.trim().toLowerCase();
   const filtered = needle
-    ? CATEGORIES.filter((category) => `${category.label} ${category.keywords}`.toLowerCase().includes(needle))
+    ? CATEGORIES.filter((category) =>
+        `${category.label} ${category.keywords}`.toLowerCase().includes(needle),
+      )
     : CATEGORIES;
 
   const summaryFor = (id: CategoryId) => {
@@ -112,33 +119,48 @@ export function SettingsSidebarPanel({ onJump, query, onClearQuery, rail = false
           <PanelEmpty
             title={`No settings match “${query.trim()}”`}
             description="Try currency, palette, import or export."
-            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+            action={
+              <Button variant="ghost" size="sm" onClick={onClearQuery}>
+                Clear search
+              </Button>
+            }
           />
-        ) : filtered.map((category) => {
-          const Icon = category.icon;
-          const selected = active === category.id;
-          return (
-            <PanelRowButton
-              key={category.id}
-              selected={selected}
-              aria-current={selected ? "true" : undefined}
-              onClick={() => select(category)}
-              className="py-2"
-            >
-              <Icon className={`h-4 w-4 shrink-0 ${selected ? "text-zinc-200" : "text-zinc-500"}`} aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className={`block truncate text-xs font-medium ${selected ? "text-white" : "text-zinc-200"}`}>
-                  {category.label}
+        ) : (
+          filtered.map((category) => {
+            const Icon = category.icon;
+            const selected = active === category.id;
+            return (
+              <PanelRowButton
+                key={category.id}
+                selected={selected}
+                aria-current={selected ? "true" : undefined}
+                onClick={() => select(category)}
+                className="py-2"
+              >
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${selected ? "text-zinc-200" : "text-zinc-500"}`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate text-xs font-medium ${selected ? "text-white" : "text-zinc-200"}`}
+                  >
+                    {category.label}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
+                    {summaryFor(category.id)}
+                  </span>
                 </span>
-                <span className="mt-0.5 block truncate text-[10px] text-zinc-500">{summaryFor(category.id)}</span>
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
-            </PanelRowButton>
-          );
-        })}
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
+              </PanelRowButton>
+            );
+          })
+        )}
       </PanelSection>
 
-      <PanelNote>Choose a category to jump to that section on the page. Every control stays on the page.</PanelNote>
+      <PanelNote>
+        Choose a category to jump to that section on the page. Every control stays on the page.
+      </PanelNote>
     </div>
   );
 }

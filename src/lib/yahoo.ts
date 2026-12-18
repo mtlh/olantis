@@ -46,7 +46,7 @@ function toYahooSymbol(symbol: string, exchange?: string) {
 
 export async function fetchQuotes(
   symbols: Array<{ symbol: string; exchange?: string }>,
-  opts?: { disambiguate?: boolean; requirePreviousClose?: boolean }
+  opts?: { disambiguate?: boolean; requirePreviousClose?: boolean },
 ): Promise<QuoteMap> {
   const out: QuoteMap = {};
   const key = (symbol: string, exchange?: string) =>
@@ -95,7 +95,9 @@ export async function fetchQuotes(
       // upstream so the caller gets the previous close and quote timestamp.
       toFetch.push(...l2Candidates);
     } else {
-      const l2Map = await readQuoteDailyBatch(l2Candidates.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange)));
+      const l2Map = await readQuoteDailyBatch(
+        l2Candidates.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange)),
+      );
       for (const { symbol, exchange } of l2Candidates) {
         const ys = toYahooSymbol(symbol, exchange);
         const l2 = l2Map.get(ys.toUpperCase());
@@ -119,68 +121,91 @@ export async function fetchQuotes(
   for (let offset = 0; offset < toFetch.length; offset += BATCH_SIZE) {
     batches.push(toFetch.slice(offset, offset + BATCH_SIZE));
   }
-  await Promise.all(batches.map(async (batch) => {
-    const ysList = batch.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange));
-    const writes: Array<{ symbol: string; price: number; currency: string }> = [];
-    let rawBySymbol: Partial<Record<string, YahooQuoteResult>> = {};
-    try {
-      const res = await withRetry(() =>
-        withSpan("yahoo.quote", { "olantis.provider": "yahoo", "olantis.operation": "quote" }, () => yf.quote(ysList)),
-      );
-      const arr = Array.isArray(res) ? res : Object.values(res);
-      for (const r of arr as unknown as YahooQuoteResult[]) {
-        const s = (r as unknown as { symbol?: string }).symbol;
-        if (s) rawBySymbol[String(s).toUpperCase()] = r;
-      }
-    } catch {
-      rawBySymbol = {};
-    }
-
-    batch.forEach(({ symbol, exchange }) => {
-      const ys = toYahooSymbol(symbol, exchange);
-      const raw = rawBySymbol[ys.toUpperCase()];
+  await Promise.all(
+    batches.map(async (batch) => {
+      const ysList = batch.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange));
+      const writes: Array<{ symbol: string; price: number; currency: string }> = [];
+      let rawBySymbol: Partial<Record<string, YahooQuoteResult>> = {};
       try {
-        let entry: QuoteEntry | null = null;
-        if (raw) {
-          const price = raw.regularMarketPrice ?? null;
-          if (price) {
-            const currency = raw.currency?.trim() ? raw.currency : "USD";
-            entry = { price, currency };
-            const previousClose = raw.regularMarketPreviousClose;
-            if (typeof previousClose === "number" && Number.isFinite(previousClose) && previousClose > 0) {
-              entry.previousClose = previousClose;
-            }
-            const marketTime = epochSeconds(raw.regularMarketTime);
-            if (marketTime != null) entry.marketTime = marketTime;
-          }
-        } else {
-          // Fallback: try a single cached/L2 value already present.
-          const mem = getCachedEntry<CachedQuote>("quote", ys);
-          entry = mem ? cacheQuote(mem.value) : null;
+        const res = await withRetry(() =>
+          withSpan(
+            "yahoo.quote",
+            { "olantis.provider": "yahoo", "olantis.operation": "quote" },
+            () => yf.quote(ysList),
+          ),
+        );
+        const arr = Array.isArray(res) ? res : Object.values(res);
+        for (const r of arr as unknown as YahooQuoteResult[]) {
+          const s = (r as unknown as { symbol?: string }).symbol;
+          if (s) rawBySymbol[String(s).toUpperCase()] = r;
         }
-        if (!entry) return;
-        setCachedEntry("quote", ys, entry);
-        applyEntry(symbol, exchange, entry);
-        writes.push({ symbol: ys, price: entry.price, currency: entry.currency });
       } catch {
-        /* symbol not found */
+        rawBySymbol = {};
       }
-    });
-    if (writes.length) scheduleQuoteWrite(writes);
-  }));
+
+      batch.forEach(({ symbol, exchange }) => {
+        const ys = toYahooSymbol(symbol, exchange);
+        const raw = rawBySymbol[ys.toUpperCase()];
+        try {
+          let entry: QuoteEntry | null = null;
+          if (raw) {
+            const price = raw.regularMarketPrice ?? null;
+            if (price) {
+              const currency = raw.currency?.trim() ? raw.currency : "USD";
+              entry = { price, currency };
+              const previousClose = raw.regularMarketPreviousClose;
+              if (
+                typeof previousClose === "number" &&
+                Number.isFinite(previousClose) &&
+                previousClose > 0
+              ) {
+                entry.previousClose = previousClose;
+              }
+              const marketTime = epochSeconds(raw.regularMarketTime);
+              if (marketTime != null) entry.marketTime = marketTime;
+            }
+          } else {
+            // Fallback: try a single cached/L2 value already present.
+            const mem = getCachedEntry<CachedQuote>("quote", ys);
+            entry = mem ? cacheQuote(mem.value) : null;
+          }
+          if (!entry) return;
+          setCachedEntry("quote", ys, entry);
+          applyEntry(symbol, exchange, entry);
+          writes.push({ symbol: ys, price: entry.price, currency: entry.currency });
+        } catch {
+          /* symbol not found */
+        }
+      });
+      if (writes.length) scheduleQuoteWrite(writes);
+    }),
+  );
   return out;
 }
 
 type QuoteEntry = { price: number; currency: string; previousClose?: number; marketTime?: number };
-type CachedQuote = { price: number | null; currency: string; previousClose?: number; marketTime?: number };
+type CachedQuote = {
+  price: number | null;
+  currency: string;
+  previousClose?: number;
+  marketTime?: number;
+};
 
 function cacheQuote(value: CachedQuote): QuoteEntry | null {
   if (!value.price) return null;
   const entry: QuoteEntry = { price: value.price, currency: value.currency };
-  if (typeof value.previousClose === "number" && Number.isFinite(value.previousClose) && value.previousClose > 0) {
+  if (
+    typeof value.previousClose === "number" &&
+    Number.isFinite(value.previousClose) &&
+    value.previousClose > 0
+  ) {
     entry.previousClose = value.previousClose;
   }
-  if (typeof value.marketTime === "number" && Number.isFinite(value.marketTime) && value.marketTime > 0) {
+  if (
+    typeof value.marketTime === "number" &&
+    Number.isFinite(value.marketTime) &&
+    value.marketTime > 0
+  ) {
     entry.marketTime = value.marketTime;
   }
   return entry;
@@ -188,11 +213,14 @@ function cacheQuote(value: CachedQuote): QuoteEntry | null {
 
 function epochSeconds(value: number | string | Date | null | undefined): number | undefined {
   if (value == null) return undefined;
-  const ms = value instanceof Date
-    ? value.getTime()
-    : typeof value === "number"
-      ? value > 1e12 ? value : value * 1000
-      : Date.parse(value);
+  const ms =
+    value instanceof Date
+      ? value.getTime()
+      : typeof value === "number"
+        ? value > 1e12
+          ? value
+          : value * 1000
+        : Date.parse(value);
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : undefined;
 }
 
@@ -226,7 +254,7 @@ interface YahooProfileResult {
  * none, which is where the static map in `lib/sectors.ts` picks up.
  */
 export async function fetchSectors(
-  symbols: Array<{ symbol: string; exchange?: string }>
+  symbols: Array<{ symbol: string; exchange?: string }>,
 ): Promise<SectorMap> {
   const out: SectorMap = {};
   const unique = new Map<string, { symbol: string; exchange?: string }>();
@@ -245,7 +273,9 @@ export async function fetchSectors(
           { "olantis.provider": "yahoo", "olantis.operation": "quoteSummary" },
           async () => {
             try {
-              const res = (await yf.quoteSummary(ys, { modules: ["assetProfile", "fundProfile"] })) as unknown as YahooProfileResult;
+              const res = (await yf.quoteSummary(ys, {
+                modules: ["assetProfile", "fundProfile"],
+              })) as unknown as YahooProfileResult;
               const assetSector = res.assetProfile?.sector?.trim() ?? "";
               const fundCategory = res.fundProfile?.categoryName?.trim() ?? "";
               return assetSector || fundCategory || null;
@@ -259,7 +289,7 @@ export async function fetchSectors(
       });
       if (!sector) return;
       out[symbol.toUpperCase()] = sector;
-    })
+    }),
   );
 
   return out;
@@ -298,7 +328,11 @@ const CHART_RANGES: Record<string, ChartWindow[]> = {
   ],
 };
 
-async function fetchChartWindow(ys: string, period2: string, window: ChartWindow): Promise<ChartPoint[]> {
+async function fetchChartWindow(
+  ys: string,
+  period2: string,
+  window: ChartWindow,
+): Promise<ChartPoint[]> {
   const period1 = isoDateOf(new Date(Date.now() - window.days * 86400000));
   try {
     const res = await withSpan(
@@ -320,7 +354,11 @@ async function fetchChartWindow(ys: string, period2: string, window: ChartWindow
   }
 }
 
-export async function fetchChart(symbol: string, exchange?: string, range = "1Y"): Promise<ChartPoint[]> {
+export async function fetchChart(
+  symbol: string,
+  exchange?: string,
+  range = "1Y",
+): Promise<ChartPoint[]> {
   const ys = toYahooSymbol(symbol, exchange);
   const windows = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
   const period2 = todayISODate();
@@ -347,7 +385,7 @@ export async function fetchHistory(
   period1: string,
   period2: string,
   interval: "1d" | "1wk" | "1mo" = "1wk",
-  exchange?: string
+  exchange?: string,
 ): Promise<Array<{ date: string; close: number }>> {
   const ys = toYahooSymbol(symbol, exchange);
   return cached("chart", `${ys}|${interval}|${period1}|${period2}`, async () => {
@@ -381,7 +419,7 @@ export async function fetchDailyHistory(
   symbol: string,
   exchange: string | null | undefined,
   period1: string,
-  period2: string
+  period2: string,
 ): Promise<ChartPoint[]> {
   // Same fetch and cache key as fetchHistory; only the field name differs.
   const history = await fetchHistory(symbol, period1, period2, "1d", exchange ?? undefined);
@@ -423,7 +461,15 @@ export async function searchSymbols(query: string) {
           const exchDisp = item.exchDisp ?? item.exchange ?? "";
           const type = item.quoteType ?? item.quotedType ?? "";
           const normExchange = EXCHANGE_MAP[String(rawExchange).toUpperCase()] ?? rawExchange;
-          return { symbol, name, exchange: normExchange, rawExchange, exchDisp, type, longname: name };
+          return {
+            symbol,
+            name,
+            exchange: normExchange,
+            rawExchange,
+            exchDisp,
+            type,
+            longname: name,
+          };
         })
         .filter((r) => r.symbol);
     } catch {

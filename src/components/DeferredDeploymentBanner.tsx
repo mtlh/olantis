@@ -11,7 +11,8 @@ import { useIdleReady } from "@/components/useIdleReady";
 // period and split the chunk (ssr: false), so the banner still appears the
 // moment an update is spotted — it just never sits in the critical bundle.
 const DeploymentUpdateBanner = dynamic(
-  () => import("@/components/DeploymentUpdateBanner").then((module) => module.DeploymentUpdateBanner),
+  () =>
+    import("@/components/DeploymentUpdateBanner").then((module) => module.DeploymentUpdateBanner),
   { ssr: false },
 );
 

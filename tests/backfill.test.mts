@@ -228,5 +228,8 @@ test("storage downsampling keeps daily points across the ~3-year window by defau
     { date: "2026-12-17", value: 4 },
   ];
   const out = downsampleForStorage(series, { now, endDate: "2026-12-17" });
-  assert.deepEqual(out.map((point) => point.date), ["2023-11-01", "2023-11-02", "2026-12-16", "2026-12-17"]);
+  assert.deepEqual(
+    out.map((point) => point.date),
+    ["2023-11-01", "2023-11-02", "2026-12-16", "2026-12-17"],
+  );
 });

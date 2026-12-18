@@ -29,7 +29,10 @@ test("deployment identity prefers the Vercel deployment id, then the sha", () =>
       notes: ["feat: one", "body line"],
     },
   );
-  assert.equal(deploymentInfo({ VERCEL_GIT_COMMIT_SHA: "0123456789abcdef" }).deploymentId, "0123456789abcdef");
+  assert.equal(
+    deploymentInfo({ VERCEL_GIT_COMMIT_SHA: "0123456789abcdef" }).deploymentId,
+    "0123456789abcdef",
+  );
   assert.equal(deploymentInfo({}).deploymentId, null, "no Vercel env locally means no identity");
   assert.equal(deploymentInfo({ VERCEL_GIT_COMMIT_SHA: "not-a-sha" }).commitSha, null);
 });
@@ -55,18 +58,29 @@ test("an update exists only when both identities are known and differ", () => {
   assert.equal(isUpdateAvailable("dpl_a", "dpl_b"), true);
   assert.equal(isUpdateAvailable("dpl_a", "dpl_a"), false, "same deployment is not an update");
   assert.equal(isUpdateAvailable(null, "dpl_b"), false, "a page without an identity never prompts");
-  assert.equal(isUpdateAvailable("dpl_a", null), false, "a server without an identity never prompts");
+  assert.equal(
+    isUpdateAvailable("dpl_a", null),
+    false,
+    "a server without an identity never prompts",
+  );
 });
 
 test("version payloads are validated before the watcher trusts them", () => {
   assert.deepEqual(
-    parseVersionPayload({ deploymentId: "dpl_x", commitSha: "0123456789abcdef", notes: ["feat: a", 42, "feat: a"] }),
+    parseVersionPayload({
+      deploymentId: "dpl_x",
+      commitSha: "0123456789abcdef",
+      notes: ["feat: a", 42, "feat: a"],
+    }),
     { deploymentId: "dpl_x", commitSha: "0123456789abcdef", notes: ["feat: a"] },
   );
   assert.equal(parseVersionPayload(null), null);
   assert.equal(parseVersionPayload("dpl_x"), null);
   assert.equal(parseVersionPayload({ deploymentId: null, commitSha: "nope" }), null);
-  assert.deepEqual(parseVersionPayload({ commitSha: "0123456789abcdef" })?.deploymentId, "0123456789abcdef");
+  assert.deepEqual(
+    parseVersionPayload({ commitSha: "0123456789abcdef" })?.deploymentId,
+    "0123456789abcdef",
+  );
 });
 
 test("compare notes prefer ordinary commits, newest first", () => {
@@ -78,7 +92,9 @@ test("compare notes prefer ordinary commits, newest first", () => {
     ],
   };
   assert.deepEqual(parseCompareNotes(payload), ["fix: second", "feat: first"]);
-  const mergesOnly = { commits: [{ commit: { message: "Merge pull request #9 from mtlh/feat/first" } }] };
+  const mergesOnly = {
+    commits: [{ commit: { message: "Merge pull request #9 from mtlh/feat/first" } }],
+  };
   assert.deepEqual(parseCompareNotes(mergesOnly), ["Pull request #9: feat first"]);
   assert.deepEqual(parseCompareNotes({}), []);
   assert.deepEqual(parseCompareNotes(null), []);
@@ -86,15 +102,28 @@ test("compare notes prefer ordinary commits, newest first", () => {
 
 test("poll delays stay timid and back off on failure", () => {
   assert.equal(nextPollDelayMs(false, 0), 60_000);
-  assert.equal(nextPollDelayMs(true, 0), 300_000, "once known, the update only needs a slow re-check");
+  assert.equal(
+    nextPollDelayMs(true, 0),
+    300_000,
+    "once known, the update only needs a slow re-check",
+  );
   assert.equal(nextPollDelayMs(false, 1), 120_000);
   assert.equal(nextPollDelayMs(false, 2), 240_000);
   assert.equal(nextPollDelayMs(false, 5), 300_000, "failures never poll faster than the cap");
 });
 
 test("chunk load failures are recognised, ordinary errors are not", () => {
-  assert.equal(isChunkLoadFailure({ name: "ChunkLoadError", message: "Loading chunk 42 failed" }), true);
-  assert.equal(isChunkLoadFailure({ message: "Failed to fetch dynamically imported module: http://x/y.js" }), true);
-  assert.equal(isChunkLoadFailure({ name: "TypeError", message: "Cannot read properties of null" }), false);
+  assert.equal(
+    isChunkLoadFailure({ name: "ChunkLoadError", message: "Loading chunk 42 failed" }),
+    true,
+  );
+  assert.equal(
+    isChunkLoadFailure({ message: "Failed to fetch dynamically imported module: http://x/y.js" }),
+    true,
+  );
+  assert.equal(
+    isChunkLoadFailure({ name: "TypeError", message: "Cannot read properties of null" }),
+    false,
+  );
   assert.equal(isChunkLoadFailure({}), false);
 });

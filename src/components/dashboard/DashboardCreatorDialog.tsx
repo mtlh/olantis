@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, Columns2, GripVertical, Maximize2, Minus, Plus, type LucideIcon } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Columns2,
+  GripVertical,
+  Maximize2,
+  Minus,
+  Plus,
+  type LucideIcon,
+} from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DialogActions } from "@/components/shared/DialogActions";
 import { Button } from "@/components/ui/button";
@@ -41,11 +51,19 @@ const SIZE_OPTIONS: Array<{ value: DashboardWidgetSize; label: string; icon: Luc
   { value: "full", label: "Full", icon: Maximize2 },
 ];
 
-export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: DashboardCreatorDialogProps) {
+export function DashboardCreatorDialog({
+  dashboard,
+  onOpenChange,
+  onSubmit,
+}: DashboardCreatorDialogProps) {
   const palette = usePalette();
   const [name, setName] = useState(dashboard?.name ?? "");
-  const [color, setColor] = useState<string | null>(dashboard?.color ?? palette.at(0)?.value ?? null);
-  const [widgets, setWidgets] = useState<DashboardWidget[]>(() => dashboard?.widgets ?? defaultDashboardWidgets());
+  const [color, setColor] = useState<string | null>(
+    dashboard?.color ?? palette.at(0)?.value ?? null,
+  );
+  const [widgets, setWidgets] = useState<DashboardWidget[]>(
+    () => dashboard?.widgets ?? defaultDashboardWidgets(),
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -54,9 +72,11 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
 
   const toggleWidget = (type: DashboardWidgetType) => {
     setError("");
-    setWidgets((current) => current.some((widget) => widget.type === type)
-      ? current.filter((widget) => widget.type !== type)
-      : [...current, createDashboardWidget(type)]);
+    setWidgets((current) =>
+      current.some((widget) => widget.type === type)
+        ? current.filter((widget) => widget.type !== type)
+        : [...current, createDashboardWidget(type)],
+    );
   };
 
   const moveWidget = (index: number, delta: number) => {
@@ -71,7 +91,9 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
   };
 
   const resizeWidget = (id: string, size: DashboardWidgetSize) => {
-    setWidgets((current) => current.map((widget) => (widget.id === id ? { ...widget, size } : widget)));
+    setWidgets((current) =>
+      current.map((widget) => (widget.id === id ? { ...widget, size } : widget)),
+    );
   };
 
   const removeWidget = (id: string) => {
@@ -114,8 +136,13 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
               <Input
                 id="dashboard-name"
                 value={name}
-                onChange={(event) => { setName(event.target.value); setError(""); }}
-                onKeyDown={(event) => { if (event.key === "Enter") void submit(); }}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setError("");
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void submit();
+                }}
                 placeholder="e.g. Monthly review, Retirement"
                 maxLength={DASHBOARD_NAME_MAX}
                 autoFocus
@@ -146,10 +173,20 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <section aria-labelledby="dashboard-library-heading" className="flex min-h-0 flex-col rounded-xl border border-white/[0.07] bg-white/[0.02]">
+            <section
+              aria-labelledby="dashboard-library-heading"
+              className="flex min-h-0 flex-col rounded-xl border border-white/[0.07] bg-white/[0.02]"
+            >
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2">
-                <h2 id="dashboard-library-heading" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">Widgets</h2>
-                <span className="text-[11px] tabular-nums text-zinc-400">{selectedTypes.size}/{DASHBOARD_WIDGET_LIMIT}</span>
+                <h2
+                  id="dashboard-library-heading"
+                  className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400"
+                >
+                  Widgets
+                </h2>
+                <span className="text-[11px] tabular-nums text-zinc-400">
+                  {selectedTypes.size}/{DASHBOARD_WIDGET_LIMIT}
+                </span>
               </div>
               <div className="max-h-[340px] space-y-0.5 overflow-y-auto p-1.5">
                 {DASHBOARD_WIDGETS.map((definition) => {
@@ -166,15 +203,28 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
                         active ? "bg-white/[0.07]" : "hover:bg-white/[0.04]",
                       )}
                     >
-                      <span className={cn(
-                        "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border",
-                        active ? "border-white bg-white text-black" : "border-white/20 text-transparent",
-                      )}>
+                      <span
+                        className={cn(
+                          "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border",
+                          active
+                            ? "border-white bg-white text-black"
+                            : "border-white/20 text-transparent",
+                        )}
+                      >
                         <Check className="h-3 w-3" />
                       </span>
                       <span className="min-w-0">
-                        <span className={cn("block text-xs font-medium", active ? "text-white" : "text-zinc-200")}>{definition.label}</span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-zinc-400">{definition.description}</span>
+                        <span
+                          className={cn(
+                            "block text-xs font-medium",
+                            active ? "text-white" : "text-zinc-200",
+                          )}
+                        >
+                          {definition.label}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-zinc-400">
+                          {definition.description}
+                        </span>
                       </span>
                     </button>
                   );
@@ -182,16 +232,28 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
               </div>
             </section>
 
-            <section aria-labelledby="dashboard-layout-heading" className="flex min-h-0 flex-col rounded-xl border border-white/[0.07] bg-white/[0.02]">
+            <section
+              aria-labelledby="dashboard-layout-heading"
+              className="flex min-h-0 flex-col rounded-xl border border-white/[0.07] bg-white/[0.02]"
+            >
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2">
-                <h2 id="dashboard-layout-heading" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">Layout</h2>
-                <span className="text-[11px] tabular-nums text-zinc-400">{widgets.length} placed</span>
+                <h2
+                  id="dashboard-layout-heading"
+                  className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400"
+                >
+                  Layout
+                </h2>
+                <span className="text-[11px] tabular-nums text-zinc-400">
+                  {widgets.length} placed
+                </span>
               </div>
               {widgets.length === 0 ? (
                 <div className="grid flex-1 place-items-center px-4 py-10 text-center">
                   <div>
                     <Plus className="mx-auto h-5 w-5 text-zinc-500" />
-                    <p className="mt-2 text-xs text-zinc-400">Pick widgets on the left to build your dashboard.</p>
+                    <p className="mt-2 text-xs text-zinc-400">
+                      Pick widgets on the left to build your dashboard.
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -201,8 +263,13 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
                     return (
                       <li key={widget.id} className="rounded-lg bg-white/[0.03] px-2 py-2">
                         <div className="flex items-center gap-2">
-                          <GripVertical className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden />
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-100">{definition.label}</span>
+                          <GripVertical
+                            className="h-3.5 w-3.5 shrink-0 text-zinc-600"
+                            aria-hidden
+                          />
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-100">
+                            {definition.label}
+                          </span>
                           <div className="flex shrink-0 items-center gap-0.5">
                             <Button
                               variant="ghost"
@@ -235,7 +302,11 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
                             </Button>
                           </div>
                         </div>
-                        <div className="mt-1.5 flex items-center gap-1 pl-5" role="group" aria-label={`${definition.label} width`}>
+                        <div
+                          className="mt-1.5 flex items-center gap-1 pl-5"
+                          role="group"
+                          aria-label={`${definition.label} width`}
+                        >
                           {SIZE_OPTIONS.map((option) => {
                             const Icon = option.icon;
                             const active = widget.size === option.value;
@@ -247,7 +318,9 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
                                 aria-pressed={active}
                                 className={cn(
                                   "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30",
-                                  active ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200",
+                                  active
+                                    ? "bg-white/10 text-white"
+                                    : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200",
                                 )}
                               >
                                 <Icon className="h-2.5 w-2.5" />
@@ -264,7 +337,11 @@ export function DashboardCreatorDialog({ dashboard, onOpenChange, onSubmit }: Da
             </section>
           </div>
 
-          {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-red-300">
+              {error}
+            </p>
+          )}
 
           <DialogActions
             onCancel={() => onOpenChange(false)}

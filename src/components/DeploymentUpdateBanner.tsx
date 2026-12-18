@@ -31,7 +31,12 @@ import {
  * the root layout renders on routes whose Tailwind entry does not scan this
  * file (landing, not-found), where utility classes would silently vanish.
  */
-export function DeploymentUpdateDetails({ update, onReload, onDismiss, children }: {
+export function DeploymentUpdateDetails({
+  update,
+  onReload,
+  onDismiss,
+  children,
+}: {
   update: DeploymentUpdateState;
   onReload: () => void;
   onDismiss: () => void;
@@ -101,7 +106,12 @@ export function DeploymentUpdateDetails({ update, onReload, onDismiss, children 
           <RefreshCw className="h-3.5 w-3.5" />
           {desktopUpdate ? "Reload web content" : "Reload"}
         </Button>
-        <Button variant="ghost" size="sm" onClick={onDismiss} className="text-zinc-400 hover:text-zinc-100">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onDismiss}
+          className="text-zinc-400 hover:text-zinc-100"
+        >
           Later
         </Button>
       </div>
@@ -116,7 +126,13 @@ export function DeploymentUpdateDetails({ update, onReload, onDismiss, children 
  * (see useDeploymentUpdateAnchor), so this stands down there rather than
  * showing the same update twice.
  */
-export function DeploymentUpdateBanner({ deploymentId, commitSha }: { deploymentId: string | null; commitSha: string | null }) {
+export function DeploymentUpdateBanner({
+  deploymentId,
+  commitSha,
+}: {
+  deploymentId: string | null;
+  commitSha: string | null;
+}) {
   // Constant for the life of the page; the watcher reads it from the module.
   setCurrentDeployment({ deploymentId, commitSha });
   const anchored = useHasDeploymentUpdateAnchor();

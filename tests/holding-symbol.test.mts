@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  parseSymbolSearchResults,
-  resolveNewHoldingSymbol,
-} from "../src/lib/holding-symbol.ts";
+import { parseSymbolSearchResults, resolveNewHoldingSymbol } from "../src/lib/holding-symbol.ts";
 
 test("parses symbol search results and drops unusable entries", () => {
   const parsed = parseSymbolSearchResults([
@@ -39,8 +36,20 @@ test("parses symbol search results and drops unusable entries", () => {
 
 test("matches a plain ticker to its suffixed listing and keeps the plain symbol", () => {
   const results = parseSymbolSearchResults([
-    { symbol: "VWRP.L", name: "Vanguard FTSE All-World UCITS ETF", exchange: "LSE", price: 139.64, currency: "GBP" },
-    { symbol: "VWRP.AQ", name: "Vanguard Funds plc", exchange: "AQS", price: 139.64, currency: "GBP" },
+    {
+      symbol: "VWRP.L",
+      name: "Vanguard FTSE All-World UCITS ETF",
+      exchange: "LSE",
+      price: 139.64,
+      currency: "GBP",
+    },
+    {
+      symbol: "VWRP.AQ",
+      name: "Vanguard Funds plc",
+      exchange: "AQS",
+      price: 139.64,
+      currency: "GBP",
+    },
   ]);
   assert.deepEqual(resolveNewHoldingSymbol(" vwrp ", results), {
     symbol: "VWRP",
@@ -53,7 +62,13 @@ test("matches a plain ticker to its suffixed listing and keeps the plain symbol"
 
 test("prefers exact matches, priced hits and preserves a typed suffix", () => {
   const results = parseSymbolSearchResults([
-    { symbol: "VWRL.L", name: "Vanguard FTSE All-World", exchange: "LSE", price: null, currency: "GBP" },
+    {
+      symbol: "VWRL.L",
+      name: "Vanguard FTSE All-World",
+      exchange: "LSE",
+      price: null,
+      currency: "GBP",
+    },
     { symbol: "VWRL.AQ", name: "Other listing", exchange: "AQS", price: 112.5, currency: "GBP" },
   ]);
   assert.deepEqual(resolveNewHoldingSymbol("VWRL", results), {

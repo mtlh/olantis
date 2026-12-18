@@ -32,7 +32,7 @@ test("release notes survive HTML, entities and numbered lists", () => {
     "0.2.0",
   );
 
-  assert.deepEqual(parsed.items, ["Add budget goals & alerts", "Fix \"empty\" charts"]);
+  assert.deepEqual(parsed.items, ["Add budget goals & alerts", 'Fix "empty" charts']);
 });
 
 test("the notes for the offered version win over other feeds", () => {
@@ -50,7 +50,12 @@ test("the notes for the offered version win over other feeds", () => {
 test("notes are capped, de-duplicated and shortened for the sidebar", () => {
   const longLine = `* ${"a very long changelog entry ".repeat(20)} by @mtlh in https://example.test/1`;
   const parsed = parseReleaseNotes(
-    ["* same change by @mtlh in https://example.test/1", "* same change by @mtlh in https://example.test/2", longLine, ...Array.from({ length: 10 }, (_, index) => `* change ${index}`)].join("\n"),
+    [
+      "* same change by @mtlh in https://example.test/1",
+      "* same change by @mtlh in https://example.test/2",
+      longLine,
+      ...Array.from({ length: 10 }, (_, index) => `* change ${index}`),
+    ].join("\n"),
     "0.1.42",
   );
 

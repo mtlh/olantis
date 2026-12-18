@@ -43,7 +43,10 @@ export function parseBrowserArgs(argv, env = process.env) {
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    const [flag, inlineValue] = arg.startsWith("--") && arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg, null];
+    const [flag, inlineValue] =
+      arg.startsWith("--") && arg.includes("=")
+        ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]
+        : [arg, null];
     const value = () => {
       if (inlineValue !== null) return inlineValue;
       const next = requireValue(argv, index, flag);
@@ -143,10 +146,16 @@ export function parseBrowserArgs(argv, env = process.env) {
         throw new Error(`Unknown option "${arg}". Run with --help for usage.`);
     }
   }
-  if (!Number.isFinite(options.width) || options.width < 1 || !Number.isFinite(options.height) || options.height < 1) {
+  if (
+    !Number.isFinite(options.width) ||
+    options.width < 1 ||
+    !Number.isFinite(options.height) ||
+    options.height < 1
+  ) {
     throw new Error("Width and height must be positive numbers.");
   }
-  if (!Number.isFinite(options.timeoutMs) || options.timeoutMs < 1) throw new Error("Timeout must be a positive number of milliseconds.");
+  if (!Number.isFinite(options.timeoutMs) || options.timeoutMs < 1)
+    throw new Error("Timeout must be a positive number of milliseconds.");
   return options;
 }
 

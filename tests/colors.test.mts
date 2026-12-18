@@ -87,15 +87,24 @@ test("resolvePortfolioColor chains provider, then account, then palette", () => 
   ];
   // Provider chain: explicit provider colour, tinted by position among the
   // provider's portfolios (f1 first despite array order).
-  assert.equal(resolvePortfolioColor(portfolios[1], portfolios, providers, accounts), "rgb(251, 113, 133)");
+  assert.equal(
+    resolvePortfolioColor(portfolios[1], portfolios, providers, accounts),
+    "rgb(251, 113, 133)",
+  );
   assert.equal(
     resolvePortfolioColor(portfolios[0], portfolios, providers, accounts),
     portfolioTint("#fb7185", 1),
   );
   // Account chain (no provider): account colour at step 0.
-  assert.equal(resolvePortfolioColor(portfolios[2], portfolios, providers, accounts), "rgb(96, 165, 250)");
+  assert.equal(
+    resolvePortfolioColor(portfolios[2], portfolios, providers, accounts),
+    "rgb(96, 165, 250)",
+  );
   // Unassigned: palette colour by position.
-  assert.equal(resolvePortfolioColor(portfolios[3], portfolios, providers, accounts), PALETTE[0].value);
+  assert.equal(
+    resolvePortfolioColor(portfolios[3], portfolios, providers, accounts),
+    PALETTE[0].value,
+  );
   // Explicit portfolio colour always wins.
   assert.equal(
     resolvePortfolioColor({ ...portfolios[3], color: "#abcdef" }, portfolios, providers, accounts),

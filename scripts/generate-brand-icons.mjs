@@ -68,7 +68,10 @@ for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 180, 256, 512, 1024]) {
 
 writeOut("public/brand/mark-512.png", pngs.get(512));
 writeOut("public/brand/mark-1024.png", pngs.get(1024));
-writeOut("public/brand/icon.ico", buildIco([16, 20, 24, 32, 40, 48, 64, 128, 256].map((size) => ({ size, png: pngs.get(size) }))));
+writeOut(
+  "public/brand/icon.ico",
+  buildIco([16, 20, 24, 32, 40, 48, 64, 128, 256].map((size) => ({ size, png: pngs.get(size) }))),
+);
 writeOut(
   "public/brand/icon.icns",
   buildIcns(
@@ -85,4 +88,7 @@ writeOut(
 );
 writeOut("src/app/icon.png", pngs.get(512));
 writeOut("src/app/apple-icon.png", pngs.get(180));
-writeOut("src/app/favicon.ico", buildIco([16, 32, 48].map((size) => ({ size, png: pngs.get(size) }))));
+writeOut(
+  "src/app/favicon.ico",
+  buildIco([16, 32, 48].map((size) => ({ size, png: pngs.get(size) }))),
+);

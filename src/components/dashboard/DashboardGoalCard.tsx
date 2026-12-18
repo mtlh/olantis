@@ -31,10 +31,16 @@ export function DashboardGoalCard({ currentValue, onViewGoals }: DashboardGoalCa
     if (serverGoals !== undefined) return;
     let cancelled = false;
     void fetch("/api/goals")
-      .then(async (response) => response.ok ? await response.json() as Goal[] : [])
-      .then((list) => { if (!cancelled) setFetchedGoals(Array.isArray(list) ? list : EMPTY_GOALS); })
-      .catch(() => { if (!cancelled) setFetchedGoals(EMPTY_GOALS); });
-    return () => { cancelled = true; };
+      .then(async (response) => (response.ok ? ((await response.json()) as Goal[]) : []))
+      .then((list) => {
+        if (!cancelled) setFetchedGoals(Array.isArray(list) ? list : EMPTY_GOALS);
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedGoals(EMPTY_GOALS);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [serverGoals]);
 
   const progress = goal ? pctOf(currentValue, goal.targetValue) : 0;
@@ -46,25 +52,48 @@ export function DashboardGoalCard({ currentValue, onViewGoals }: DashboardGoalCa
         spacing="none"
         action={
           <div className="flex items-baseline gap-2">
-            {goals.length > 1 && <span className="text-[11px] text-zinc-400">{goals.length} tracked</span>}
-            {goal && <span className="text-xs font-medium tabular-nums text-emerald-300">{progress.toFixed(0)}%</span>}
+            {goals.length > 1 && (
+              <span className="text-[11px] text-zinc-400">{goals.length} tracked</span>
+            )}
+            {goal && (
+              <span className="text-xs font-medium tabular-nums text-emerald-300">
+                {progress.toFixed(0)}%
+              </span>
+            )}
           </div>
         }
       />
 
       {goal ? (
         <>
-          <p className="mt-1 truncate text-xs text-zinc-400">{goal.name}{remainingCount > 0 ? ` +${remainingCount} more` : ""}</p>
+          <p className="mt-1 truncate text-xs text-zinc-400">
+            {goal.name}
+            {remainingCount > 0 ? ` +${remainingCount} more` : ""}
+          </p>
           <ProgressBar value={progress} label={`${goal.name} progress`} className="mt-3" />
           <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px] text-zinc-400">
-            <span className="tabular-nums">{fmtGBP(currentValue)} of {fmtGBP(goal.targetValue)}</span>
-            <button type="button" onClick={onViewGoals} className="inline-flex min-h-6 shrink-0 items-center text-zinc-400 transition-colors hover:text-white">View</button>
+            <span className="tabular-nums">
+              {fmtGBP(currentValue)} of {fmtGBP(goal.targetValue)}
+            </span>
+            <button
+              type="button"
+              onClick={onViewGoals}
+              className="inline-flex min-h-6 shrink-0 items-center text-zinc-400 transition-colors hover:text-white"
+            >
+              View
+            </button>
           </div>
         </>
       ) : (
         <div className="mt-2 flex items-center justify-between gap-3">
           <p className="text-xs text-zinc-400">No goal set.</p>
-          <button type="button" onClick={onViewGoals} className="inline-flex min-h-6 items-center text-[11px] text-zinc-400 transition-colors hover:text-white">Set one</button>
+          <button
+            type="button"
+            onClick={onViewGoals}
+            className="inline-flex min-h-6 items-center text-[11px] text-zinc-400 transition-colors hover:text-white"
+          >
+            Set one
+          </button>
         </div>
       )}
     </section>

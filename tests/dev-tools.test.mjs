@@ -8,7 +8,12 @@ import { fileURLToPath } from "node:url";
 
 import { findBrowserExecutable } from "../scripts/lib/browser-path.mjs";
 import { parseBrowserArgs } from "../scripts/lib/dev-browser-args.mjs";
-import { parseSetCookie, readDemoCache, writeDemoCache, ensureDemoSession } from "../scripts/lib/demo-session.mjs";
+import {
+  parseSetCookie,
+  readDemoCache,
+  writeDemoCache,
+  ensureDemoSession,
+} from "../scripts/lib/demo-session.mjs";
 import { killProcessTree, taskkillArgs } from "../scripts/lib/process-tree.mjs";
 import { directorySize } from "../scripts/dev-clean.mjs";
 import {
@@ -45,7 +50,10 @@ function withTempDir(callback) {
 
 test("set-cookie parsing finds the demo cookie among attributes and other cookies", () => {
   const headers = {
-    getSetCookie: () => ["other=1; Path=/", "olantis_demo=s_abc.sig; HttpOnly; Path=/; SameSite=Lax"],
+    getSetCookie: () => [
+      "other=1; Path=/",
+      "olantis_demo=s_abc.sig; HttpOnly; Path=/; SameSite=Lax",
+    ],
   };
   assert.equal(parseSetCookie(headers), "s_abc.sig");
   assert.equal(parseSetCookie({ get: () => "olantis_demo=from-get; Path=/" }), "from-get");
@@ -164,7 +172,9 @@ test("dev-browser parses ordered actions and options", () => {
   );
   assert.deepEqual(options.actions[1], { type: "fill", selector: "input[name=q]", value: "VWRP" });
   assert.equal(parseBrowserArgs(["--cdp=9333", "--cookie", "a=b=c"], {}).cdp, "9333");
-  assert.deepEqual(parseBrowserArgs(["--cookie", "a=b=c"], {}).cookies, [{ name: "a", value: "b=c" }]);
+  assert.deepEqual(parseBrowserArgs(["--cookie", "a=b=c"], {}).cookies, [
+    { name: "a", value: "b=c" },
+  ]);
   assert.throws(() => parseBrowserArgs(["--unknown"], {}), /Unknown option/);
   assert.throws(() => parseBrowserArgs(["--size", "wide"], {}), /Invalid size/);
 });
@@ -187,7 +197,10 @@ test("browser lookup prefers explicit paths and falls back across installed brow
     }),
     edge,
   );
-  assert.throws(() => findBrowserExecutable({ platform: "linux", env: {}, exists: () => false }), /No Chrome or Edge/);
+  assert.throws(
+    () => findBrowserExecutable({ platform: "linux", env: {}, exists: () => false }),
+    /No Chrome or Edge/,
+  );
 });
 
 test("process-tree cleanup kills the whole child tree on Windows and POSIX", () => {
@@ -243,7 +256,10 @@ test("dependency setup hardlinks matching trees and falls back to copying", () =
     });
     assert.equal(copied.linked, 0);
     assert.equal(copied.copied, 2);
-    assert.equal(readFileSync(path.join(fallbackTarget, "index.js"), "utf8"), "export const x = 1;\n");
+    assert.equal(
+      readFileSync(path.join(fallbackTarget, "index.js"), "utf8"),
+      "export const x = 1;\n",
+    );
   }));
 
 test("dependency setup only links from a checkout with a matching lockfile", () =>
@@ -258,7 +274,10 @@ test("dependency setup only links from a checkout with a matching lockfile", () 
     writeFileSync(path.join(current, "package-lock.json"), '{"lockfileVersion":3,"current":true}');
     writeFileSync(path.join(stale, "package-lock.json"), '{"lockfileVersion":3,"current":false}');
     writeFileSync(path.join(match, "package-lock.json"), '{"lockfileVersion":3,"current":true}');
-    assert.equal(hashFile(path.join(match, "package-lock.json")), hashFile(path.join(current, "package-lock.json")));
+    assert.equal(
+      hashFile(path.join(match, "package-lock.json")),
+      hashFile(path.join(current, "package-lock.json")),
+    );
     assert.equal(
       findMatchingDependencySource({
         repoRoot: current,
@@ -277,10 +296,10 @@ test("dependency setup only links from a checkout with a matching lockfile", () 
       }),
       null,
     );
-    assert.deepEqual(parseWorktreeList("worktree C:/a\nHEAD abc\n\nworktree C:/b c\nbranch refs/heads/x\n"), [
-      "C:/a",
-      "C:/b c",
-    ]);
+    assert.deepEqual(
+      parseWorktreeList("worktree C:/a\nHEAD abc\n\nworktree C:/b c\nbranch refs/heads/x\n"),
+      ["C:/a", "C:/b c"],
+    );
   }));
 
 test("dev-clean reports repo-local scratch size", () =>
@@ -305,11 +324,19 @@ test("Electron dev switches are inert in packaged builds and validated in dev", 
   );
   assert.deepEqual(switches, []);
   assert.equal(
-    applyDevSwitches({ commandLine, isPackaged: false, env: { OLANTIS_REMOTE_DEBUGGING_PORT: "70000" } }),
+    applyDevSwitches({
+      commandLine,
+      isPackaged: false,
+      env: { OLANTIS_REMOTE_DEBUGGING_PORT: "70000" },
+    }),
     null,
   );
   assert.deepEqual(
-    applyDevSwitches({ commandLine, isPackaged: false, env: { OLANTIS_REMOTE_DEBUGGING_PORT: "9222" } }),
+    applyDevSwitches({
+      commandLine,
+      isPackaged: false,
+      env: { OLANTIS_REMOTE_DEBUGGING_PORT: "9222" },
+    }),
     { port: 9222, lowMemory: false },
   );
   assert.deepEqual(switches, [
@@ -325,9 +352,24 @@ test("Electron dev switches are inert in packaged builds and validated in dev", 
 });
 
 test("Electron dev demo cookies are injected only for unpackaged --demo runs", async () => {
-  assert.equal(devDemoCookie({ isPackaged: true, env: { OLANTIS_DEV_DEMO: "1", OLANTIS_DEMO_COOKIE: "tok" } }), null);
-  assert.equal(devDemoCookie({ isPackaged: false, env: { OLANTIS_DEV_DEMO: "0", OLANTIS_DEMO_COOKIE: "tok" } }), null);
-  assert.equal(devDemoCookie({ isPackaged: false, env: { OLANTIS_DEV_DEMO: "1", OLANTIS_DEMO_COOKIE: "tok" } }), "tok");
+  assert.equal(
+    devDemoCookie({ isPackaged: true, env: { OLANTIS_DEV_DEMO: "1", OLANTIS_DEMO_COOKIE: "tok" } }),
+    null,
+  );
+  assert.equal(
+    devDemoCookie({
+      isPackaged: false,
+      env: { OLANTIS_DEV_DEMO: "0", OLANTIS_DEMO_COOKIE: "tok" },
+    }),
+    null,
+  );
+  assert.equal(
+    devDemoCookie({
+      isPackaged: false,
+      env: { OLANTIS_DEV_DEMO: "1", OLANTIS_DEMO_COOKIE: "tok" },
+    }),
+    "tok",
+  );
 
   let saved = null;
   const session = {
@@ -383,7 +425,10 @@ test("the dev harness is wired into the desktop shell and scripts", () => {
 
   assert.match(main, /require\("\.\/dev-support\.cjs"\)/);
   assert.match(main, /applyDevSwitches\(\{[\s\S]*?app\.commandLine[\s\S]*?app\.whenReady/);
-  assert.match(main, /app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]*installDevDemoCookie[\s\S]*const entryUrl = homeUrlWithTimeout\(\)/);
+  assert.match(
+    main,
+    /app\.whenReady\(\)\.then\(async \(\) => \{[\s\S]*installDevDemoCookie[\s\S]*const entryUrl = homeUrlWithTimeout\(\)/,
+  );
 
   // electron-dev: reuse/probe the lightweight route, isolate the profile, and
   // clean up the whole Next process tree when Electron closes.

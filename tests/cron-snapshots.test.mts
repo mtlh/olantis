@@ -12,7 +12,14 @@ test("buildCronSnapshotRows groups totals, portfolios and holdings per user", ()
       { id: "h2", userId: "u1", portfolioId: "p2", shares: 4, currentPrice: 50, currency: "USD" },
       { id: "h3", userId: "u1", portfolioId: null, shares: 1, currentPrice: 25, currency: "GBP" },
       { id: "h4", userId: "u2", portfolioId: "p3", shares: 3, currentPrice: 10, currency: "EUR" },
-      { id: "orphan", userId: null, portfolioId: "p1", shares: 1, currentPrice: 999, currency: "GBP" },
+      {
+        id: "orphan",
+        userId: null,
+        portfolioId: "p1",
+        shares: 1,
+        currentPrice: 999,
+        currency: "GBP",
+      },
     ],
     [
       { id: "p1", userId: "u1" },
@@ -52,18 +59,37 @@ test("buildCronSnapshotRows returns empty batches without users or holdings", ()
 });
 
 test("cron refresh sends bulk snapshot writes through jsonb_to_recordset", () => {
-  const route = readFileSync(new URL("../src/app/api/cron/refresh/route.ts", import.meta.url), "utf8");
+  const route = readFileSync(
+    new URL("../src/app/api/cron/refresh/route.ts", import.meta.url),
+    "utf8",
+  );
   assert.match(route, /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(snapshotRows\)\}::jsonb\)/);
-  assert.match(route, /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(portfolioSnapshotRows\)\}::jsonb\)/);
-  assert.match(route, /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(holdingSnapshotRows\)\}::jsonb\)/);
-  assert.equal((route.match(/jsonb_to_recordset\(/g) ?? []).length, 3, "all three snapshot tables use the bulk jsonb path");
+  assert.match(
+    route,
+    /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(portfolioSnapshotRows\)\}::jsonb\)/,
+  );
+  assert.match(
+    route,
+    /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(holdingSnapshotRows\)\}::jsonb\)/,
+  );
+  assert.equal(
+    (route.match(/jsonb_to_recordset\(/g) ?? []).length,
+    3,
+    "all three snapshot tables use the bulk jsonb path",
+  );
 });
 
 test("scheduled refresh prunes stale demo tenants before refreshing holdings", () => {
-  const route = readFileSync(new URL("../src/app/api/cron/refresh/route.ts", import.meta.url), "utf8");
+  const route = readFileSync(
+    new URL("../src/app/api/cron/refresh/route.ts", import.meta.url),
+    "utf8",
+  );
   const getHandler = route.slice(route.indexOf("async function GET_unwrapped"));
   const pruneAt = getHandler.indexOf("await pruneDemoSessions()");
   const refreshAt = getHandler.indexOf("await doRefresh({})");
   assert.ok(pruneAt > 0 && refreshAt > 0, "GET runs prune and refresh");
-  assert.ok(pruneAt < refreshAt, "prune runs before doRefresh so expired tenants are not refreshed");
+  assert.ok(
+    pruneAt < refreshAt,
+    "prune runs before doRefresh so expired tenants are not refreshed",
+  );
 });

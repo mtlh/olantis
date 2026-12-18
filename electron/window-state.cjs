@@ -33,7 +33,9 @@ function isUsableWorkArea(workArea) {
 // display first), so the caller's display objects can be passed straight in.
 function workAreasOf(displays) {
   if (!Array.isArray(displays)) return [];
-  return displays.filter((display) => isUsableWorkArea(display?.workArea)).map((display) => display.workArea);
+  return displays
+    .filter((display) => isUsableWorkArea(display?.workArea))
+    .map((display) => display.workArea);
 }
 
 function savedBoundsOf(saved) {
@@ -45,11 +47,16 @@ function savedBoundsOf(saved) {
 }
 
 function horizontalOverlap(bounds, workArea) {
-  return Math.min(bounds.x + bounds.width, workArea.x + workArea.width) - Math.max(bounds.x, workArea.x);
+  return (
+    Math.min(bounds.x + bounds.width, workArea.x + workArea.width) - Math.max(bounds.x, workArea.x)
+  );
 }
 
 function verticalOverlap(bounds, workArea) {
-  return Math.min(bounds.y + bounds.height, workArea.y + workArea.height) - Math.max(bounds.y, workArea.y);
+  return (
+    Math.min(bounds.y + bounds.height, workArea.y + workArea.height) -
+    Math.max(bounds.y, workArea.y)
+  );
 }
 
 function isVisibleOn(bounds, workArea) {
@@ -72,8 +79,14 @@ function fitToWorkArea(bounds, workArea) {
     Math.max(workArea.height, MIN_WINDOW_HEIGHT),
   );
   return {
-    x: Math.min(Math.max(bounds.x, workArea.x), Math.max(workArea.x, workArea.x + workArea.width - width)),
-    y: Math.min(Math.max(bounds.y, workArea.y), Math.max(workArea.y, workArea.y + workArea.height - height)),
+    x: Math.min(
+      Math.max(bounds.x, workArea.x),
+      Math.max(workArea.x, workArea.x + workArea.width - width),
+    ),
+    y: Math.min(
+      Math.max(bounds.y, workArea.y),
+      Math.max(workArea.y, workArea.y + workArea.height - height),
+    ),
     width,
     height,
   };

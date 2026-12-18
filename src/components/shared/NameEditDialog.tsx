@@ -71,10 +71,17 @@ export function NameEditDialog({
           <Input
             id={inputId}
             value={name}
-            onChange={(event) => { setName(event.target.value); setError(""); }}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError("");
+            }}
             autoFocus
           />
-          {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-red-300">
+              {error}
+            </p>
+          )}
         </div>
         <DialogActions
           onCancel={() => onOpenChange(false)}

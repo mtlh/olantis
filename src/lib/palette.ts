@@ -56,11 +56,13 @@ export function colorLabel(hex: string): string {
 function isPaletteColor(value: unknown): value is PaletteColor {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<PaletteColor>;
-  return typeof item.id === "string"
-    && item.id.length > 0
-    && typeof item.label === "string"
-    && typeof item.value === "string"
-    && HEX_COLOR.test(item.value);
+  return (
+    typeof item.id === "string" &&
+    item.id.length > 0 &&
+    typeof item.label === "string" &&
+    typeof item.value === "string" &&
+    HEX_COLOR.test(item.value)
+  );
 }
 
 function normalizePalette(raw: unknown): PaletteColor[] | null {
@@ -82,7 +84,9 @@ function readStoredPalette(): readonly PaletteColor[] {
   if (cached) return cached;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    cached = raw ? normalizePalette(JSON.parse(raw)) ?? [...DEFAULT_PALETTE] : [...DEFAULT_PALETTE];
+    cached = raw
+      ? (normalizePalette(JSON.parse(raw)) ?? [...DEFAULT_PALETTE])
+      : [...DEFAULT_PALETTE];
   } catch {
     cached = [...DEFAULT_PALETTE];
   }
@@ -119,8 +123,10 @@ export function usePalette(): readonly PaletteColor[] {
 }
 
 export function isDefaultPalette(palette: readonly PaletteColor[]) {
-  return palette.length === DEFAULT_PALETTE.length
-    && palette.every((color, index) => color.value.toLowerCase() === DEFAULT_PALETTE[index]?.value);
+  return (
+    palette.length === DEFAULT_PALETTE.length &&
+    palette.every((color, index) => color.value.toLowerCase() === DEFAULT_PALETTE[index]?.value)
+  );
 }
 
 export function addPaletteColor(value: string, label?: string): boolean {
@@ -129,9 +135,10 @@ export function addPaletteColor(value: string, label?: string): boolean {
   const current = readStoredPalette();
   if (current.length >= MAX_PALETTE_COLORS) return false;
   if (current.some((color) => color.value === hex)) return false;
-  const id = typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `custom-${hex.slice(1)}-${current.length}`;
+  const id =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `custom-${hex.slice(1)}-${current.length}`;
   persist([...current, { id, label: (label?.trim() ?? "") || colorLabel(hex), value: hex }]);
   return true;
 }
@@ -142,7 +149,11 @@ export function updatePaletteColor(id: string, value: string): boolean {
   const current = readStoredPalette();
   if (!current.some((color) => color.id === id)) return false;
   if (current.some((color) => color.id !== id && color.value === hex)) return false;
-  persist(current.map((color) => (color.id === id ? { ...color, value: hex, label: colorLabel(hex) } : color)));
+  persist(
+    current.map((color) =>
+      color.id === id ? { ...color, value: hex, label: colorLabel(hex) } : color,
+    ),
+  );
   return true;
 }
 

@@ -145,10 +145,16 @@ function buildConfig(env = process.env) {
     if (SAFE_RESOURCE_KEYS.has(key)) resourceAttributes[key] = value;
   }
   if (!resourceAttributes["service.name"]) {
-    resourceAttributes["service.name"] = (env.OTEL_SERVICE_NAME || "").trim() || DEFAULT_SERVICE_NAME;
+    resourceAttributes["service.name"] =
+      (env.OTEL_SERVICE_NAME || "").trim() || DEFAULT_SERVICE_NAME;
   }
-  if (!resourceAttributes["deployment.environment"]) resourceAttributes["deployment.environment"] = "desktop";
-  const compression = (env.OTEL_EXPORTER_OTLP_TRACES_COMPRESSION || env.OTEL_EXPORTER_OTLP_COMPRESSION || "none")
+  if (!resourceAttributes["deployment.environment"])
+    resourceAttributes["deployment.environment"] = "desktop";
+  const compression = (
+    env.OTEL_EXPORTER_OTLP_TRACES_COMPRESSION ||
+    env.OTEL_EXPORTER_OTLP_COMPRESSION ||
+    "none"
+  )
     .trim()
     .toLowerCase();
   return {
@@ -251,7 +257,10 @@ function createTelemetry(options = {}) {
       });
       if (!response.ok) console.warn(`[telemetry] pulse-trace ingest returned ${response.status}`);
     } catch (error) {
-      console.warn("[telemetry] export failed:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+      console.warn(
+        "[telemetry] export failed:",
+        error instanceof Error ? error.message.slice(0, 200) : "unknown error",
+      );
     }
   }
 
@@ -322,7 +331,11 @@ function createTelemetry(options = {}) {
       endSpan(span, { "olantis.outcome": "ok" });
       return result;
     } catch (error) {
-      endSpan(span, { "olantis.outcome": "error", "error.type": error instanceof Error ? error.name : "Error" }, 2);
+      endSpan(
+        span,
+        { "olantis.outcome": "error", "error.type": error instanceof Error ? error.name : "Error" },
+        2,
+      );
       throw error;
     }
   }
@@ -345,7 +358,8 @@ module.exports = {
   sanitizeUrlValue,
   isEnabled: () => getDefault().enabled,
   startSpan: (name, attributes, parent) => getDefault().startSpan(name, attributes, parent),
-  endSpan: (span, extraAttributes, statusCode) => getDefault().endSpan(span, extraAttributes, statusCode),
+  endSpan: (span, extraAttributes, statusCode) =>
+    getDefault().endSpan(span, extraAttributes, statusCode),
   withSpan: (name, attributes, fn, parent) => getDefault().withSpan(name, attributes, fn, parent),
   flush: () => getDefault().flush(),
   shutdown: () => getDefault().shutdown(),

@@ -110,7 +110,9 @@ async function GET_unwrapped() {
     const rows = await listProfiles(userId);
     return Response.json(rows.map(toProfile));
   } catch (error) {
-    return serverError("retirement:list", error, { message: "Unable to load your retirement plans" });
+    return serverError("retirement:list", error, {
+      message: "Unable to load your retirement plans",
+    });
   }
 }
 
@@ -121,9 +123,8 @@ async function POST_unwrapped(req: Request) {
   if (body instanceof Response) return body;
 
   const rawAction = body.action;
-  const action = typeof rawAction === "string"
-    ? rawAction
-    : typeof body.id === "string" ? "save" : null;
+  const action =
+    typeof rawAction === "string" ? rawAction : typeof body.id === "string" ? "save" : null;
   if (action == null) return Response.json({ error: "action required" }, { status: 400 });
 
   const db = getDb();
@@ -151,10 +152,12 @@ async function POST_unwrapped(req: Request) {
       const updated = await db
         .update(retirementPlanProfiles)
         .set({ isActive: sql`case when ${retirementPlanProfiles.id} = ${id} then 1 else 0 end` })
-        .where(and(
-          eq(retirementPlanProfiles.userId, userId),
-          sql`EXISTS (SELECT 1 FROM ${retirementPlanProfiles} WHERE ${retirementPlanProfiles.id} = ${id} AND ${retirementPlanProfiles.userId} = ${userId})`,
-        ))
+        .where(
+          and(
+            eq(retirementPlanProfiles.userId, userId),
+            sql`EXISTS (SELECT 1 FROM ${retirementPlanProfiles} WHERE ${retirementPlanProfiles.id} = ${id} AND ${retirementPlanProfiles.userId} = ${userId})`,
+          ),
+        )
         .returning({ id: retirementPlanProfiles.id });
       if (!updated.length) return Response.json({ error: "plan not found" }, { status: 404 });
       return Response.json({ id });
@@ -170,22 +173,25 @@ async function POST_unwrapped(req: Request) {
       const updated = await db
         .update(retirementPlanProfiles)
         .set({ name, updatedAt: now })
-        .where(and(
-          eq(retirementPlanProfiles.id, id),
-          eq(retirementPlanProfiles.userId, userId),
-          sql`NOT EXISTS (
+        .where(
+          and(
+            eq(retirementPlanProfiles.id, id),
+            eq(retirementPlanProfiles.userId, userId),
+            sql`NOT EXISTS (
             SELECT 1 FROM ${retirementPlanProfiles}
             WHERE ${retirementPlanProfiles.userId} = ${userId}
               AND lower(btrim(${retirementPlanProfiles.name})) = lower(${name})
               AND ${retirementPlanProfiles.id} <> ${id}
           )`,
-        ))
+          ),
+        )
         .returning({ id: retirementPlanProfiles.id });
       if (!updated.length) {
         const rows = await listProfiles(userId);
         const target = rows.find((row) => row.id === id);
         if (!target) return Response.json({ error: "plan not found" }, { status: 404 });
-        if (hasName(rows, name, id)) return Response.json({ error: "A plan with that name already exists" }, { status: 400 });
+        if (hasName(rows, name, id))
+          return Response.json({ error: "A plan with that name already exists" }, { status: 400 });
         return Response.json({ error: "Unable to rename plan" }, { status: 400 });
       }
       return Response.json({ id, name });
@@ -196,7 +202,8 @@ async function POST_unwrapped(req: Request) {
     if (action === "create") {
       const name = normalizeRetirementPlanName(body.name);
       if (!name) return Response.json({ error: "name must be 2–40 characters" }, { status: 400 });
-      if (hasName(rows, name)) return Response.json({ error: "A plan with that name already exists" }, { status: 400 });
+      if (hasName(rows, name))
+        return Response.json({ error: "A plan with that name already exists" }, { status: 400 });
 
       let plan: RetirementPlan = DEFAULT_RETIREMENT_PLAN;
       const fromId = typeof body.fromId === "string" ? body.fromId : "";
@@ -212,9 +219,21 @@ async function POST_unwrapped(req: Request) {
 
       const id = crypto.randomUUID();
       const sortOrder = nextSortOrder(rows);
-      const values = { id, userId, name, isActive: 1, sortOrder, ...planColumns(plan), createdAt: now, updatedAt: now };
+      const values = {
+        id,
+        userId,
+        name,
+        isActive: 1,
+        sortOrder,
+        ...planColumns(plan),
+        createdAt: now,
+        updatedAt: now,
+      };
       await db.batch([
-        db.update(retirementPlanProfiles).set({ isActive: 0 }).where(eq(retirementPlanProfiles.userId, userId)),
+        db
+          .update(retirementPlanProfiles)
+          .set({ isActive: 0 })
+          .where(eq(retirementPlanProfiles.userId, userId)),
         db.insert(retirementPlanProfiles).values(values),
       ]);
       const created: RetirementPlanProfile = {
@@ -234,13 +253,28 @@ async function POST_unwrapped(req: Request) {
       if (!id) return Response.json({ error: "plan id required" }, { status: 400 });
       const source = rows.find((row) => row.id === id);
       if (!source) return Response.json({ error: "plan not found" }, { status: 404 });
-      const name = nextRetirementCopyName(source.name, rows.map((row) => row.name));
+      const name = nextRetirementCopyName(
+        source.name,
+        rows.map((row) => row.name),
+      );
       const plan = toPlan(source);
       const newId = crypto.randomUUID();
       const sortOrder = nextSortOrder(rows);
-      const values = { id: newId, userId, name, isActive: 1, sortOrder, ...planColumns(plan), createdAt: now, updatedAt: now };
+      const values = {
+        id: newId,
+        userId,
+        name,
+        isActive: 1,
+        sortOrder,
+        ...planColumns(plan),
+        createdAt: now,
+        updatedAt: now,
+      };
       await db.batch([
-        db.update(retirementPlanProfiles).set({ isActive: 0 }).where(eq(retirementPlanProfiles.userId, userId)),
+        db
+          .update(retirementPlanProfiles)
+          .set({ isActive: 0 })
+          .where(eq(retirementPlanProfiles.userId, userId)),
         db.insert(retirementPlanProfiles).values(values),
       ]);
       const created: RetirementPlanProfile = {
@@ -260,15 +294,20 @@ async function POST_unwrapped(req: Request) {
       if (!id) return Response.json({ error: "plan id required" }, { status: 400 });
       const target = rows.find((row) => row.id === id);
       if (!target) return Response.json({ error: "plan not found" }, { status: 404 });
-      if (rows.length <= 1) return Response.json({ error: "Keep at least one plan" }, { status: 400 });
+      if (rows.length <= 1)
+        return Response.json({ error: "Keep at least one plan" }, { status: 400 });
       const remaining = rows.filter((row) => row.id !== id);
       const currentActive = remaining.find((row) => row.isActive === 1);
       const activePlanId = currentActive?.id ?? remaining[0].id;
       await db.batch([
-        db.delete(retirementPlanProfiles).where(and(eq(retirementPlanProfiles.id, id), eq(retirementPlanProfiles.userId, userId))),
+        db
+          .delete(retirementPlanProfiles)
+          .where(and(eq(retirementPlanProfiles.id, id), eq(retirementPlanProfiles.userId, userId))),
         db
           .update(retirementPlanProfiles)
-          .set({ isActive: sql`case when ${retirementPlanProfiles.id} = ${activePlanId} then 1 else 0 end` })
+          .set({
+            isActive: sql`case when ${retirementPlanProfiles.id} = ${activePlanId} then 1 else 0 end`,
+          })
           .where(eq(retirementPlanProfiles.userId, userId)),
       ]);
       return Response.json({ activePlanId });
@@ -276,7 +315,9 @@ async function POST_unwrapped(req: Request) {
 
     return Response.json({ error: "unknown action" }, { status: 400 });
   } catch (error) {
-    return serverError("retirement:save", error, { message: "Unable to save your retirement plans" });
+    return serverError("retirement:save", error, {
+      message: "Unable to save your retirement plans",
+    });
   }
 }
 

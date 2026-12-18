@@ -116,7 +116,8 @@ export function HoldingDialog({
 
     if (!Number.isFinite(shares) || shares <= 0) errors.shares = "Shares must be > 0";
     if (!Number.isFinite(avgPrice) || avgPrice <= 0) errors.avgPrice = "Price must be > 0";
-    if (form.currentPrice && (!Number.isFinite(currentPrice) || currentPrice <= 0)) errors.currentPrice = "Must be > 0";
+    if (form.currentPrice && (!Number.isFinite(currentPrice) || currentPrice <= 0))
+      errors.currentPrice = "Must be > 0";
     if (!form.purchaseDate) errors.purchaseDate = "Date required";
 
     return errors;
@@ -133,7 +134,7 @@ export function HoldingDialog({
         const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
         const data: unknown = response.ok ? await response.json() : [];
         if (!cancelled) {
-          const results = Array.isArray(data) ? data as SymbolResult[] : [];
+          const results = Array.isArray(data) ? (data as SymbolResult[]) : [];
           setSymbolResults(results);
           setShowSymbolMenu(results.length > 0);
         }
@@ -164,9 +165,14 @@ export function HoldingDialog({
       });
       if (!response.ok) throw new Error("Quote lookup failed");
       const data: unknown = await response.json();
-      const quote = data && typeof data === "object"
-        ? lookupQuote(data as Record<string, { price?: number; currency?: string }>, ticker, exchange || undefined)
-        : undefined;
+      const quote =
+        data && typeof data === "object"
+          ? lookupQuote(
+              data as Record<string, { price?: number; currency?: string }>,
+              ticker,
+              exchange || undefined,
+            )
+          : undefined;
 
       if (quote?.price) {
         updateForm("currentPrice", String(quote.price));
@@ -193,7 +199,9 @@ export function HoldingDialog({
     setSymbolResults([]);
 
     if (result.price != null) {
-      setQuoteInfo(`Yahoo: ${fmtPrice(result.price, result.currency)} • ${result.exchDisp ?? result.exchange}`);
+      setQuoteInfo(
+        `Yahoo: ${fmtPrice(result.price, result.currency)} • ${result.exchDisp ?? result.exchange}`,
+      );
     } else if (result.symbol) {
       void fetchQuote(result.symbol, result.exchange || form.exchange);
     }
@@ -209,7 +217,9 @@ export function HoldingDialog({
     if (!portfolio && !holding) return;
 
     const symbol = form.symbol.trim().toUpperCase();
-    const isDuplicate = !holding && (portfolio?.holdings.some((item) => item.symbol.toUpperCase() === symbol) ?? false);
+    const isDuplicate =
+      !holding &&
+      (portfolio?.holdings.some((item) => item.symbol.toUpperCase() === symbol) ?? false);
     if (isDuplicate) {
       setFormErrors({ symbol: "Already in this portfolio" });
       return;
@@ -243,9 +253,8 @@ export function HoldingDialog({
     }
   };
 
-  const fieldError = (field: string) => formErrors[field]
-    ? <p className="text-xs text-red-400">{formErrors[field]}</p>
-    : null;
+  const fieldError = (field: string) =>
+    formErrors[field] ? <p className="text-xs text-red-400">{formErrors[field]}</p> : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -260,8 +269,29 @@ export function HoldingDialog({
         <div className="space-y-4">
           {portfolio?.type === "live" && (
             <div className="flex gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
-              <Button type="button" variant={!effectiveIsManual ? "secondary" : "ghost"} size="sm" className="flex-1 h-7 text-xs" onClick={() => setIsManual(false)}>Listed</Button>
-              <Button type="button" variant={effectiveIsManual ? "secondary" : "ghost"} size="sm" className="flex-1 h-7 text-xs" onClick={() => { setIsManual(true); setSymbolResults([]); setShowSymbolMenu(false); setSymbolSearching(false); }}>Cash / Manual</Button>
+              <Button
+                type="button"
+                variant={!effectiveIsManual ? "secondary" : "ghost"}
+                size="sm"
+                className="flex-1 h-7 text-xs"
+                onClick={() => setIsManual(false)}
+              >
+                Listed
+              </Button>
+              <Button
+                type="button"
+                variant={effectiveIsManual ? "secondary" : "ghost"}
+                size="sm"
+                className="flex-1 h-7 text-xs"
+                onClick={() => {
+                  setIsManual(true);
+                  setSymbolResults([]);
+                  setShowSymbolMenu(false);
+                  setSymbolSearching(false);
+                }}
+              >
+                Cash / Manual
+              </Button>
             </div>
           )}
 
@@ -269,13 +299,26 @@ export function HoldingDialog({
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="holding-name">Holding name *</Label>
-                <Input id="holding-name" placeholder="e.g. Cash, Workplace Pension, Property" value={form.symbol} onChange={(event) => updateForm("symbol", event.target.value)} className={formErrors.symbol ? "border-red-500/50" : ""} />
+                <Input
+                  id="holding-name"
+                  placeholder="e.g. Cash, Workplace Pension, Property"
+                  value={form.symbol}
+                  onChange={(event) => updateForm("symbol", event.target.value)}
+                  className={formErrors.symbol ? "border-red-500/50" : ""}
+                />
                 {fieldError("symbol")}
-                <p className="text-xs text-zinc-400">Manual — free-form, counts toward totals &amp; charts. No ticker lookup.</p>
+                <p className="text-xs text-zinc-400">
+                  Manual — free-form, counts toward totals &amp; charts. No ticker lookup.
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="holding-description">Description (optional)</Label>
-                <Input id="holding-description" placeholder="e.g. Uninvested cash, Barclays savings" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />
+                <Input
+                  id="holding-description"
+                  placeholder="e.g. Uninvested cash, Barclays savings"
+                  value={form.name}
+                  onChange={(event) => updateForm("name", event.target.value)}
+                />
               </div>
             </>
           ) : (
@@ -295,7 +338,9 @@ export function HoldingDialog({
                           setShowSymbolMenu(false);
                           setSymbolSearching(false);
                         }}
-                        onFocus={() => { if (symbolResults.length) setShowSymbolMenu(true); }}
+                        onFocus={() => {
+                          if (symbolResults.length) setShowSymbolMenu(true);
+                        }}
                         onBlur={() => window.setTimeout(() => setShowSymbolMenu(false), 180)}
                         className={formErrors.symbol ? "border-red-500/50" : ""}
                         autoComplete="off"
@@ -303,35 +348,92 @@ export function HoldingDialog({
                       {showSymbolMenu && symbolResults.length > 0 && (
                         <div className="absolute z-50 mt-1 w-full rounded-xl border border-white/10 bg-zinc-900 shadow-xl overflow-hidden max-h-64 overflow-auto">
                           {symbolResults.map((result) => (
-                            <button key={`${result.symbol}:${result.exchange}`} type="button" onMouseDown={(event) => { event.preventDefault(); selectSearchResult(result); }} className="w-full text-left px-3 py-2.5 hover:bg-white/5 flex items-center justify-between gap-2 border-b border-white/[0.04] last:border-0">
-                              <BrandIcon symbol={result.symbol} name={result.name} exchange={result.exchange} currency={result.currency} size={24} />
+                            <button
+                              key={`${result.symbol}:${result.exchange}`}
+                              type="button"
+                              onMouseDown={(event) => {
+                                event.preventDefault();
+                                selectSearchResult(result);
+                              }}
+                              className="w-full text-left px-3 py-2.5 hover:bg-white/5 flex items-center justify-between gap-2 border-b border-white/[0.04] last:border-0"
+                            >
+                              <BrandIcon
+                                symbol={result.symbol}
+                                name={result.name}
+                                exchange={result.exchange}
+                                currency={result.currency}
+                                size={24}
+                              />
                               <span className="min-w-0">
                                 <span className="text-sm font-medium text-white flex items-center gap-2">
                                   {result.symbol}
-                                  <Badge variant="outline" className="border-white/10 text-[10px] text-zinc-400">{result.exchange || (result.exchDisp ?? "—")}</Badge>
-                                  {result.price != null && <span className="text-xs text-emerald-400">{fmtPrice(result.price, result.currency)}</span>}
+                                  <Badge
+                                    variant="outline"
+                                    className="border-white/10 text-[10px] text-zinc-400"
+                                  >
+                                    {result.exchange || (result.exchDisp ?? "—")}
+                                  </Badge>
+                                  {result.price != null && (
+                                    <span className="text-xs text-emerald-400">
+                                      {fmtPrice(result.price, result.currency)}
+                                    </span>
+                                  )}
                                 </span>
-                                <span className="block text-xs text-zinc-400 truncate">{result.name}</span>
+                                <span className="block text-xs text-zinc-400 truncate">
+                                  {result.name}
+                                </span>
                               </span>
                               <Plus className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                             </button>
                           ))}
-                          {symbolSearching && <div className="px-3 py-2 text-xs text-zinc-400 flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" /> Searching Yahoo…</div>}
+                          {symbolSearching && (
+                            <div className="px-3 py-2 text-xs text-zinc-400 flex items-center gap-2">
+                              <Loader2 className="w-3 h-3 animate-spin" /> Searching Yahoo…
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
-                    <Button type="button" variant="outline" size="sm" className="shrink-0 bg-white/5 border-white/10" onClick={() => void fetchQuote(form.symbol)} disabled={quoteLoading || !form.symbol.trim()} title="Fetch live price for this exchange">
-                      {quoteLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 bg-white/5 border-white/10"
+                      onClick={() => void fetchQuote(form.symbol)}
+                      disabled={quoteLoading || !form.symbol.trim()}
+                      title="Fetch live price for this exchange"
+                    >
+                      {quoteLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )}
                     </Button>
                   </div>
                   {fieldError("symbol")}
                   {quoteInfo && <p className="text-xs text-zinc-400">{quoteInfo}</p>}
-                  {!holding && <p className="text-xs text-zinc-400">Type symbol or company name — Yahoo search</p>}
+                  {!holding && (
+                    <p className="text-xs text-zinc-400">
+                      Type symbol or company name — Yahoo search
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="holding-exchange">Exchange</Label>
-                  <Select value={form.exchange || "__auto"} onValueChange={(value) => updateForm("exchange", value === "__auto" ? "" : value ?? "")}>
-                    <SelectTrigger id="holding-exchange" className="h-10 bg-white/5 border-white/10"><span className="flex-1 text-left truncate text-sm">{form.exchange || "Auto"}</span></SelectTrigger>
+                  <Select
+                    value={form.exchange || "__auto"}
+                    onValueChange={(value) =>
+                      updateForm("exchange", value === "__auto" ? "" : (value ?? ""))
+                    }
+                  >
+                    <SelectTrigger
+                      id="holding-exchange"
+                      className="h-10 bg-white/5 border-white/10"
+                    >
+                      <span className="flex-1 text-left truncate text-sm">
+                        {form.exchange || "Auto"}
+                      </span>
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__auto">Auto — from symbol/search</SelectItem>
                       <SelectItem value="NASDAQ">NASDAQ</SelectItem>
@@ -350,38 +452,88 @@ export function HoldingDialog({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="holding-display-name">Name</Label>
-                <Input id="holding-display-name" placeholder="Apple Inc — auto-filled from Yahoo" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />
+                <Input
+                  id="holding-display-name"
+                  placeholder="Apple Inc — auto-filled from Yahoo"
+                  value={form.name}
+                  onChange={(event) => updateForm("name", event.target.value)}
+                />
               </div>
             </>
           )}
 
           <div className="space-y-1.5">
             <Label htmlFor="holding-sector">Sector / asset class</Label>
-            <Input id="holding-sector" placeholder="e.g. Technology, Cash, Bonds, Property" maxLength={48} value={form.sector} onChange={(event) => updateForm("sector", event.target.value)} />
-            <p className="text-xs text-zinc-400">Used to group this position in sector allocation.</p>
+            <Input
+              id="holding-sector"
+              placeholder="e.g. Technology, Cash, Bonds, Property"
+              maxLength={48}
+              value={form.sector}
+              onChange={(event) => updateForm("sector", event.target.value)}
+            />
+            <p className="text-xs text-zinc-400">
+              Used to group this position in sector allocation.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="holding-shares">{effectiveIsManual ? "Amount (£) *" : "Shares *"}</Label>
-              <Input id="holding-shares" type="number" min="0" step="any" placeholder={effectiveIsManual ? "5000" : "10"} value={form.shares} onChange={(event) => updateForm("shares", event.target.value)} className={formErrors.shares ? "border-red-500/50" : ""} />
+              <Label htmlFor="holding-shares">
+                {effectiveIsManual ? "Amount (£) *" : "Shares *"}
+              </Label>
+              <Input
+                id="holding-shares"
+                type="number"
+                min="0"
+                step="any"
+                placeholder={effectiveIsManual ? "5000" : "10"}
+                value={form.shares}
+                onChange={(event) => updateForm("shares", event.target.value)}
+                className={formErrors.shares ? "border-red-500/50" : ""}
+              />
               {fieldError("shares")}
-              {effectiveIsManual && <p className="text-xs text-zinc-400">Tip: use 1 share × price = total for cash</p>}
+              {effectiveIsManual && (
+                <p className="text-xs text-zinc-400">Tip: use 1 share × price = total for cash</p>
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="holding-avg-price">{effectiveIsManual ? "Price (per unit) *" : "Avg price (cost) *"}</Label>
-              <Input id="holding-avg-price" type="number" min="0" step="any" placeholder={effectiveIsManual ? "1.00" : "150.00"} value={form.avgPrice} onChange={(event) => updateForm("avgPrice", event.target.value)} className={formErrors.avgPrice ? "border-red-500/50" : ""} />
+              <Label htmlFor="holding-avg-price">
+                {effectiveIsManual ? "Price (per unit) *" : "Avg price (cost) *"}
+              </Label>
+              <Input
+                id="holding-avg-price"
+                type="number"
+                min="0"
+                step="any"
+                placeholder={effectiveIsManual ? "1.00" : "150.00"}
+                value={form.avgPrice}
+                onChange={(event) => updateForm("avgPrice", event.target.value)}
+                className={formErrors.avgPrice ? "border-red-500/50" : ""}
+              />
               {fieldError("avgPrice")}
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
             <div className="space-y-1.5">
-              {effectiveIsManual
-                ? <Label htmlFor="holding-current-price">Current price *</Label>
-                : <p className="text-sm leading-none font-medium text-white">Current price <span className="text-zinc-400 font-normal">(live)</span></p>}
               {effectiveIsManual ? (
-                <Input id="holding-current-price" type="number" min="0" step="any" placeholder="1.00" value={form.currentPrice} onChange={(event) => updateForm("currentPrice", event.target.value)} className={formErrors.currentPrice ? "border-red-500/50" : ""} />
+                <Label htmlFor="holding-current-price">Current price *</Label>
+              ) : (
+                <p className="text-sm leading-none font-medium text-white">
+                  Current price <span className="text-zinc-400 font-normal">(live)</span>
+                </p>
+              )}
+              {effectiveIsManual ? (
+                <Input
+                  id="holding-current-price"
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="1.00"
+                  value={form.currentPrice}
+                  onChange={(event) => updateForm("currentPrice", event.target.value)}
+                  className={formErrors.currentPrice ? "border-red-500/50" : ""}
+                />
               ) : (
                 <div className="h-10 rounded-lg bg-white/5 border border-white/10 px-3 flex items-center text-sm text-zinc-300">
                   {form.currentPrice ? fmtPrice(Number(form.currentPrice), form.currency) : "—"}
@@ -389,11 +541,22 @@ export function HoldingDialog({
                 </div>
               )}
               {fieldError("currentPrice")}
-              <p className="text-xs text-zinc-400">{effectiveIsManual ? "Keep equal to avg for cash" : "Auto-filled from Yahoo; avg cost is what you paid"}</p>
+              <p className="text-xs text-zinc-400">
+                {effectiveIsManual
+                  ? "Keep equal to avg for cash"
+                  : "Auto-filled from Yahoo; avg cost is what you paid"}
+              </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="holding-purchase-date">Purchase date</Label>
-              <Input id="holding-purchase-date" type="date" value={form.purchaseDate} max={todayISODate()} onChange={(event) => updateForm("purchaseDate", event.target.value)} className={formErrors.purchaseDate ? "border-red-500/50" : ""} />
+              <Input
+                id="holding-purchase-date"
+                type="date"
+                value={form.purchaseDate}
+                max={todayISODate()}
+                onChange={(event) => updateForm("purchaseDate", event.target.value)}
+                className={formErrors.purchaseDate ? "border-red-500/50" : ""}
+              />
               {fieldError("purchaseDate")}
             </div>
           </div>

@@ -1,0 +1,30 @@
+# Dependencies and build output
+node_modules
+.next
+.dev
+.pulse
+.pulse-web.json
+.pulse-electron.json
+.screenshots
+out
+build
+release
+coverage
+.bench
+
+# Lockfiles and generated files
+package-lock.json
+electron/package-lock.json
+skills-lock.json
+drizzle
+next-env.d.ts
+*.tsbuildinfo
+
+# Binary / generated assets
+public
+
+# Third-party skill docs
+.agents/skills
+
+# Hand-authored design board mockup
+docs/plans/contextual-sidebar-board.html

@@ -15,7 +15,8 @@ export async function AuthenticatedDashboardLayout() {
   const isDemo = demoSession !== null;
   let user: { id: string; email?: string; firstName?: string | null } | null = null;
 
-  if (demoSession) user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
+  if (demoSession)
+    user = { id: demoUserId(demoSession), email: "demo@olantis.local", firstName: "Demo" };
   // Without a WorkOS session cookie there is no user to resolve, so skip the
   // AuthKit import entirely and fall through to the /login redirect below.
   else if (jar.get("wos-session")) {
@@ -34,11 +35,20 @@ export async function AuthenticatedDashboardLayout() {
         return (
           <div className="min-h-screen flex items-center justify-center p-6">
             <Card className="glass-card max-w-lg w-full">
-              <CardHeader><CardTitle className="text-white">Restart dev server</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle className="text-white">Restart dev server</CardTitle>
+              </CardHeader>
               <CardContent>
-                <p className="text-sm text-zinc-400">Proxy not covering {path}. Restart <code className="text-white">npm run dev</code>.</p>
-                <pre className="text-xs mt-3 p-3 rounded-xl bg-black/50 text-zinc-300">hasMiddleware: {String(Boolean(requestHeaders.get("x-workos-middleware")))}</pre>
-                <a href={path} className={buttonVariants({ className: "mt-4" })}>Retry</a>
+                <p className="text-sm text-zinc-400">
+                  Proxy not covering {path}. Restart <code className="text-white">npm run dev</code>
+                  .
+                </p>
+                <pre className="text-xs mt-3 p-3 rounded-xl bg-black/50 text-zinc-300">
+                  hasMiddleware: {String(Boolean(requestHeaders.get("x-workos-middleware")))}
+                </pre>
+                <a href={path} className={buttonVariants({ className: "mt-4" })}>
+                  Retry
+                </a>
               </CardContent>
             </Card>
           </div>

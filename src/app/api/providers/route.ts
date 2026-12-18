@@ -24,10 +24,17 @@ async function GET_unwrapped() {
 async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const { name, id, accountId, color, icon } = (await req.json()) as { name?: string; id?: string; accountId?: string | null; color?: string | null; icon?: string | null };
+  const { name, id, accountId, color, icon } = (await req.json()) as {
+    name?: string;
+    id?: string;
+    accountId?: string | null;
+    color?: string | null;
+    icon?: string | null;
+  };
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const colorValue = normalizeColor(color);
-  if (color !== undefined && colorValue === undefined) return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
+  if (color !== undefined && colorValue === undefined)
+    return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
   const iconId = normalizeEntityIcon(icon);
   if (icon && !iconId) return Response.json({ error: "unknown icon" }, { status: 400 });
   const db = getDb();
@@ -40,11 +47,15 @@ async function POST_unwrapped(req: Request) {
   if (color !== undefined) set.color = colorValue ?? null;
   if (icon !== undefined) set.icon = iconId;
   if (accountId !== undefined) {
-    if (!accountId) return Response.json({ error: "accountId required to move provider" }, { status: 400 });
+    if (!accountId)
+      return Response.json({ error: "accountId required to move provider" }, { status: 400 });
     set.accountId = accountId;
   }
   if (!Object.keys(set).length) {
-    const existing = await db.select({ id: providers.id }).from(providers).where(and(eq(providers.id, id), eq(providers.userId, userId)));
+    const existing = await db
+      .select({ id: providers.id })
+      .from(providers)
+      .where(and(eq(providers.id, id), eq(providers.userId, userId)));
     if (!existing.length) return Response.json({ error: "not found" }, { status: 404 });
     return Response.json({ id });
   }
@@ -53,12 +64,21 @@ async function POST_unwrapped(req: Request) {
   // one Neon round trip instead of a read followed by a write.
   const conditions = [eq(providers.id, id), eq(providers.userId, userId)];
   if (accountId !== undefined) {
-    conditions.push(sql`EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.id} = ${accountId} AND ${accounts.userId} = ${userId})`);
+    conditions.push(
+      sql`EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.id} = ${accountId} AND ${accounts.userId} = ${userId})`,
+    );
   }
-  const updated = await db.update(providers).set(set).where(and(...conditions)).returning({ id: providers.id });
+  const updated = await db
+    .update(providers)
+    .set(set)
+    .where(and(...conditions))
+    .returning({ id: providers.id });
   if (!updated.length) {
     if (accountId !== undefined) {
-      const acc = await db.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.id, accountId), eq(accounts.userId, userId)));
+      const acc = await db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.id, accountId), eq(accounts.userId, userId)));
       if (!acc.length) return Response.json({ error: "account not found" }, { status: 400 });
     }
     return Response.json({ error: "not found" }, { status: 404 });
@@ -73,7 +93,10 @@ async function DELETE_unwrapped(req: Request) {
   const id = searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const db = getDb();
-  const deleted = await db.delete(providers).where(and(eq(providers.id, id), eq(providers.userId, userId))).returning({ id: providers.id });
+  const deleted = await db
+    .delete(providers)
+    .where(and(eq(providers.id, id), eq(providers.userId, userId)))
+    .returning({ id: providers.id });
   if (!deleted.length) return Response.json({ error: "not found" }, { status: 404 });
   return Response.json({ ok: true });
 }

@@ -14,11 +14,7 @@ export function taskkillArgs(pid) {
  */
 export function killProcessTree(
   child,
-  {
-    platform = process.platform,
-    spawn = spawnSync,
-    kill = process.kill,
-  } = {},
+  { platform = process.platform, spawn = spawnSync, kill = process.kill } = {},
 ) {
   if (!child || typeof child.pid !== "number" || child.exitCode !== null) return false;
   if (platform === "win32") {

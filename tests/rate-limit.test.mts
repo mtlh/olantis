@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientAddress, rateLimit, rateLimitBucketCount, rateLimited, resetRateLimits } from "../src/lib/rate-limit.ts";
+import {
+  clientAddress,
+  rateLimit,
+  rateLimitBucketCount,
+  rateLimited,
+  resetRateLimits,
+} from "../src/lib/rate-limit.ts";
 
 test("allows a burst up to the limit, then rejects until the window resets", () => {
   resetRateLimits();
@@ -48,7 +54,9 @@ test("identifies the caller from the proxy headers", () => {
 
 test("rateLimited returns a 429 with Retry-After once the budget is spent", async () => {
   resetRateLimits();
-  const request = new Request("https://example.test/api/demo", { headers: { "x-real-ip": "203.0.113.11" } });
+  const request = new Request("https://example.test/api/demo", {
+    headers: { "x-real-ip": "203.0.113.11" },
+  });
   assert.equal(rateLimited(request, { scope: "demo", limit: 2, windowMs: 60_000 }), null);
   assert.equal(rateLimited(request, { scope: "demo", limit: 2, windowMs: 60_000 }), null);
 
@@ -62,9 +70,17 @@ test("rateLimited returns a 429 with Retry-After once the budget is spent", asyn
 
 test("an explicit key wins over the network address", () => {
   resetRateLimits();
-  const request = new Request("https://example.test/api/quote", { headers: { "x-real-ip": "203.0.113.12" } });
-  assert.equal(rateLimited(request, { scope: "quote", limit: 1, windowMs: 60_000, key: "user_a" }), null);
+  const request = new Request("https://example.test/api/quote", {
+    headers: { "x-real-ip": "203.0.113.12" },
+  });
+  assert.equal(
+    rateLimited(request, { scope: "quote", limit: 1, windowMs: 60_000, key: "user_a" }),
+    null,
+  );
   assert.ok(rateLimited(request, { scope: "quote", limit: 1, windowMs: 60_000, key: "user_a" }));
   // A different signed-in user behind the same address is unaffected.
-  assert.equal(rateLimited(request, { scope: "quote", limit: 1, windowMs: 60_000, key: "user_b" }), null);
+  assert.equal(
+    rateLimited(request, { scope: "quote", limit: 1, windowMs: 60_000, key: "user_b" }),
+    null,
+  );
 });

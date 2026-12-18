@@ -8,7 +8,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { fmtGBP } from "@/lib/format";
-import type { RetirementIncomeItem, RetirementIncomeKind, RetirementProjection } from "@/lib/retirement";
+import type {
+  RetirementIncomeItem,
+  RetirementIncomeKind,
+  RetirementProjection,
+} from "@/lib/retirement";
 import { cn } from "@/lib/utils";
 
 type IncomeView = "split" | "takeHome" | "detail";
@@ -44,7 +48,9 @@ function taxLabel(value: number): string {
 }
 
 function sourceBasis(entry: RetirementIncomeItem, statePensionAge: number): string {
-  return entry.kind === "statePension" ? `From age ${statePensionAge} · ${entry.basis}` : entry.basis;
+  return entry.kind === "statePension"
+    ? `From age ${statePensionAge} · ${entry.basis}`
+    : entry.basis;
 }
 
 export function RetirementIncomeBreakdown({
@@ -66,11 +72,13 @@ export function RetirementIncomeBreakdown({
   const totalGross = projection.totalMonthlyToday;
   const totalTax = projection.estimatedTaxMonthlyToday;
   const totalNet = projection.netMonthlyToday;
-  const activeItem = activeKind == null ? undefined : grossItems.find((entry) => entry.kind === activeKind);
+  const activeItem =
+    activeKind == null ? undefined : grossItems.find((entry) => entry.kind === activeKind);
   const ruleset = projection.ruleset;
   const allUnclassified =
-    projection.incomeBreakdown.every((entry) => entry.kind === "other" || entry.kind === "statePension") &&
-    currentValue > 0;
+    projection.incomeBreakdown.every(
+      (entry) => entry.kind === "other" || entry.kind === "statePension",
+    ) && currentValue > 0;
 
   const changeView = (next: IncomeView) => {
     setActiveKind(null);
@@ -108,17 +116,22 @@ export function RetirementIncomeBreakdown({
             className="w-[min(22rem,calc(100vw-2rem))] p-4"
           >
             <p className="text-xs font-medium text-white">
-              How tax is estimated <span className="font-normal text-zinc-500">· {ruleset.label}</span>
+              How tax is estimated{" "}
+              <span className="font-normal text-zinc-500">· {ruleset.label}</span>
             </p>
             <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
-              Expected scenario, today’s money. Tax is estimated for a year once State Pension is in payment under {ruleset.label}:{" "}
-              pension withdrawals and State Pension are taxed as income (Personal Allowance {fmtGBP(Math.round(ruleset.personalAllowance))}, tapered above{" "}
-              {fmtGBP(Math.round(ruleset.personalAllowanceTaperThreshold))}; 20% to {fmtGBP(Math.round(ruleset.higherRateThreshold))}, 40% to{" "}
-              {fmtGBP(Math.round(ruleset.additionalRateThreshold))}, then 45% — the next £1 of pension income is taxed at{" "}
-              {(projection.marginalIncomeTaxRate * 100).toFixed(1)}% overall). ISA withdrawals are tax-free. GIA and unclassified holdings are
-              treated as taxable sales: CGT at {(ruleset.cgtBasicRate * 100).toFixed(1)}%/{(ruleset.cgtHigherRate * 100).toFixed(1)}% on the
-              estimated gain share above the {fmtGBP(Math.round(ruleset.cgtAnnualExemptAmount))} yearly exempt amount. Pension withdrawals are
-              assumed fully taxable (the 25% tax-free cash is not modelled).
+              Expected scenario, today’s money. Tax is estimated for a year once State Pension is in
+              payment under {ruleset.label}: pension withdrawals and State Pension are taxed as
+              income (Personal Allowance {fmtGBP(Math.round(ruleset.personalAllowance))}, tapered
+              above {fmtGBP(Math.round(ruleset.personalAllowanceTaperThreshold))}; 20% to{" "}
+              {fmtGBP(Math.round(ruleset.higherRateThreshold))}, 40% to{" "}
+              {fmtGBP(Math.round(ruleset.additionalRateThreshold))}, then 45% — the next £1 of
+              pension income is taxed at {(projection.marginalIncomeTaxRate * 100).toFixed(1)}%
+              overall). ISA withdrawals are tax-free. GIA and unclassified holdings are treated as
+              taxable sales: CGT at {(ruleset.cgtBasicRate * 100).toFixed(1)}%/
+              {(ruleset.cgtHigherRate * 100).toFixed(1)}% on the estimated gain share above the{" "}
+              {fmtGBP(Math.round(ruleset.cgtAnnualExemptAmount))} yearly exempt amount. Pension
+              withdrawals are assumed fully taxable (the 25% tax-free cash is not modelled).
             </p>
           </PopoverContent>
         </Popover>
@@ -131,7 +144,10 @@ export function RetirementIncomeBreakdown({
                     <div
                       role="img"
                       aria-label={`Monthly gross income ${money(totalGross)} split: ${grossItems
-                        .map((entry) => `${entry.label} ${money(entry.grossMonthlyToday)} (${sharePercent(entry.grossMonthlyToday / totalGross)})`)
+                        .map(
+                          (entry) =>
+                            `${entry.label} ${money(entry.grossMonthlyToday)} (${sharePercent(entry.grossMonthlyToday / totalGross)})`,
+                        )
                         .join(", ")}`}
                       className="h-full w-full"
                     >
@@ -149,19 +165,31 @@ export function RetirementIncomeBreakdown({
                             onMouseEnter={(_data, index) => {
                               setActiveKind(grossItems.at(index)?.kind ?? null);
                             }}
-                            onMouseLeave={() => { setActiveKind(null); }}
+                            onMouseLeave={() => {
+                              setActiveKind(null);
+                            }}
                           >
                             {grossItems.map((entry) => (
                               <Cell
                                 key={entry.kind}
                                 fill={RETIREMENT_KIND_COLORS[entry.kind]}
-                                fillOpacity={activeKind == null || activeKind === entry.kind ? 1 : 0.25}
+                                fillOpacity={
+                                  activeKind == null || activeKind === entry.kind ? 1 : 0.25
+                                }
                               />
                             ))}
                           </Pie>
                           <Tooltip
-                            formatter={(value, name) => [`${money(Number(value))}/mo`, String(name)]}
-                            contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff" }}
+                            formatter={(value, name) => [
+                              `${money(Number(value))}/mo`,
+                              String(name),
+                            ]}
+                            contentStyle={{
+                              background: "#18181b",
+                              border: "1px solid rgba(255,255,255,0.1)",
+                              borderRadius: 12,
+                              color: "#fff",
+                            }}
                           />
                         </PieChart>
                       </ResponsiveContainer>
@@ -174,12 +202,16 @@ export function RetirementIncomeBreakdown({
                             <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">
                               {money(activeItem.grossMonthlyToday)}
                             </p>
-                            <p className="text-[11px] tabular-nums text-zinc-500">{sharePercent(activeItem.grossMonthlyToday / totalGross)} of gross</p>
+                            <p className="text-[11px] tabular-nums text-zinc-500">
+                              {sharePercent(activeItem.grossMonthlyToday / totalGross)} of gross
+                            </p>
                           </>
                         ) : (
                           <>
                             <p className="text-[11px] text-zinc-500">Gross income</p>
-                            <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">{money(totalGross)}</p>
+                            <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">
+                              {money(totalGross)}
+                            </p>
                             <p className="text-[11px] text-zinc-500">per month</p>
                           </>
                         )}
@@ -190,7 +222,9 @@ export function RetirementIncomeBreakdown({
                   <ul
                     aria-label="Income sources"
                     className="min-w-0 pr-7"
-                    onMouseLeave={() => { setActiveKind(null); }}
+                    onMouseLeave={() => {
+                      setActiveKind(null);
+                    }}
                   >
                     {grossItems.map((entry) => {
                       const share = entry.grossMonthlyToday / totalGross;
@@ -198,7 +232,9 @@ export function RetirementIncomeBreakdown({
                       return (
                         <li
                           key={entry.kind}
-                          onMouseEnter={() => { setActiveKind(entry.kind); }}
+                          onMouseEnter={() => {
+                            setActiveKind(entry.kind);
+                          }}
                           className={cn(
                             "flex items-center justify-between gap-4 border-b border-white/[0.05] px-1 py-2.5 last:border-b-0",
                             active && "rounded-md bg-white/[0.04]",
@@ -206,10 +242,15 @@ export function RetirementIncomeBreakdown({
                         >
                           <div className="min-w-0">
                             <p className="flex items-center gap-2 text-sm text-zinc-200">
-                              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }}
+                              />
                               <span className="truncate">{entry.label}</span>
                             </p>
-                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">{sourceBasis(entry, ruleset.statePensionAge)}</p>
+                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+                              {sourceBasis(entry, ruleset.statePensionAge)}
+                            </p>
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="text-sm font-medium tabular-nums text-white">
@@ -219,7 +260,10 @@ export function RetirementIncomeBreakdown({
                             <p className="text-[11px] tabular-nums text-zinc-500">
                               {sharePercent(share)}
                               {entry.estimatedTaxMonthlyToday >= 0.5 && (
-                                <span className="text-amber-300"> · {taxLabel(entry.estimatedTaxMonthlyToday)} tax</span>
+                                <span className="text-amber-300">
+                                  {" "}
+                                  · {taxLabel(entry.estimatedTaxMonthlyToday)} tax
+                                </span>
                               )}
                             </p>
                           </div>
@@ -229,7 +273,12 @@ export function RetirementIncomeBreakdown({
                   </ul>
                 </div>
 
-                <SummaryFooter totalGross={totalGross} totalTax={totalTax} totalNet={totalNet} effectiveTaxRate={projection.effectiveTaxRate} />
+                <SummaryFooter
+                  totalGross={totalGross}
+                  totalTax={totalTax}
+                  totalNet={totalNet}
+                  effectiveTaxRate={projection.effectiveTaxRate}
+                />
               </>
             )}
 
@@ -246,10 +295,15 @@ export function RetirementIncomeBreakdown({
                         <div className="flex items-baseline justify-between gap-4">
                           <div className="min-w-0">
                             <p className="flex items-center gap-2 text-sm text-zinc-200">
-                              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }}
+                              />
                               <span className="truncate">{entry.label}</span>
                             </p>
-                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">{sourceBasis(entry, ruleset.statePensionAge)}</p>
+                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+                              {sourceBasis(entry, ruleset.statePensionAge)}
+                            </p>
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="text-sm font-medium tabular-nums text-white">
@@ -259,7 +313,8 @@ export function RetirementIncomeBreakdown({
                             <p className="text-[11px] tabular-nums text-zinc-500">
                               {tax >= 0.5 ? (
                                 <>
-                                  {money(entry.grossMonthlyToday)} gross · <span className="text-amber-300">{taxLabel(tax)} tax</span>
+                                  {money(entry.grossMonthlyToday)} gross ·{" "}
+                                  <span className="text-amber-300">{taxLabel(tax)} tax</span>
                                 </>
                               ) : entry.kind === "isa" ? (
                                 "Tax-free"
@@ -269,10 +324,26 @@ export function RetirementIncomeBreakdown({
                             </p>
                           </div>
                         </div>
-                        <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-white/[0.04]" aria-hidden="true">
-                          <span className="h-full" style={{ width: `${netShare * 100}%`, backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                        <div
+                          className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-white/[0.04]"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="h-full"
+                            style={{
+                              width: `${netShare * 100}%`,
+                              backgroundColor: RETIREMENT_KIND_COLORS[entry.kind],
+                            }}
+                          />
                           {taxShare > 0 && (
-                            <span className="h-full" style={{ width: `${taxShare * 100}%`, backgroundColor: TAX_COLOR, opacity: 0.7 }} />
+                            <span
+                              className="h-full"
+                              style={{
+                                width: `${taxShare * 100}%`,
+                                backgroundColor: TAX_COLOR,
+                                opacity: 0.7,
+                              }}
+                            />
                           )}
                         </div>
                       </li>
@@ -284,7 +355,12 @@ export function RetirementIncomeBreakdown({
                   Bars show after-tax income by source; amber is estimated tax.
                 </p>
 
-                <SummaryFooter totalGross={totalGross} totalTax={totalTax} totalNet={totalNet} effectiveTaxRate={projection.effectiveTaxRate} />
+                <SummaryFooter
+                  totalGross={totalGross}
+                  totalTax={totalTax}
+                  totalNet={totalNet}
+                  effectiveTaxRate={projection.effectiveTaxRate}
+                />
               </>
             )}
 
@@ -305,30 +381,53 @@ export function RetirementIncomeBreakdown({
                     {detailItems.map((entry) => (
                       <tr key={entry.kind} className="border-b border-white/[0.05]">
                         <td className="py-2.5 pr-4 text-zinc-300">
-                          <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }} />
+                          <span
+                            className="mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle"
+                            style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }}
+                          />
                           <span className="whitespace-nowrap">{entry.label}</span>
-                          <span className="block text-[11px] text-zinc-500">{sourceBasis(entry, ruleset.statePensionAge)}</span>
+                          <span className="block text-[11px] text-zinc-500">
+                            {sourceBasis(entry, ruleset.statePensionAge)}
+                          </span>
                         </td>
                         <td className="px-4 py-2.5 text-right tabular-nums text-zinc-400">
                           {entry.kind === "statePension" ? "—" : money(entry.currentValueToday)}
                         </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-200">{money(entry.grossMonthlyToday)}</td>
-                        <td className={`px-4 py-2.5 text-right tabular-nums ${entry.estimatedTaxMonthlyToday >= 0.5 ? "text-amber-300" : "text-zinc-500"}`}>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-zinc-200">
+                          {money(entry.grossMonthlyToday)}
+                        </td>
+                        <td
+                          className={`px-4 py-2.5 text-right tabular-nums ${entry.estimatedTaxMonthlyToday >= 0.5 ? "text-amber-300" : "text-zinc-500"}`}
+                        >
                           {taxLabel(entry.estimatedTaxMonthlyToday)}
                         </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums text-white">{money(entry.netMonthlyToday)}</td>
-                        <td className="py-2.5 pl-4 text-right tabular-nums text-zinc-400">{(entry.effectiveTaxRate * 100).toFixed(1)}%</td>
+                        <td className="px-4 py-2.5 text-right tabular-nums text-white">
+                          {money(entry.netMonthlyToday)}
+                        </td>
+                        <td className="py-2.5 pl-4 text-right tabular-nums text-zinc-400">
+                          {(entry.effectiveTaxRate * 100).toFixed(1)}%
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="text-zinc-300">
                       <td className="py-2.5 pr-4 font-medium text-white">Total</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{money(Math.max(0, currentValue))}</td>
-                      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-white">{money(totalGross)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-amber-300">{taxLabel(totalTax)}</td>
-                      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-emerald-400">{money(totalNet)}</td>
-                      <td className="py-2.5 pl-4 text-right tabular-nums">{(projection.effectiveTaxRate * 100).toFixed(1)}%</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        {money(Math.max(0, currentValue))}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-white">
+                        {money(totalGross)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-amber-300">
+                        {taxLabel(totalTax)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-medium tabular-nums text-emerald-400">
+                        {money(totalNet)}
+                      </td>
+                      <td className="py-2.5 pl-4 text-right tabular-nums">
+                        {(projection.effectiveTaxRate * 100).toFixed(1)}%
+                      </td>
                     </tr>
                   </tfoot>
                 </table>
@@ -340,9 +439,10 @@ export function RetirementIncomeBreakdown({
 
       {allUnclassified && (
         <p className="text-[11px] leading-relaxed text-zinc-500">
-          Nothing here is recognised as a pension, ISA or GIA yet, so the whole pot sits in “Other / unclassified” and is assumed taxable.
-          It is matched from names — call a portfolio “SIPP — …”, “ISA — …” or “GIA — …” (or name its account/provider that way) and it
-          moves to the right slice.
+          Nothing here is recognised as a pension, ISA or GIA yet, so the whole pot sits in “Other /
+          unclassified” and is assumed taxable. It is matched from names — call a portfolio “SIPP —
+          …”, “ISA — …” or “GIA — …” (or name its account/provider that way) and it moves to the
+          right slice.
         </p>
       )}
     </section>
@@ -377,7 +477,9 @@ function SummaryFooter({
         </dd>
       </div>
       <div>
-        <dt className="text-[11px] text-zinc-500">After tax · {(effectiveTaxRate * 100).toFixed(1)}%</dt>
+        <dt className="text-[11px] text-zinc-500">
+          After tax · {(effectiveTaxRate * 100).toFixed(1)}%
+        </dt>
         <dd className="mt-1 text-sm font-medium tabular-nums text-emerald-400 sm:text-base">
           {money(totalNet)}
           <span className="text-[11px] font-normal text-zinc-500">/mo</span>

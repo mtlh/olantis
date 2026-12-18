@@ -129,7 +129,10 @@ test("withRetry never runs more than the concurrency cap at once, even for later
 
 test("withRetry wraps the throttle queue wait in a yahoo.throttle span", () => {
   const source = readFileSync(new URL("../src/lib/http-cache.ts", import.meta.url), "utf8");
-  assert.match(source, /withSpan\(\s*"yahoo\.throttle",\s*\{ "olantis\.provider": "yahoo", "olantis\.operation": "throttle" \},\s*\(\) => acquire\(\)/);
+  assert.match(
+    source,
+    /withSpan\(\s*"yahoo\.throttle",\s*\{ "olantis\.provider": "yahoo", "olantis\.operation": "throttle" \},\s*\(\) => acquire\(\)/,
+  );
 });
 
 test("withRetry releases its throttle slot during a rate-limit backoff", async () => {
@@ -181,7 +184,10 @@ test("cached() falls back to stale on error only when allowed and within the har
     // instead of joining the stale-ok caller's in-flight refresh.
     await new Promise((r) => setTimeout(r, 10));
     // Explicitly disallowed: the error propagates.
-    await assert.rejects(cached("quote", "t6-ERR-A", failing, { allowStaleOnError: false }), /upstream down/);
+    await assert.rejects(
+      cached("quote", "t6-ERR-A", failing, { allowStaleOnError: false }),
+      /upstream down/,
+    );
 
     // Past the 24h hard TTL the stale value must never be served.
     now = t0;
