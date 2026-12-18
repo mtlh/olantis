@@ -369,7 +369,7 @@ function RailButton({ icon, label, subtitle, rows, holdings, account, active, on
   return (
     <RailTip title={label} subtitle={subtitle} icon={icon} accentColor={color} rows={rows} holdings={holdings} account={account}>
       {href ? (
-        <Link href={href} onClick={onClick} aria-label={label} aria-current={active ? "page" : undefined} className={className} style={style}>
+        <Link href={href} prefetch={false} onClick={onClick} aria-label={label} aria-current={active ? "page" : undefined} className={className} style={style}>
           {icon}
         </Link>
       ) : (
@@ -402,6 +402,7 @@ function SidebarToolRow({ onSelect, onClose, lastRefreshLabel, isDemo, rail = fa
     const link = (
       <Link
         href={href}
+        prefetch={false}
         onClick={onClose}
         className={buttonVariants({ variant: "ghost", size: "icon-sm", className: active ? "text-white hover:bg-transparent hover:text-white dark:hover:bg-transparent" : TOOL_BUTTON_CLASS })}
         aria-label={label}
@@ -1406,6 +1407,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
       <div className="mb-1.5 flex items-center gap-1 px-1">
         <Link
           href="/dashboards"
+          prefetch={false}
           onClick={() => setMobileOpen(false)}
           className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400 transition-colors hover:text-zinc-200"
         >
@@ -1447,6 +1449,7 @@ export const Sidebar = memo(function Sidebar({ accounts, providers, portfolios, 
               >
                 <Link
                   href={`/dashboards/${dashboard.id}`}
+                  prefetch={false}
                   onClick={() => setMobileOpen(false)}
                   aria-current={active ? "page" : undefined}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pl-2 pr-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
