@@ -8,6 +8,7 @@ import {
   demoHistoryIncomplete,
   demoHistoryNeedsDailyRebuild,
   demoHistoryNeedsRebuild,
+  partitionDemoHistorySeries,
   marketFactor,
   marketPathFactor,
   predefinedSeries,
@@ -264,6 +265,33 @@ test("buildDemoHistoryFromSeries keeps daily points across the older chart windo
   );
   assert.deepEqual(rows.holdingRows.map((row) => row.date), ["2024-05-20", "2024-05-21", "2024-05-22"]);
   assert.deepEqual(rows.snapshotRows.map((row) => row.date), ["2024-05-20", "2024-05-21", "2024-05-22"]);
+});
+
+test("partitionDemoHistorySeries reuses complete holdings and fetches only missing ones", () => {
+  const rows = [
+    { id: "h1", historyBackfilledAt: 100 },
+    { id: "h2", historyBackfilledAt: 100 },
+    { id: "h3", historyBackfilledAt: null },
+    { id: "h4", historyBackfilledAt: 100 },
+  ];
+  const previous = new Map([
+    ["h1", [{ date: "2026-12-16", value: 100 }, { date: "2026-12-17", value: 110 }]],
+    ["h2", []],
+    ["h3", [{ date: "2026-12-17", value: 50 }]],
+  ]);
+  const partial = partitionDemoHistorySeries(rows, previous, false);
+  assert.deepEqual([...partial.reusable.keys()], ["h1"]);
+  assert.deepEqual(partial.toFetch.map((row) => row.id), ["h2", "h3", "h4"]);
+  assert.deepEqual(partial.reusable.get("h1"), previous.get("h1"));
+  assert.notEqual(partial.reusable.get("h1"), previous.get("h1"));
+
+  const forced = partitionDemoHistorySeries(rows, previous, true);
+  assert.equal(forced.reusable.size, 0);
+  assert.deepEqual(forced.toFetch.map((row) => row.id), ["h1", "h2", "h3", "h4"]);
+
+  const none = partitionDemoHistorySeries(rows, undefined, false);
+  assert.equal(none.reusable.size, 0);
+  assert.equal(none.toFetch.length, rows.length);
 });
 
 test("demoHistoryNeedsRebuild rebuilds fabricated and rebase-gapped series", () => {
