@@ -7,6 +7,7 @@ import {
   holdings,
   providers,
   accounts,
+  transactions as transactionsTable,
 } from "@/lib/db/schema";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
@@ -17,6 +18,14 @@ import {
   valueChangeOverRange,
   withDefaultFxRates,
 } from "@/lib/format";
+import {
+  buildReturnSeries,
+  emptyReturnSeriesMap,
+  transactionsForHolding,
+  type ReturnHoldingInput,
+  type ReturnSeriesMap,
+  type ReturnTransaction,
+} from "@/lib/returns";
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
@@ -29,7 +38,13 @@ const MAX_SNAPSHOT_PORTFOLIOS = 1_000;
 async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId)
-    return Response.json({ total: [], byPortfolio: {}, byHolding: {}, moverChanges: {} });
+    return Response.json({
+      total: [],
+      byPortfolio: {},
+      byHolding: {},
+      moverChanges: {},
+      returns: emptyReturnSeriesMap(),
+    });
   const db = getDb();
   const { searchParams } = new URL(req.url);
   const holdingId = searchParams.get("holdingId");
@@ -46,7 +61,7 @@ async function GET_unwrapped(req: Request) {
     ];
     if (cutoff) holdingConds.push(gte(holdingSnapshots.date, cutoff));
 
-    const [totalRows, holdingRows, hRows] = await db.batch([
+    const [totalRows, holdingRows, hRows, txRows] = await db.batch([
       db
         .select({ date: snapshots.date, value: snapshots.value })
         .from(snapshots)
@@ -62,9 +77,28 @@ async function GET_unwrapped(req: Request) {
         .where(and(...holdingConds))
         .orderBy(holdingSnapshots.date),
       db
-        .select({ id: holdings.id, symbol: holdings.symbol, name: holdings.name })
+        .select({
+          id: holdings.id,
+          symbol: holdings.symbol,
+          name: holdings.name,
+          shares: holdings.shares,
+          purchaseDate: holdings.purchaseDate,
+          portfolioId: holdings.portfolioId,
+        })
         .from(holdings)
         .where(eq(holdings.id, holdingId)),
+      db
+        .select({
+          holdingId: transactionsTable.holdingId,
+          portfolioId: transactionsTable.portfolioId,
+          symbol: transactionsTable.symbol,
+          type: transactionsTable.type,
+          shares: transactionsTable.shares,
+          date: transactionsTable.date,
+          createdAt: transactionsTable.createdAt,
+        })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.userId, userId)),
     ]);
 
     const total = (totalRows as Array<{ date: string; value: number }>).map((r) => ({
@@ -82,7 +116,16 @@ async function GET_unwrapped(req: Request) {
       entry.data.push({ date: r.date, value: r.value });
       byHolding[key] = entry;
     }
-    const h = (hRows as Array<{ id: string; symbol: string; name: string }>).at(0);
+    const h = (
+      hRows as Array<{
+        id: string;
+        symbol: string;
+        name: string;
+        shares: number;
+        purchaseDate: string | null;
+        portfolioId: string | null;
+      }>
+    ).at(0);
     for (const entry of Object.values(byHolding)) {
       if (!entry) continue;
       if (h) {
@@ -92,8 +135,37 @@ async function GET_unwrapped(req: Request) {
       if (applyWindow) entry.data = windowSeries(entry.data);
     }
 
+    const returns = emptyReturnSeriesMap();
+    const holdingEntry = byHolding[holdingId];
+    if (h && holdingEntry?.data.length) {
+      const transactions = txRows as ReturnTransaction[];
+      const holdingReturn = buildReturnSeries(
+        [
+          {
+            id: h.id,
+            portfolioId: h.portfolioId,
+            shares: h.shares,
+            purchaseDate: h.purchaseDate,
+            transactions: transactionsForHolding(
+              { id: h.id, symbol: h.symbol, portfolioId: h.portfolioId },
+              transactions,
+            ),
+            values: holdingRows,
+          },
+        ],
+        { holdingIds: new Set([h.id]) },
+      );
+      returns.total = applyWindow
+        ? windowSeries(holdingReturn.byHolding[h.id] ?? [])
+        : (holdingReturn.byHolding[h.id] ?? []);
+      for (const [key, series] of Object.entries(holdingReturn.byHolding)) {
+        if (!series) continue;
+        returns.byHolding[key] = applyWindow ? windowSeries(series) : series;
+      }
+    }
+
     return Response.json(
-      { total: finalTotal, byPortfolio: {}, byHolding },
+      { total: finalTotal, byPortfolio: {}, byHolding, returns },
       { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=300" } },
     );
   }
@@ -105,52 +177,88 @@ async function GET_unwrapped(req: Request) {
   const holdConds = [eq(holdingSnapshots.userId, userId)];
   if (cutoff) holdConds.push(gte(holdingSnapshots.date, cutoff));
 
-  const [[totalRows, perPort, ps, perHolding, hs], fx] = await Promise.all([
-    db.batch([
-      db
-        .select({ date: snapshots.date, value: snapshots.value })
-        .from(snapshots)
-        .where(and(...totalConds))
-        .orderBy(snapshots.date),
-      db
-        .select({
-          portfolioId: portfolioSnapshots.portfolioId,
-          date: portfolioSnapshots.date,
-          value: portfolioSnapshots.value,
-        })
-        .from(portfolioSnapshots)
-        .where(and(...portConds))
-        .orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
-      db
-        .select({ id: portfolios.id, name: portfolios.name })
-        .from(portfolios)
-        .where(eq(portfolios.userId, userId)),
-      db
-        .select({
-          holdingId: holdingSnapshots.holdingId,
-          date: holdingSnapshots.date,
-          value: holdingSnapshots.value,
-        })
-        .from(holdingSnapshots)
-        .where(and(...holdConds))
-        .orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
-      db
-        .select({
-          id: holdings.id,
-          symbol: holdings.symbol,
-          name: holdings.name,
-          shares: holdings.shares,
-          currentPrice: holdings.currentPrice,
-          currency: holdings.currency,
-          portfolioId: holdings.portfolioId,
-        })
-        .from(holdings)
-        .where(eq(holdings.userId, userId)),
-    ]),
-    getLatestFxRates().catch(() => ({ date: null, rates: {} })),
-  ]);
+  const [[totalRows, perPort, portfolioRows, perHolding, hs, providerRows, txRows], fx] =
+    await Promise.all([
+      db.batch([
+        db
+          .select({ date: snapshots.date, value: snapshots.value })
+          .from(snapshots)
+          .where(and(...totalConds))
+          .orderBy(snapshots.date),
+        db
+          .select({
+            portfolioId: portfolioSnapshots.portfolioId,
+            date: portfolioSnapshots.date,
+            value: portfolioSnapshots.value,
+          })
+          .from(portfolioSnapshots)
+          .where(and(...portConds))
+          .orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
+        db
+          .select({
+            id: portfolios.id,
+            name: portfolios.name,
+            accountId: portfolios.accountId,
+            providerId: portfolios.providerId,
+          })
+          .from(portfolios)
+          .where(eq(portfolios.userId, userId)),
+        db
+          .select({
+            holdingId: holdingSnapshots.holdingId,
+            date: holdingSnapshots.date,
+            value: holdingSnapshots.value,
+          })
+          .from(holdingSnapshots)
+          .where(and(...holdConds))
+          .orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
+        db
+          .select({
+            id: holdings.id,
+            symbol: holdings.symbol,
+            name: holdings.name,
+            shares: holdings.shares,
+            currentPrice: holdings.currentPrice,
+            currency: holdings.currency,
+            portfolioId: holdings.portfolioId,
+            providerId: holdings.providerId,
+            accountId: holdings.accountId,
+            purchaseDate: holdings.purchaseDate,
+          })
+          .from(holdings)
+          .where(eq(holdings.userId, userId)),
+        db
+          .select({ id: providers.id, accountId: providers.accountId })
+          .from(providers)
+          .where(eq(providers.userId, userId)),
+        db
+          .select({
+            holdingId: transactionsTable.holdingId,
+            portfolioId: transactionsTable.portfolioId,
+            symbol: transactionsTable.symbol,
+            type: transactionsTable.type,
+            shares: transactionsTable.shares,
+            date: transactionsTable.date,
+            createdAt: transactionsTable.createdAt,
+          })
+          .from(transactionsTable)
+          .where(eq(transactionsTable.userId, userId)),
+      ]),
+      getLatestFxRates().catch(() => ({ date: null, rates: {} })),
+    ]);
 
-  const nameById = new Map((ps as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]));
+  type PortfolioMetaRow = {
+    id: string;
+    name: string;
+    accountId: string | null;
+    providerId: string | null;
+  };
+  const portfolioMetaRows = portfolioRows as PortfolioMetaRow[];
+  const nameById = new Map(portfolioMetaRows.map((p) => [p.id, p.name]));
+  const portfolioById = new Map(portfolioMetaRows.map((p) => [p.id, p]));
+  const providerById = new Map(
+    (providerRows as Array<{ id: string; accountId: string }>).map((p) => [p.id, p]),
+  );
   const byPortfolio: Partial<
     Record<string, { name: string; data: Array<{ date: string; value: number }> }>
   > = {};
@@ -173,6 +281,9 @@ async function GET_unwrapped(req: Request) {
     currentPrice: number;
     currency: string;
     portfolioId: string | null;
+    providerId: string | null;
+    accountId: string | null;
+    purchaseDate: string | null;
   };
   const holdingById = new Map((hs as HoldingRow[]).map((h) => [h.id, h]));
   const allByHolding: Partial<
@@ -211,6 +322,45 @@ async function GET_unwrapped(req: Request) {
     };
   }
 
+  const valuesByHolding = new Map<string, Array<{ date: string; value: number }>>();
+  for (const r of perHolding as Array<{ holdingId: string; date: string; value: number }>) {
+    const list = valuesByHolding.get(r.holdingId) ?? [];
+    list.push({ date: r.date, value: r.value });
+    valuesByHolding.set(r.holdingId, list);
+  }
+  const returnTransactions = txRows as ReturnTransaction[];
+  const returnHoldings: ReturnHoldingInput[] = (hs as HoldingRow[]).map((holding) => {
+    const portfolio = holding.portfolioId ? portfolioById.get(holding.portfolioId) : undefined;
+    const providerId = holding.providerId ?? portfolio?.providerId ?? null;
+    const provider = providerId ? providerById.get(providerId) : undefined;
+    const accountId = holding.accountId ?? portfolio?.accountId ?? provider?.accountId ?? null;
+    return {
+      id: holding.id,
+      portfolioId: holding.portfolioId,
+      providerId,
+      accountId,
+      shares: holding.shares,
+      purchaseDate: holding.purchaseDate,
+      transactions: transactionsForHolding(holding, returnTransactions),
+      values: valuesByHolding.get(holding.id) ?? [],
+    };
+  });
+  const returns: ReturnSeriesMap = buildReturnSeries(returnHoldings, {
+    includeHoldingSeries: false,
+  });
+  if (applyWindow) {
+    returns.total = windowSeries(returns.total);
+    for (const key of Object.keys(returns.byPortfolio)) {
+      returns.byPortfolio[key] = windowSeries(returns.byPortfolio[key] ?? []);
+    }
+    for (const key of Object.keys(returns.byAccount)) {
+      returns.byAccount[key] = windowSeries(returns.byAccount[key] ?? []);
+    }
+    for (const key of Object.keys(returns.byProvider)) {
+      returns.byProvider[key] = windowSeries(returns.byProvider[key] ?? []);
+    }
+  }
+
   const totalArr = (totalRows as Array<{ date: string; value: number }>).map((r) => ({
     date: r.date,
     value: r.value,
@@ -218,7 +368,7 @@ async function GET_unwrapped(req: Request) {
   const finalTotal = applyWindow ? windowSeries(totalArr) : totalArr;
 
   return Response.json(
-    { total: finalTotal, byPortfolio, byHolding, moverChanges },
+    { total: finalTotal, byPortfolio, byHolding, moverChanges, returns },
     { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=300" } },
   );
 }

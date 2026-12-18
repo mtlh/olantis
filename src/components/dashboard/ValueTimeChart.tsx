@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -58,6 +58,16 @@ export type ValueTimeChartDot = {
 
 type ValueTimeChartProps = {
   data: ValueTimeChartRow[];
+  /**
+   * Parallel growth-index rows for the return view. When supplied, percent mode
+   * shows time-weighted returns (contributions/trades excluded) instead of
+   * indexing the value series.
+   */
+  returnData?: ValueTimeChartRow[];
+  /** Initial scale; overview uses value, drill-downs keep the existing default. */
+  defaultMode?: "value" | "percent";
+  /** Small action rendered beside the chart controls (e.g. a link to Performance). */
+  headerAction?: ReactNode;
   title: string;
   range: ChartRange;
   onRangeChange: (range: ChartRange) => void;
@@ -94,6 +104,9 @@ const NO_DOTS: ValueTimeChartDot[] = [];
 
 export const ValueTimeChart = memo(function ValueTimeChart({
   data,
+  returnData,
+  defaultMode = "percent",
+  headerAction,
   title,
   range,
   onRangeChange,
@@ -111,14 +124,16 @@ export const ValueTimeChart = memo(function ValueTimeChart({
   loading = false,
 }: ValueTimeChartProps) {
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(() => new Set(["total"]));
-  const [mode, setMode] = useState<"value" | "percent">("percent");
+  const [mode, setMode] = useState<"value" | "percent">(defaultMode);
   const [expanded, setExpanded] = useState(false);
 
+  const hasReturnData = returnData != null && returnData.length > 0;
+  const percentSource = hasReturnData ? returnData : data;
   const baselineMap = useMemo(() => {
     const map: Record<string, number> = {};
     const keys = ["total", ...series.map((item) => item.dataKey)];
     for (const key of keys) {
-      for (const row of data) {
+      for (const row of percentSource) {
         const v = row[key];
         if (typeof v === "number" && Number.isFinite(v) && v !== 0) {
           map[key] = v;
@@ -127,11 +142,11 @@ export const ValueTimeChart = memo(function ValueTimeChart({
       }
     }
     return map;
-  }, [data, series]);
+  }, [percentSource, series]);
 
   const displayData = useMemo(() => {
     if (mode === "value") return data;
-    return data.map((row) => {
+    return percentSource.map((row) => {
       const next: ValueTimeChartRow = { ...row };
       for (const key of ["total", ...series.map((item) => item.dataKey)]) {
         const v = row[key];
@@ -144,14 +159,25 @@ export const ValueTimeChart = memo(function ValueTimeChart({
       }
       return next;
     });
-  }, [data, mode, series, baselineMap]);
+  }, [data, mode, percentSource, series, baselineMap]);
 
   const displayDots = useMemo(() => {
     if (mode === "value") return dots;
     const base = baselineMap.total;
     if (!base) return [];
+    if (hasReturnData) {
+      const returnByLabel = new Map<string, number>();
+      for (const row of percentSource) {
+        const value = row.total;
+        if (typeof value === "number" && Number.isFinite(value)) returnByLabel.set(row.date, value);
+      }
+      return dots.flatMap((dot) => {
+        const index = returnByLabel.get(dot.x);
+        return typeof index === "number" ? [{ ...dot, y: (index / base - 1) * 100 }] : [];
+      });
+    }
     return dots.map((dot) => ({ ...dot, y: (dot.y / base - 1) * 100 }));
-  }, [dots, mode, baselineMap]);
+  }, [dots, mode, baselineMap, hasReturnData, percentSource]);
 
   const chartZoom = useChartZoom(displayData);
   const animateSeries = useChartAnimation(chartZoom.visible.length);
@@ -359,13 +385,14 @@ export const ValueTimeChart = memo(function ValueTimeChart({
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            {headerAction}
             <SegmentedControl
               value={mode}
               ariaLabel="Chart scale"
               onChange={setMode}
               options={[
                 { value: "value", label: "Value" },
-                { value: "percent", label: "%" },
+                { value: "percent", label: "Return" },
               ]}
             />
             <ChartRangeSelector range={range} onRangeChange={onRangeChange} segmented />

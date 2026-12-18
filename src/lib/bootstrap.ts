@@ -11,6 +11,7 @@ import {
   snapshots as snapshotsTable,
   holdingSnapshots,
   retirementPlanProfiles,
+  transactions as transactionsTable,
   userSettings,
 } from "@/lib/db/schema";
 import { getLatestFxRates } from "@/lib/fx";
@@ -19,6 +20,14 @@ import { isDemoUserId } from "@/lib/auth";
 import { hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { ensureDemoMarketHistory } from "@/lib/demo-history-store";
 import { demoBootstrapRepairMode, demoHistoryNeedsDailyRebuild } from "@/lib/demo-history";
+import {
+  buildReturnSeries,
+  emptyReturnSeriesMap,
+  transactionsForHolding,
+  type ReturnHoldingInput,
+  type ReturnSeriesMap,
+  type ReturnTransaction,
+} from "@/lib/returns";
 import {
   holdingValueGBP,
   valueChangeOverRange,
@@ -102,6 +111,18 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
         })
         .from(goalsTable)
         .where(eq(goalsTable.userId, userId)),
+      db
+        .select({
+          holdingId: transactionsTable.holdingId,
+          portfolioId: transactionsTable.portfolioId,
+          symbol: transactionsTable.symbol,
+          type: transactionsTable.type,
+          shares: transactionsTable.shares,
+          date: transactionsTable.date,
+          createdAt: transactionsTable.createdAt,
+        })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.userId, userId)),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
   ]);
@@ -115,6 +136,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     RetirementPlanRow[],
     HoldingRow[],
     Array<{ id: string; name: string; targetValue: string | number; targetDate: string }>,
+    ReturnTransaction[],
   ];
   const accountRows = typed[0];
   const providerRows = typed[1];
@@ -125,6 +147,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
   let holdingRows = typed[7];
+  const transactionRows = typed[9];
 
   // Older demo tenants may carry hardcoded seed prices, synthetic curves
   // unrelated to each symbol, or the old weekly-thinned history. Repairs that
@@ -252,6 +275,34 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     };
   }
 
+  const valuesByHolding = new Map<string, Array<{ date: string; value: number }>>();
+  for (const row of perHoldingSnapshots) {
+    const list = valuesByHolding.get(row.holdingId) ?? [];
+    list.push({ date: row.date, value: row.value });
+    valuesByHolding.set(row.holdingId, list);
+  }
+  const portfolioById = new Map(portfolioRows.map((portfolio) => [portfolio.id, portfolio]));
+  const providerById = new Map(providerRows.map((provider) => [provider.id, provider]));
+  const returnHoldings: ReturnHoldingInput[] = holdingRows.map((holding) => {
+    const portfolio = holding.portfolioId ? portfolioById.get(holding.portfolioId) : undefined;
+    const providerId = holding.providerId ?? portfolio?.providerId ?? null;
+    const provider = providerId ? providerById.get(providerId) : undefined;
+    const accountId = holding.accountId ?? portfolio?.accountId ?? provider?.accountId ?? null;
+    return {
+      id: holding.id,
+      portfolioId: holding.portfolioId,
+      providerId,
+      accountId,
+      shares: holding.shares,
+      purchaseDate: holding.purchaseDate,
+      transactions: transactionsForHolding(holding, transactionRows),
+      values: valuesByHolding.get(holding.id) ?? [],
+    };
+  });
+  const returns: ReturnSeriesMap = emptyReturnSeriesMap();
+  const builtReturns = buildReturnSeries(returnHoldings, { includeHoldingSeries: false });
+  returns.total = windowSeries(builtReturns.total);
+
   const total: Snapshot[] = windowSeries(
     totalSnapshots.map((row) => ({ date: row.date, value: row.value })),
   );
@@ -275,7 +326,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       holdings: holdingsByPortfolio.get(p.id) ?? [],
     })) as unknown as Portfolio[],
     holdings: liveHoldings,
-    snapshots: { total, byPortfolio: {}, moverChanges },
+    snapshots: { total, byPortfolio: {}, moverChanges, returns },
     retirementPlans: retirementRows.map((row) => ({
       id: row.id,
       name: row.name,

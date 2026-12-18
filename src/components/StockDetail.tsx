@@ -38,6 +38,7 @@ import {
   type ValueTimeChartDot,
   type ValueTimeChartRow,
 } from "@/components/dashboard/ValueTimeChart";
+import { buildReturnChartRows, type ReturnPoint } from "@/lib/returns";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { HoldingKindBadge } from "@/components/shared/HoldingKindBadge";
 import { SummaryHeader } from "@/components/shared/SummaryHeader";
@@ -129,6 +130,7 @@ export function StockDetail({
   // undefined while the quote request is in flight, null when unavailable.
   const [quote, setQuote] = useState<QuoteInfo | null | undefined>(undefined);
   const [snapSeriesFull, setSnapSeries] = useState<PriceRow[] | null>(null);
+  const [snapReturns, setSnapReturns] = useState<ReturnPoint[] | null>(null);
   const { transactions } = useTransactions(
     portfolioId ?? null,
     portfolioId ? holding.symbol : null,
@@ -145,6 +147,7 @@ export function StockDetail({
     setPrices(null);
     setQuote(undefined);
     setSnapSeries(null);
+    setSnapReturns(null);
   }
 
   useEffect(() => {
@@ -160,10 +163,17 @@ export function StockDetail({
           date: string;
           value: number;
         }>;
-        if (!cancel) setSnapSeries(rows.map((p) => ({ date: p.date, price: p.value })));
+        const series = (j.returns?.byHolding?.[holding.id] ?? []) as ReturnPoint[];
+        if (!cancel) {
+          setSnapSeries(rows.map((p) => ({ date: p.date, price: p.value })));
+          setSnapReturns(series);
+        }
       })
       .catch(() => {
-        if (!cancel) setSnapSeries([]);
+        if (!cancel) {
+          setSnapSeries([]);
+          setSnapReturns([]);
+        }
       });
     return () => {
       cancel = true;
@@ -239,6 +249,12 @@ export function StockDetail({
       total: point.price,
     }));
   }, [hasValueSeries, snapSeries, prices]);
+  const returnData = useMemo<ValueTimeChartRow[]>(() => {
+    if (!hasValueSeries || !snapReturns?.length) return [];
+    return buildReturnChartRows([{ key: "total", data: snapReturns }], range).flatMap((row) =>
+      typeof row.total === "number" ? [{ ...row, total: row.total }] : [],
+    );
+  }, [hasValueSeries, range, snapReturns]);
   const loading = !hasValueSeries && isListed && prices === null;
 
   const dots = useMemo<ValueTimeChartDot[]>(() => {
@@ -476,6 +492,8 @@ export function StockDetail({
         ) : (
           <ValueTimeChart
             data={chartRows}
+            returnData={returnData}
+            defaultMode="value"
             title={chartTitle}
             range={range}
             onRangeChange={pickRange}

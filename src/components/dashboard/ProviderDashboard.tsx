@@ -7,6 +7,7 @@ import { BreakdownHeader, BreakdownRow } from "@/components/dashboard/shared/Bre
 import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import { ValueTimeChart, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
+import { buildReturnChartRows, returnChangeOverRange, type ReturnPoint } from "@/lib/returns";
 import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SummaryHeader } from "@/components/shared/SummaryHeader";
@@ -19,6 +20,7 @@ import {
   chartDateLabel,
   filterByRange,
   fmtGBP,
+  fmtPct,
   fmtRelative,
   fmtSignedGBP,
   fmtSnapshotDate,
@@ -57,6 +59,7 @@ type ProviderDashboardProps = {
   portfolios: ProviderPortfolioSummary[];
   directHoldings: ProviderHoldingSummary[];
   history: Snapshot[];
+  returnHistory?: readonly ReturnPoint[];
   allocation: AllocationItem[];
   holdingCount: number;
   latestRefresh: number | null;
@@ -84,6 +87,7 @@ export function ProviderDashboard({
   portfolios,
   directHoldings,
   history,
+  returnHistory = [],
   allocation,
   holdingCount,
   latestRefresh,
@@ -111,10 +115,18 @@ export function ProviderDashboard({
       total: row.value,
     }));
   }, [history, range, value]);
-  const periodChange = useMemo(
-    () => valueChangeOverRange(history, range, value),
-    [history, range, value],
-  );
+  const returnData = useMemo<ValueTimeChartRow[]>(() => {
+    if (!returnHistory.length) return [];
+    return buildReturnChartRows([{ key: "total", data: returnHistory }], range).flatMap((row) =>
+      typeof row.total === "number" ? [{ ...row, total: row.total }] : [],
+    );
+  }, [returnHistory, range]);
+  const periodChange = useMemo(() => {
+    const base = valueChangeOverRange(history, range, value);
+    if (!base) return null;
+    const adjusted = returnChangeOverRange(returnHistory, range);
+    return adjusted ? { ...base, percent: adjusted.percent } : base;
+  }, [history, range, value, returnHistory]);
   const hasPositions = portfolios.length > 0 || directHoldings.length > 0;
 
   return (
@@ -237,11 +249,10 @@ export function ProviderDashboard({
             pillPercent: gainPct,
           },
           {
-            label: `Change · ${range}`,
-            value: periodChange ? fmtSignedGBP(periodChange.amount) : "—",
-            pillPercent: periodChange?.percent ?? null,
+            label: `Return · ${range}`,
+            value: periodChange?.percent == null ? "—" : fmtPct(periodChange.percent),
             sub: periodChange
-              ? `Since ${fmtSnapshotDate(periodChange.fromDate)}`
+              ? `Since ${fmtSnapshotDate(periodChange.fromDate)} · ${fmtSignedGBP(periodChange.amount)} value change`
               : "More history needed",
           },
           {
@@ -256,6 +267,8 @@ export function ProviderDashboard({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <ValueTimeChart
           data={chartData}
+          returnData={returnData}
+          defaultMode="value"
           title="Value over time"
           range={range}
           onRangeChange={setRange}

@@ -18,6 +18,7 @@ import {
   type FxRates,
 } from "@/lib/format";
 import type { Account, Holding, Portfolio, Provider, Snapshot } from "@/lib/store";
+import type { ReturnSeriesMap } from "@/lib/returns";
 import { sortedByOrder } from "@/lib/utils";
 
 type HistoryIndex = Partial<Record<string, { data: Snapshot[] }>>;
@@ -31,6 +32,7 @@ type UseAccountProviderDashboardDataProps = {
   directHoldings: Holding[];
   byPortfolio: HistoryIndex;
   byHolding?: HistoryIndex;
+  returns?: ReturnSeriesMap;
   fxRates: FxRates;
   palette?: readonly PaletteColor[];
 };
@@ -89,6 +91,7 @@ export function useAccountProviderDashboardData({
   directHoldings,
   byPortfolio,
   byHolding,
+  returns,
   fxRates,
   palette = PALETTE,
 }: UseAccountProviderDashboardDataProps) {
@@ -196,6 +199,8 @@ export function useAccountProviderDashboardData({
       };
     });
 
+    const returnHistory =
+      activeAccount && returns ? (returns.byAccount[activeAccount.id] ?? []) : [];
     return {
       color,
       providers: providerSummaries,
@@ -204,6 +209,7 @@ export function useAccountProviderDashboardData({
       allPortfolios,
       holdings,
       history,
+      returnHistory,
       allocation: createAllocation(holdings, value, color, fxRates, palette),
       latestRefresh,
       value,
@@ -221,6 +227,7 @@ export function useAccountProviderDashboardData({
     palette,
     portfolios,
     providers,
+    returns,
   ]);
 
   const provider = useMemo(() => {
@@ -284,6 +291,8 @@ export function useAccountProviderDashboardData({
       };
     });
 
+    const returnHistory =
+      activeProvider && returns ? (returns.byProvider[activeProvider.id] ?? []) : [];
     return {
       color,
       portfolios: providerPortfolios,
@@ -291,6 +300,7 @@ export function useAccountProviderDashboardData({
       portfolioSummaries,
       directHoldingSummaries,
       history,
+      returnHistory,
       allocation: createAllocation(holdings, value, color, fxRates, palette),
       latestRefresh,
       value,
@@ -308,6 +318,7 @@ export function useAccountProviderDashboardData({
     palette,
     portfolios,
     providers,
+    returns,
   ]);
 
   return { account, provider };

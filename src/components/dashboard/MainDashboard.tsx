@@ -4,7 +4,14 @@ import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SummaryHeader, SummaryHeaderSkeleton } from "@/components/shared/SummaryHeader";
 import { Button } from "@/components/ui/button";
-import { fmtGBP, fmtSignedGBP, fmtSnapshotDate, plural, type ValueChange } from "@/lib/format";
+import {
+  fmtGBP,
+  fmtPct,
+  fmtSignedGBP,
+  fmtSnapshotDate,
+  plural,
+  type ValueChange,
+} from "@/lib/format";
 
 type MainDashboardProps = {
   accountsCount: number;
@@ -96,11 +103,10 @@ export function MainDashboard({
               pillPercent: totalGainPct,
             },
             {
-              label: `Change · ${range}`,
-              value: periodChange ? fmtSignedGBP(periodChange.amount) : "—",
-              pillPercent: periodChange?.percent ?? null,
+              label: `Return · ${range}`,
+              value: periodChange?.percent == null ? "—" : fmtPct(periodChange.percent),
               sub: periodChange
-                ? `Since ${fmtSnapshotDate(periodChange.fromDate)}`
+                ? `Since ${fmtSnapshotDate(periodChange.fromDate)} · ${fmtSignedGBP(periodChange.amount)} value change`
                 : "More history needed",
             },
           ]}
