@@ -115,6 +115,98 @@ const URL_ATTRIBUTE_KEYS = new Set(["http.url", "url.full", "url.path", "http.ta
 const PATH_ONLY_ATTRIBUTE_KEYS = new Set(["http.target", "http.route", "url.path"]);
 const URL_IN_TEXT = /https?:\/\/[^\s"'<>]+/gi;
 
+export interface SpanQualityInput {
+  name: string;
+  attributes: Attributes;
+  status: { code: number };
+}
+
+// Low-value Next.js lifecycle spans that only describe cold-start/module
+// loading and framework plumbing. They add noise to hotspot rankings without
+// saying anything about route execution or upstream latency.
+const DROPPED_NEXT_SPAN_TYPES = new Set([
+  "Instrumentation.register",
+  "Instrumentation.loadModule",
+  "LoadComponents.loadRouteModule",
+  "RouteModule.prepare",
+  "AppRouteRouteModule.loadUserland",
+  "NextNodeServer.findPageComponents",
+  "NextNodeServer.getLayoutOrPageModule",
+  "NextNodeServer.createComponentTree",
+  "NextNodeServer.startResponse",
+]);
+
+const DROPPED_NEXT_SPAN_NAMES = new Set([
+  "register instrumentation",
+  "load instrumentation module",
+  "load route module",
+  "prepare route module",
+  "load app route module",
+  "resolve page components",
+  "resolve segment modules",
+  "build component tree",
+  "start response",
+]);
+
+const SPAN_STATUS_ERROR = 2;
+
+function attributeString(attributes: Attributes, key: string): string | undefined {
+  const value = attributes[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function attributeStatus(attributes: Attributes): number | undefined {
+  for (const key of ["http.response.status_code", "http.status_code"]) {
+    const value = attributes[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return undefined;
+}
+
+function hasRoute(attributes: Attributes): boolean {
+  return attributeString(attributes, "http.route") !== undefined ||
+    attributeString(attributes, "next.route") !== undefined;
+}
+
+function isFailureSpan(span: SpanQualityInput): boolean {
+  if (span.status.code === SPAN_STATUS_ERROR) return true;
+  if (span.attributes["error.type"] !== undefined) return true;
+  const status = attributeStatus(span.attributes);
+  return status !== undefined && status >= 400;
+}
+
+/**
+ * True for Next.js bootstrap/proxy wrapper spans that are safe to omit:
+ * instrumentation/module loading, route preparation, segment resolution,
+ * middleware execution, and the route-less outer request wrapper spans.
+ * Failures are never dropped so real errors stay visible in trace error rates.
+ */
+export function isLowValueSpan(span: SpanQualityInput): boolean {
+  if (isFailureSpan(span)) return false;
+  const attributes = span.attributes;
+  const spanType = attributeString(attributes, "next.span_type");
+  if (spanType) {
+    if (DROPPED_NEXT_SPAN_TYPES.has(spanType)) return true;
+    if (spanType === "Middleware.execute") return true;
+    if (spanType === "Next.request" || spanType === "BaseServer.handleRequest") {
+      return !hasRoute(attributes);
+    }
+    return false;
+  }
+  const normalizedName = span.name.trim().toLowerCase();
+  if (DROPPED_NEXT_SPAN_NAMES.has(normalizedName)) return true;
+  return normalizedName.startsWith("middleware ");
+}
+
+/**
+ * Filter one complete trace's spans. A trace whose spans are all low-value
+ * proxy/bootstrap noise becomes empty and is not exported; useful spans keep
+ * their original order and parent ids (pulse-trace promotes orphans to roots).
+ */
+export function filterTraceSpans<T extends SpanQualityInput>(spans: T[]): T[] {
+  return spans.filter((span) => !isLowValueSpan(span));
+}
+
 // Next.js can load instrumentation and route modules in separate bundles, so
 // the active tracer state lives on globalThis where every copy sees it.
 const TELEMETRY_STATE_KEY = Symbol.for("olantis.telemetry.state.v1");
@@ -514,8 +606,10 @@ class TraceGroupSpanProcessor implements SpanProcessor {
     if (group.timer) clearTimeout(group.timer);
     this.groups.delete(traceId);
     if (!group.spans.length) return;
-    this.remember(traceId, group.spans);
-    this.addPendingGroup(group.spans);
+    const exportable = filterTraceSpans(group.spans);
+    if (!exportable.length) return;
+    this.remember(traceId, exportable);
+    this.addPendingGroup(exportable);
   }
 
   private addPendingGroup(spans: ReadableSpan[]): void {
