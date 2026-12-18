@@ -17,7 +17,7 @@
     "lint:fix": "eslint . --fix --max-warnings=0 --cache --cache-location .next/cache/eslint/",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm test",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/format.test.mts tests/backfill.test.mts tests/demo-history.test.mts tests/brands.test.mts tests/search.test.mts tests/sectors.test.mts tests/dashboards.test.mts tests/electron-policy.test.cjs tests/electron-entry.test.cjs tests/electron-release.test.cjs tests/electron-shell.test.cjs tests/electron-release-notes.test.cjs tests/electron-changes.test.cjs tests/electron-window.test.cjs tests/electron-startup-bench.test.cjs tests/demo-session.test.mts tests/api-error.test.mts tests/security-headers.test.mts tests/rate-limit.test.mts tests/validation.test.mts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/format.test.mts tests/backfill.test.mts tests/demo-history.test.mts tests/brands.test.mts tests/search.test.mts tests/sectors.test.mts tests/dashboards.test.mts tests/electron-policy.test.cjs tests/electron-entry.test.cjs tests/electron-release.test.cjs tests/electron-shell.test.cjs tests/electron-release-notes.test.cjs tests/electron-changes.test.cjs tests/electron-window.test.cjs tests/electron-startup-bench.test.cjs tests/demo-session.test.mts tests/api-error.test.mts tests/security-headers.test.mts tests/rate-limit.test.mts tests/validation.test.mts tests/telemetry.test.mts tests/electron-telemetry.test.mts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:backfill-benchmarks": "node scripts/backfill-benchmarks.mjs"
@@ -25,6 +25,13 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@neondatabase/serverless": "^1.2.2",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.2.0",
+    "@opentelemetry/core": "^3.2.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/otlp-exporter-base": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-trace": "^3.2.0",
     "@workos-inc/authkit-nextjs": "^4.6.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

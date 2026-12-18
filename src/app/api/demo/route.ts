@@ -14,6 +14,7 @@ import { getLatestFxRates } from "@/lib/fx";
 import { DEFAULT_FX_RATES } from "@/lib/format";
 import { sectorForSymbol } from "@/lib/sectors";
 import { rateLimited } from "@/lib/rate-limit";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 /**
  * Demo mode — deliberately UNAUTHENTICATED.
@@ -307,7 +308,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
   ]);
 }
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const url = new URL(req.url);
   const clear = url.searchParams.get("clear");
   // Hover/focus warm-up from DemoButton: seed (and set the session cookie) so
@@ -356,3 +357,5 @@ export async function GET(req: Request) {
 
   redirect("/dashboard");
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);

@@ -7,11 +7,12 @@ import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
 import { isIsoDate } from "@/lib/validation";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 const MAX_SNAPSHOT_HOLDINGS = 5_000;
 const MAX_SNAPSHOT_PORTFOLIOS = 1_000;
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ total: [], byPortfolio: {}, byHolding: {}, moverChanges: {} });
   const db = getDb();
@@ -139,7 +140,7 @@ function finiteNumber(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   let body: { value?: unknown; date?: unknown; portfolios?: unknown; portfolioId?: unknown; portfolioValue?: unknown; holdings?: unknown };
@@ -222,3 +223,6 @@ export async function POST(req: Request) {
   if (writes.length) await Promise.all(writes);
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);

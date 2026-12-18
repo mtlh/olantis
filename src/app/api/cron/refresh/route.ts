@@ -7,6 +7,7 @@ import { holdingValueGBP, todayISODate, DEFAULT_FX_RATES } from "@/lib/format";
 import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
 import { backfillPending } from "@/lib/backfill";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 /** The daily refresh now also runs a bounded history-backfill sweep. */
 export const maxDuration = 60;
@@ -197,14 +198,14 @@ async function createSnapshots(allHoldings: HoldingRow[], fxRates: Record<string
   }
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   if (!isAuthed(req)) return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
   let body: { symbols?: Array<{ symbol: string; exchange?: string }>; force?: boolean } = {};
   try { body = await req.json(); } catch {}
   return Response.json(await doRefresh(body));
 }
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   if (!isAuthed(req)) return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
   const s = searchParams.get("symbol");
@@ -218,3 +219,6 @@ export async function GET(req: Request) {
   await pruneDemoSessions();
   return Response.json(result);
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);

@@ -3,6 +3,7 @@ const path = require("node:path");
 const { app, BrowserWindow, Menu, WebContentsView, ipcMain, net, session, shell } = require("electron");
 const { isAllowedNavigation, isSafeExternalUrl, isShellDocument } = require("./url-policy.cjs");
 const { resolveEntryUrl } = require("./entry-url.cjs");
+const telemetry = require("./telemetry.cjs");
 const {
   desktopUpdate,
   latestDesktopRelease,
@@ -53,6 +54,13 @@ function trace(event, detail) {
   process.stdout.write(line);
 }
 trace("main:module-loaded", { url: APP_URL, packaged: app.isPackaged, timeOrigin: Date.now() - performance.now() });
+const startupSpan = telemetry.startSpan("electron.startup", {
+  "olantis.component": "electron-main",
+  "olantis.operation": "startup",
+  "electron.packaged": Boolean(app.isPackaged),
+  "electron.platform": process.platform,
+  "electron.version": app.getVersion(),
+});
 
 // Read the embedded page's own navigation timings. `timeOrigin` lets the bench
 // harness convert page-relative marks onto the app process clock.
@@ -249,7 +257,16 @@ if (!app.requestSingleInstanceLock()) {
     else window.maximize();
   });
   ipcMain.on("olantis:window:close", (event) => shellWindowFor(event)?.close());
-  ipcMain.handle("olantis:window:is-maximized", (event) => Boolean(shellWindowFor(event)?.isMaximized()));
+  function tracedHandle(channel, handler) {
+    return async (event, ...args) =>
+      telemetry.withSpan(
+        `ipc ${channel}`,
+        { "ipc.channel": channel, "olantis.component": "electron-main" },
+        () => handler(event, ...args),
+      );
+  }
+
+  ipcMain.handle("olantis:window:is-maximized", tracedHandle("olantis:window:is-maximized", (event) => Boolean(shellWindowFor(event)?.isMaximized())));
   // The shell asks once after loading, so a reveal that happened before it was
   // listening still tears the startup mark down.
   ipcMain.handle("olantis:app:is-ready", (event) => Boolean(shellWindowFor(event)) && appRevealed);
@@ -271,7 +288,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // Manual "refresh" from the sidebar. It only reads recent published changes:
   // there is no download, no install and no way to restart the app from here.
-  ipcMain.handle("olantis:changes:check", async (event) => {
+  ipcMain.handle("olantis:changes:check", tracedHandle("olantis:changes:check", async (event) => {
     if (!appViewWindowFor(event)) return emptyChangesPayload();
     try {
       return await fetchRecentChanges();
@@ -279,7 +296,7 @@ if (!app.requestSingleInstanceLock()) {
       logError("recent changes check failed", { message: errorMessage(error) });
       throw new Error("Could not reach GitHub releases.");
     }
-  });
+  }));
 
   function navigationHistory() {
     return appView?.webContents.navigationHistory;
@@ -317,11 +334,11 @@ if (!app.requestSingleInstanceLock()) {
       void appView.webContents.loadURL(url);
     });
   });
-  ipcMain.handle("olantis:nav:state", (event) => {
+  ipcMain.handle("olantis:nav:state", tracedHandle("olantis:nav:state", (event) => {
     if (!shellWindowFor(event)) return { canGoBack: false, canGoForward: false };
     const history = navigationHistory();
     return { canGoBack: Boolean(history?.canGoBack()), canGoForward: Boolean(history?.canGoForward()) };
-  });
+  }));
 
   // Zoom applies to the embedded app only: the shell page's title bar has fixed
   // pixel dimensions and must stay at 1x (see electron/shell.css).
@@ -777,15 +794,26 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   async function fetchGithubJson(pathname) {
-    const response = await net.fetch(`${GITHUB_API_BASE}${pathname}`, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "Olantis-Desktop",
+    return telemetry.withSpan(
+      "github.fetch",
+      {
+        "olantis.provider": "github",
+        "olantis.operation": "release-feed",
+        "http.request.method": "GET",
+        "server.address": "api.github.com",
       },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) throw new Error(`GitHub responded with ${response.status}`);
-    return response.json();
+      async () => {
+        const response = await net.fetch(`${GITHUB_API_BASE}${pathname}`, {
+          headers: {
+            Accept: "application/vnd.github+json",
+            "User-Agent": "Olantis-Desktop",
+          },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) throw new Error(`GitHub responded with ${response.status}`);
+        return response.json();
+      },
+    );
   }
 
   function readSha(value) {
@@ -875,9 +903,18 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(platformMenu ? Menu.buildFromTemplate(platformMenu) : null);
     installWindowControls();
     trace("app:window-installed");
+    telemetry.endSpan(startupSpan, { "olantis.outcome": "ready" });
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) installWindowControls();
     });
+  });
+
+  let telemetryQuitFlushStarted = false;
+  app.on("will-quit", (event) => {
+    if (!telemetry.isEnabled() || telemetryQuitFlushStarted) return;
+    telemetryQuitFlushStarted = true;
+    event.preventDefault();
+    void telemetry.shutdown().finally(() => app.quit());
   });
 
   app.on("window-all-closed", () => {

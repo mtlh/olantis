@@ -1,5 +1,6 @@
 import { handleAuth } from "@workos-inc/authkit-nextjs";
-export const GET = handleAuth({
+import { withTelemetryFlush } from "@/lib/telemetry-route";
+const authHandler = handleAuth({
   onError: ({ error, request }) => {
     const url = new URL(request.url);
     const hasCode = url.searchParams.has("code");
@@ -23,3 +24,4 @@ export const GET = handleAuth({
     }, { status: 500 });
   },
 });
+export const GET = withTelemetryFlush(authHandler);

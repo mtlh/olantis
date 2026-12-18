@@ -73,3 +73,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Local Dev
 - `npm run dev` (requires `.env.local`), `npm run build` / `npm run lint`. No middleware file — WorkOS handled via `withAuth({ensureSignedIn:false})` per-page + `handleAuth` callback.
 - Don't commit `.env.local`, `.neon`, `.vercel` (in `.gitignore` after `d52a6d6` adds `.vercel`).
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

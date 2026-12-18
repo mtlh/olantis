@@ -4,8 +4,9 @@ import { and, desc, eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { cleanText, isIsoDate, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
 import { serverError } from "@/lib/api-error";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET(req: Request) {
+async function GET_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json([]);
   const { searchParams } = new URL(req.url);
@@ -43,7 +44,7 @@ async function ownsHolding(db: ReturnType<typeof getDb>, h: typeof holdings.$inf
   return results.some((rows) => rows[0]?.userId === userId);
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   let body: { portfolioId?: string | null; holdingId?: string; symbol?: string; name?: string; type?: string; shares?: number; price?: number; date?: string; note?: string; currency?: string };
@@ -167,7 +168,7 @@ export async function POST(req: Request) {
   return Response.json({ id, ok: true, transaction, holding: updatedHolding });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
@@ -231,3 +232,7 @@ export async function DELETE(req: Request) {
   // of re-reading the holding after the delete.
   return Response.json({ ok: true, id, holding: { ...holding, shares, avgPrice: average } });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);

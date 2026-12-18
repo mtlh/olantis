@@ -4,8 +4,9 @@ import { eq } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
 import { normalizeEntityIcon } from "@/lib/entity-icons";
 import { normalizeColor } from "@/lib/validation";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json([]);
   const db = getDb();
@@ -20,7 +21,7 @@ function validName(name: unknown): string | null {
   return t;
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const body = (await req.json()) as { name?: string; id?: string; color?: string | null; icon?: string | null };
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
   return Response.json({ id: nid });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
@@ -63,3 +64,7 @@ export async function DELETE(req: Request) {
   await db.delete(accounts).where(eq(accounts.id, id));
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);

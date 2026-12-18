@@ -4,8 +4,9 @@ import { isIsoDate } from "@/lib/validation";
 import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { goals } from "@/lib/db/schema";
+import { withTelemetryFlush } from "@/lib/telemetry-route";
 
-export async function GET() {
+async function GET_unwrapped() {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   try {
@@ -15,7 +16,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: Request) {
+async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   let body: { id?: string; name?: string; targetValue?: number; targetDate?: string };
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   return Response.json({ id });
 }
 
-export async function DELETE(req: Request) {
+async function DELETE_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
@@ -46,3 +47,7 @@ export async function DELETE(req: Request) {
   await getDb().delete(goals).where(and(eq(goals.id, id), eq(goals.userId, userId)));
   return Response.json({ ok: true });
 }
+
+export const GET = withTelemetryFlush(GET_unwrapped);
+export const POST = withTelemetryFlush(POST_unwrapped);
+export const DELETE = withTelemetryFlush(DELETE_unwrapped);
