@@ -227,6 +227,64 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
     "next.span_type": "RouteModule.prepare",
   }, SpanStatusCode.ERROR);
   assert.deepEqual(filterTraceSpans([failedBootstrap]), [failedBootstrap]);
+
+  // Optional logo and sector-profile probes are expected to miss sometimes;
+  // their 403/404s must not make a successful fallback trace look failed.
+  const optionalMisses = [
+    span("fetch GET https://financialmodelingprep.com/image-stock/VWRP.png", {
+      "error.type": "404",
+      "http.method": "GET",
+      "http.response.status_code": 404,
+      "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
+      "next.span_type": "AppRender.fetch",
+    }, SpanStatusCode.ERROR),
+    span("fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L", {
+      "error.type": "404",
+      "http.method": "GET",
+      "http.response.status_code": 404,
+      "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+      "next.span_type": "AppRender.fetch",
+    }, SpanStatusCode.ERROR),
+    span("fetch GET https://www.vanguard.com/apple-touch-icon.png", {
+      "error.type": "403",
+      "http.method": "GET",
+      "http.response.status_code": 403,
+      "http.url": "https://www.vanguard.com/apple-touch-icon.png",
+      "next.span_type": "AppRender.fetch",
+    }, SpanStatusCode.ERROR),
+  ];
+  assert.deepEqual(filterTraceSpans(optionalMisses), []);
+
+  // Real failures (5xx, other hosts, or non-fetch spans) still stay visible.
+  const realFailures = [
+    span("fetch GET https://financialmodelingprep.com/image-stock/VWRP.png", {
+      "error.type": "500",
+      "http.method": "GET",
+      "http.response.status_code": 500,
+      "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
+      "next.span_type": "AppRender.fetch",
+    }, SpanStatusCode.ERROR),
+    span("fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L", {
+      "error.type": "500",
+      "http.method": "GET",
+      "http.response.status_code": 500,
+      "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+      "next.span_type": "AppRender.fetch",
+    }, SpanStatusCode.ERROR),
+    span("fetch GET https://api.example.test/logo.png", {
+      "error.type": "404",
+      "http.method": "GET",
+      "http.response.status_code": 404,
+      "http.url": "https://api.example.test/logo.png",
+      "next.span_type": "AppRender.fetch",
+    }, SpanStatusCode.ERROR),
+    span("yahoo.quoteSummary", {
+      "error.type": "404",
+      "olantis.operation": "quoteSummary",
+      "olantis.provider": "yahoo",
+    }, SpanStatusCode.ERROR),
+  ];
+  assert.deepEqual(filterTraceSpans(realFailures), realFailures);
 });
 
 test("drops noise-only traces and filters bootstrap/proxy spans before export", async () => {
