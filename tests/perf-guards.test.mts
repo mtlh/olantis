@@ -50,6 +50,15 @@ test("the sidebar mounts at idle behind a same-width placeholder", () => {
   assert.match(dashboard, /useSidebarWidth\(\)/, "the placeholder reads the stored width");
 });
 
+test("sidebar links do not prefetch every workspace route", () => {
+  const sidebar = read("src/components/Sidebar.tsx");
+  const links = [...sidebar.matchAll(/<Link\b[\s\S]*?>/g)].map((match) => match[0]);
+  assert.ok(links.length >= 4, "expected the tool-row and custom-dashboard links");
+  for (const link of links) {
+    assert.match(link, /prefetch=\{false\}/, "workspace routes fetch on click instead of prefetching in the sidebar");
+  }
+});
+
 test("deferred chunks keep their placeholder frame while they load", () => {
   const dashboard = read("src/components/Dashboard.tsx");
   assert.match(dashboard, /const Sidebar = dynamic\([\s\S]*?loading: \(\) => <SidebarPlaceholder \/>/, "the sidebar chunk swaps in without dropping its column");
