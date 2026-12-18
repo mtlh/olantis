@@ -4,6 +4,7 @@
  * (types), the creator dialog (labels) and the renderer, so a widget can never
  * exist in one place and be unknown to another.
  */
+import { HEX_COLOR } from "./validation.ts";
 
 export const DASHBOARD_WIDGET_TYPES = [
   "overview",
@@ -12,6 +13,7 @@ export const DASHBOARD_WIDGET_TYPES = [
   "accounts",
   "holdings",
   "goal",
+  "retirement",
   "freshness",
   "trades",
   "insights",
@@ -41,6 +43,7 @@ export const DASHBOARD_WIDGETS: readonly DashboardWidgetDefinition[] = [
   { type: "accounts", label: "Accounts & providers", description: "Every account with its providers, portfolios and balance.", defaultSize: "full" },
   { type: "holdings", label: "Top holdings", description: "Your largest positions by current value.", defaultSize: "half" },
   { type: "goal", label: "Goal progress", description: "Progress toward your next savings target.", defaultSize: "half" },
+  { type: "retirement", label: "Retirement income", description: "Projected monthly income in retirement, in today's money.", defaultSize: "half" },
   { type: "freshness", label: "Price freshness", description: "Which quotes are stale, and when they last updated.", defaultSize: "half" },
   { type: "trades", label: "Recent trades", description: "The latest buys and sells across the workspace.", defaultSize: "full" },
   { type: "insights", label: "Positions", description: "Momentum, your largest position and this period's movers.", defaultSize: "full" },
@@ -51,12 +54,10 @@ const WIDGET_BY_TYPE = new Map(DASHBOARD_WIDGET_TYPES.map((type) => [
   DASHBOARD_WIDGETS.find((definition) => definition.type === type) ?? DASHBOARD_WIDGETS[0],
 ]));
 
-export const DASHBOARD_NAME_MIN = 2;
+const DASHBOARD_NAME_MIN = 2;
 export const DASHBOARD_NAME_MAX = 40;
 /** A dashboard longer than this stops being a dashboard and becomes a page of cards. */
 export const DASHBOARD_WIDGET_LIMIT = 12;
-
-const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 
 export function isDashboardWidgetType(value: unknown): value is DashboardWidgetType {
   return typeof value === "string" && (DASHBOARD_WIDGET_TYPES as readonly string[]).includes(value);
@@ -89,7 +90,7 @@ export function normalizeDashboardName(value: unknown): string | null {
 
 /** Only accepts a plain hex tint, so the value is safe to place in a style attribute. */
 export function normalizeDashboardColor(value: unknown): string | null {
-  return typeof value === "string" && HEX_COLOR_PATTERN.test(value) ? value.toLowerCase() : null;
+  return typeof value === "string" && HEX_COLOR.test(value) ? value.toLowerCase() : null;
 }
 
 /**

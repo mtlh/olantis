@@ -1,0 +1,136 @@
+name: Pulse baseline
+
+# Records the baseline for merged master. This workflow is the ONLY writer of
+# .pulse/baseline.json (uploaded as the pulse-baseline artifact); the PR
+# workflow only ever reads that artifact. Both build the production bundle,
+# serve it locally against the ephemeral Postgres container and audit the same
+# way, so a PR is compared against merged code built in the same environment,
+# never against the deployed site. The derived .pulse-web.json points every web
+# target at the local preview origin, so logs, reports and baseline keys all
+# describe the local stack. Each run downloads the previous master baseline
+# first so the summary tracks the benchmark delta across merges (capture only,
+# never a gate: --fail-on none).
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pulse-baseline-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  PULSE_VERSION: "0.4.0"
+  PULSE_BASE_URL: http://127.0.0.1:4173
+  # Values used only by the local preview server. The AuthKit proxy requires
+  # a redirect URI, client id and >=32-char cookie password to start; these
+  # placeholders never contact WorkOS and demo sessions sign with the local
+  # secret below. The preview talks to the ephemeral Postgres service container
+  # on a local port via DB_DRIVER=pg, so no repository secret is needed.
+  WORKOS_COOKIE_PASSWORD: pulse-ci-local-preview-cookie-password-0123456789
+  DEMO_COOKIE_SECRET: pulse-ci-local-demo-cookie-secret
+  WORKOS_CLIENT_ID: client_ci_local_preview_placeholder
+  WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  DB_DRIVER: pg
+  DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/olantis
+
+jobs:
+  baseline:
+    name: Record baseline (web build)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: olantis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d olantis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Initialize preview database schema
+        run: node scripts/pulse-db-setup.mjs
+
+      # Build THIS branch (master) into its production bundle.
+      - run: npm run build
+
+      # Keep .pulse.json canonical for production smoke checks, but rewrite the
+      # derived CI config's web targets to the local preview origin and drop
+      # the Electron probe, which cannot run on headless ubuntu (the umbrella
+      # Electron check lives in pulse-electron.yml, manual on windows).
+      - name: Prepare web-only local CI config
+        run: node scripts/pulse-web-config.mjs
+
+      # Download the previous master baseline so the audit compares the merged
+      # build against the previous benchmark before overwriting the artifact.
+      # The very first run has no previous artifact; it simply seeds one.
+      - name: Download previous master baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow pulse-baseline.yml --branch master \
+            --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId')
+          if [ -n "$run_id" ] && [ "$run_id" != "null" ]; then
+            mkdir -p .pulse
+            if ! gh run download "$run_id" --name pulse-baseline --dir .pulse; then
+              rm -f .pulse/baseline.json
+              echo "::warning::Could not download the previous master baseline; recording a fresh capture."
+            fi
+          else
+            echo "No previous successful pulse-baseline run on master; seeding the first baseline."
+          fi
+
+      # Older artifacts were keyed by the canonical production URLs; rewrite
+      # them to the local preview origin before comparing or merging.
+      - name: Localize previous baseline to the local preview
+        run: node scripts/pulse-localize-baseline.mjs
+
+      # Seed the demo tenant from the local production server and capture its
+      # signed session cookie for the audit's authenticated targets.
+      - name: Seed demo session from local preview
+        run: node scripts/pulse-demo-cookie.mjs
+
+      # Capture, do not gate: PRs already passed the gate before merging, so
+      # this job records merged master with --fail-on none. The summary still
+      # shows the delta against the previous master baseline. An audit that
+      # cannot run at all still fails the job (exit 2) and no partial baseline
+      # is written, so the previous artifact stays in place.
+      - name: Record the baseline from the master build
+        run: |
+          npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" audit \
+            -c .pulse-web.json \
+            --base-url "$PULSE_BASE_URL" \
+            --start "npm run start -- --hostname 127.0.0.1 --port 4173" \
+            --wait-for "$PULSE_BASE_URL/" \
+            --update-baseline \
+            --fail-on none \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-baseline
+          path: .pulse/baseline.json
+          if-no-files-found: error
+          retention-days: 90

@@ -2,22 +2,30 @@
   "name": "olantis",
   "version": "0.1.0",
   "private": true,
-  "description": "Olantis personal finance portfolio dashboard",
+  "description": "Your portfolios, beautifully simple. Personal finance portfolio dashboard for your ISA, pension and shares — web app and Electron desktop.",
   "author": "Olantis",
   "scripts": {
     "dev": "next dev",
+    "dev:setup": "node scripts/dev-setup.mjs",
+    "dev:browser": "node scripts/dev-browser.mjs",
+    "dev:clean": "node scripts/dev-clean.mjs",
     "electron:dev": "node scripts/electron-dev.mjs",
-    "electron:smoke": "node scripts/electron-dev.mjs --smoke-test",
+    "electron:demo": "node scripts/electron-dev.mjs --demo --low-memory",
+    "electron:smoke": "node scripts/electron-dev.mjs --smoke-test --low-memory",
     "electron:pack": "npm --prefix electron ci --no-audit --no-fund && node scripts/run-electron-builder.mjs --dir --publish never",
     "electron:dist": "npm --prefix electron ci --no-audit --no-fund && node scripts/run-electron-builder.mjs --publish never",
     "bench:startup": "node scripts/electron-startup-bench.mjs",
+    "pulse": "npx --yes @mtlh/pulse-audit@0.4.0 audit",
+    "pulse:baseline": "npx --yes @mtlh/pulse-audit@0.4.0 audit --update-baseline",
+    "pulse:doctor": "npx --yes @mtlh/pulse-audit@0.4.0 doctor",
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0 --cache --cache-location .next/cache/eslint/",
     "lint:fix": "eslint . --fix --max-warnings=0 --cache --cache-location .next/cache/eslint/",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm test",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/format.test.mts tests/backfill.test.mts tests/demo-history.test.mts tests/brands.test.mts tests/search.test.mts tests/sectors.test.mts tests/dashboards.test.mts tests/electron-policy.test.cjs tests/electron-entry.test.cjs tests/electron-release.test.cjs tests/electron-shell.test.cjs tests/electron-release-notes.test.cjs tests/electron-changes.test.cjs tests/electron-window.test.cjs tests/electron-startup-bench.test.cjs tests/demo-session.test.mts tests/api-error.test.mts tests/security-headers.test.mts tests/rate-limit.test.mts tests/validation.test.mts tests/telemetry.test.mts tests/electron-telemetry.test.mts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/format.test.mts tests/backfill.test.mts tests/demo-history.test.mts tests/demo-seed.test.mts tests/brands.test.mts tests/search.test.mts tests/sectors.test.mts tests/dashboards.test.mts tests/electron-policy.test.cjs tests/electron-entry.test.cjs tests/electron-release.test.cjs tests/electron-shell.test.cjs tests/electron-release-notes.test.cjs tests/electron-changes.test.cjs tests/electron-window.test.cjs tests/electron-startup-bench.test.cjs tests/brand-icons.test.mjs tests/logo-image.test.mts tests/demo-session.test.mts tests/api-error.test.mts tests/security-headers.test.mts tests/rate-limit.test.mts tests/validation.test.mts tests/deployment.test.mts tests/perf-guards.test.mts tests/retirement.test.mts tests/http-cache.test.mts tests/colors.test.mts tests/snapshot-window.test.mts tests/entity-icons.test.mts tests/settings.test.mts tests/skeleton-alignment.test.mts tests/dev-tools.test.mjs tests/telemetry.test.mts tests/electron-telemetry.test.mts",
+    "icons": "node scripts/generate-brand-icons.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:backfill-benchmarks": "node scripts/backfill-benchmarks.mjs"
@@ -39,6 +47,7 @@
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.92.0",
     "next": "^16.5.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
@@ -51,6 +60,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.1.0-beta",
@@ -64,6 +74,18 @@
     "appId": "com.olantis.desktop",
     "productName": "Olantis",
     "asar": true,
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-GB",
+      "en-US"
+    ],
+    "files": [
+      "**/*",
+      "!**/node_modules/**"
+    ],
+    "nsis": {
+      "differentialPackage": false
+    },
     "extraResources": [
       {
         "from": "public/brand/mark-512.png",
@@ -75,14 +97,14 @@
       "output": "release"
     },
     "win": {
-      "icon": "public/brand/mark-512.png",
+      "icon": "public/brand/icon.ico",
       "artifactName": "${productName}.Setup.${version}.${ext}",
       "target": [
         "nsis"
       ]
     },
     "mac": {
-      "icon": "public/brand/mark-512.png",
+      "icon": "public/brand/icon.icns",
       "target": [
         "dmg",
         "zip"

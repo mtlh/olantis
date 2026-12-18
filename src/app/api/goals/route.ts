@@ -29,9 +29,12 @@ async function POST_unwrapped(req: Request) {
   if (!isIsoDate(targetDate) || targetDate <= new Date().toISOString().slice(0, 10)) return Response.json({ error: "targetDate must be a future date" }, { status: 400 });
   const db = getDb();
   if (body.id) {
-    const existing = await db.select({ id: goals.id }).from(goals).where(and(eq(goals.id, body.id), eq(goals.userId, userId)));
-    if (!existing.length) return Response.json({ error: "goal not found" }, { status: 404 });
-    await db.update(goals).set({ name, targetValue, targetDate }).where(and(eq(goals.id, body.id), eq(goals.userId, userId)));
+    const updated = await db
+      .update(goals)
+      .set({ name, targetValue, targetDate })
+      .where(and(eq(goals.id, body.id), eq(goals.userId, userId)))
+      .returning({ id: goals.id });
+    if (!updated.length) return Response.json({ error: "goal not found" }, { status: 404 });
     return Response.json({ id: body.id });
   }
   const id = crypto.randomUUID();

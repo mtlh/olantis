@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { resolveAccountColor, resolvePortfolioColor, resolveProviderColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { holdingValueGBP, type FxRates } from "@/lib/format";
+import { holdingsValueGBP, type FxRates } from "@/lib/format";
 import type { Account, Holding, Portfolio, Provider } from "@/lib/store";
 
 type UseHoldingViewDataProps = {
@@ -73,7 +73,7 @@ export function useHoldingViewData({
       scopedHoldings = holdings;
     }
 
-    return scopedHoldings.reduce((sum, item) => sum + holdingValueGBP(item, fxRates), 0);
+    return holdingsValueGBP(scopedHoldings, fxRates);
   }, [fxRates, holding, holdings, portfolio, portfolios, providers]);
 
   return { holding, portfolio, color, scopeValue };

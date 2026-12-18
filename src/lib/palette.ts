@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { PALETTE, type PaletteColor } from "@/lib/colors";
+import { HEX_COLOR } from "@/lib/validation";
 
 /**
  * The data palette is a per-device preference: the defaults live in
@@ -11,9 +12,7 @@ import { PALETTE, type PaletteColor } from "@/lib/colors";
 const STORAGE_KEY = "olantis.data-palette";
 export const MAX_PALETTE_COLORS = 24;
 
-const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
-
-export const DEFAULT_PALETTE: readonly PaletteColor[] = PALETTE;
+const DEFAULT_PALETTE: readonly PaletteColor[] = PALETTE;
 
 let cached: PaletteColor[] | null = null;
 const listeners = new Set<() => void>();
@@ -61,7 +60,7 @@ function isPaletteColor(value: unknown): value is PaletteColor {
     && item.id.length > 0
     && typeof item.label === "string"
     && typeof item.value === "string"
-    && HEX_PATTERN.test(item.value);
+    && HEX_COLOR.test(item.value);
 }
 
 function normalizePalette(raw: unknown): PaletteColor[] | null {
@@ -126,7 +125,7 @@ export function isDefaultPalette(palette: readonly PaletteColor[]) {
 
 export function addPaletteColor(value: string, label?: string): boolean {
   const hex = value.trim().toLowerCase();
-  if (!HEX_PATTERN.test(hex)) return false;
+  if (!HEX_COLOR.test(hex)) return false;
   const current = readStoredPalette();
   if (current.length >= MAX_PALETTE_COLORS) return false;
   if (current.some((color) => color.value === hex)) return false;
@@ -139,7 +138,7 @@ export function addPaletteColor(value: string, label?: string): boolean {
 
 export function updatePaletteColor(id: string, value: string): boolean {
   const hex = value.trim().toLowerCase();
-  if (!HEX_PATTERN.test(hex)) return false;
+  if (!HEX_COLOR.test(hex)) return false;
   const current = readStoredPalette();
   if (!current.some((color) => color.id === id)) return false;
   if (current.some((color) => color.id !== id && color.value === hex)) return false;

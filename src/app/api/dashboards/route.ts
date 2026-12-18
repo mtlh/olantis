@@ -43,33 +43,30 @@ async function POST_unwrapped(req: Request) {
   const db = getDb();
 
   if (body.id) {
-    const existing = await db
-      .select({ id: dashboards.id })
-      .from(dashboards)
-      .where(and(eq(dashboards.id, body.id), eq(dashboards.userId, userId)));
-    if (!existing.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
-
     const set: { name: string; color: string | null; widgets: DashboardWidget[] } = {
       name,
       color: normalizeDashboardColor(body.color),
       widgets,
     };
-    await db.update(dashboards).set(set).where(and(eq(dashboards.id, body.id), eq(dashboards.userId, userId)));
+    const updated = await db
+      .update(dashboards)
+      .set(set)
+      .where(and(eq(dashboards.id, body.id), eq(dashboards.userId, userId)))
+      .returning({ id: dashboards.id });
+    if (!updated.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
     return Response.json({ id: body.id });
   }
 
-  const nextOrder = await db
-    .select({ value: sql<number>`coalesce(max(${dashboards.sortOrder}), 0) + 1` })
-    .from(dashboards)
-    .where(eq(dashboards.userId, userId));
   const id = crypto.randomUUID();
+  // Compute the next order inside the INSERT so creating a dashboard is one
+  // Neon round trip instead of a MAX() read followed by a write.
   await db.insert(dashboards).values({
     id,
     userId,
     name,
     color: normalizeDashboardColor(body.color),
     widgets,
-    sortOrder: Number(nextOrder[0]?.value ?? 1),
+    sortOrder: sql<number>`(SELECT coalesce(max(${dashboards.sortOrder}), 0) + 1 FROM ${dashboards} WHERE ${dashboards.userId} = ${userId})`,
     createdAt: Math.floor(Date.now() / 1000),
   });
   return Response.json({ id });
@@ -82,13 +79,11 @@ async function DELETE_unwrapped(req: Request) {
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
 
   const db = getDb();
-  const existing = await db
-    .select({ id: dashboards.id })
-    .from(dashboards)
-    .where(and(eq(dashboards.id, id), eq(dashboards.userId, userId)));
-  if (!existing.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
-
-  await db.delete(dashboards).where(and(eq(dashboards.id, id), eq(dashboards.userId, userId)));
+  const deleted = await db
+    .delete(dashboards)
+    .where(and(eq(dashboards.id, id), eq(dashboards.userId, userId)))
+    .returning({ id: dashboards.id });
+  if (!deleted.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
   return Response.json({ ok: true });
 }
 

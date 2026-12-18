@@ -24,18 +24,26 @@ async function POST_unwrapped(req: Request) {
   if (defaultRange !== undefined && !["1M", "3M", "1Y", "MAX"].includes(defaultRange)) return Response.json({ error: "unsupported chart range" }, { status: 400 });
   const db = getDb();
   const now = Math.floor(Date.now() / 1000);
-  const existing = await db.select().from(userSettings).where(eq(userSettings.userId, userId));
-  const vals: Partial<typeof userSettings.$inferInsert> & { userId: string; updatedAt: number } = { userId, updatedAt: now };
-  if (currencyCode !== undefined) vals.currency = currencyCode;
-  if (dateFormat !== undefined) vals.dateFormat = dateFormat;
-  if (defaultRange !== undefined) vals.defaultRange = defaultRange;
-  if (showTradeMarkers !== undefined) vals.showTradeMarkers = showTradeMarkers ? 1 : 0;
-  if (showCustomDashboards !== undefined) vals.showCustomDashboards = showCustomDashboards ? 1 : 0;
-  if (existing[0]) {
-    await db.update(userSettings).set(vals).where(eq(userSettings.userId, userId));
-  } else {
-    await db.insert(userSettings).values({ userId, currency: currencyCode ?? "GBP", dateFormat: dateFormat ?? "en-GB", defaultRange: defaultRange ?? "1Y", showTradeMarkers: showTradeMarkers ? 1 : 0, showCustomDashboards: showCustomDashboards ? 1 : 0, updatedAt: now });
-  }
+  const patch: Partial<typeof userSettings.$inferInsert> & { updatedAt: number } = { updatedAt: now };
+  if (currencyCode !== undefined) patch.currency = currencyCode;
+  if (dateFormat !== undefined) patch.dateFormat = dateFormat;
+  if (defaultRange !== undefined) patch.defaultRange = defaultRange;
+  if (showTradeMarkers !== undefined) patch.showTradeMarkers = showTradeMarkers ? 1 : 0;
+  if (showCustomDashboards !== undefined) patch.showCustomDashboards = showCustomDashboards ? 1 : 0;
+  // Single upsert: the old read-then-update/insert paid two round trips on
+  // every settings change.
+  await db.insert(userSettings).values({
+    userId,
+    currency: currencyCode ?? "GBP",
+    dateFormat: dateFormat ?? "en-GB",
+    defaultRange: defaultRange ?? "1Y",
+    showTradeMarkers: showTradeMarkers ? 1 : 0,
+    showCustomDashboards: showCustomDashboards ? 1 : 0,
+    updatedAt: now,
+  }).onConflictDoUpdate({
+    target: userSettings.userId,
+    set: patch,
+  });
   return Response.json({ ok: true });
 }
 

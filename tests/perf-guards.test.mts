@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+// Source-level guards for the Pulse performance work. These components render
+// through Next's server/client split, so there is no DOM harness in this
+// suite; the electron tests use the same read-and-assert style. The guards
+// pin the *mechanism* (deferred chunk, gated chart, heading level) rather
+// than any byte count — budgets in .pulse.json pin the numbers.
+
+const read = (relative: string) => readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
+
+test("landing principle titles are h2, keeping heading order sequential", () => {
+  const page = read("src/app/page.tsx");
+  assert.match(page, /<h2 className="text-lg font-medium/);
+  assert.doesNotMatch(page, /<h3 className="text-lg font-medium/);
+});
+
+test("the deployment banner chunk stays out of the critical bundle", () => {
+  const layout = read("src/app/layout.tsx");
+  assert.match(layout, /DeferredDeploymentBanner/);
+  assert.doesNotMatch(layout, /from "@\/components\/DeploymentUpdateBanner"/);
+
+  const deferred = read("src/components/DeferredDeploymentBanner.tsx");
+  assert.match(deferred, /useIdleReady\(\)/, "mount waits for an idle period");
+  assert.match(deferred, /ssr: false/, "the banner is a split chunk, not SSR'd");
+  assert.match(deferred, /import\("@\/components\/DeploymentUpdateBanner"\)/);
+});
+
+test("the overview chart waits for idle instead of loading Recharts eagerly", () => {
+  const dashboard = read("src/components/Dashboard.tsx");
+  // Several sections render a ValueTimeChart; the overview one is the render
+  // that follows an idleReady gate (the sidebar has an earlier gate of its
+  // own, so anchor on the gate whose slice contains the chart).
+  const gates = [...dashboard.matchAll(/idleReady \? \(/g)].map((match) => match.index);
+  const gated = gates.map((gate) => dashboard.slice(gate, gate + 2_000)).find((slice) => slice.includes("<ValueTimeChart"));
+  assert.ok(gated, "the overview chart is gated on the idle flag");
+  assert.match(gated, /<ChartFallback \/>/, "its frame shows while the chunk is deferred");
+});
+
+test("the sidebar mounts at idle behind a same-width placeholder", () => {
+  const dashboard = read("src/components/Dashboard.tsx");
+  assert.doesNotMatch(dashboard, /from "\.\/Sidebar"/, "the sidebar is not a static import");
+  assert.match(dashboard, /const Sidebar = dynamic\(/, "the sidebar is a split chunk");
+  assert.match(dashboard, /ssr: false/, "the sidebar chunk stays out of the SSR stream");
+  const sidebar = dashboard.indexOf("<Sidebar accounts={accounts}");
+  assert.ok(sidebar > 0, "the sidebar renders from the Dashboard shell");
+  assert.match(dashboard.slice(sidebar - 300, sidebar), /idleReady \? \(/, "the sidebar waits for idle");
+  assert.match(dashboard, /<SidebarPlaceholder \/>/, "a placeholder holds its frame meanwhile");
+  assert.match(dashboard, /useSidebarWidth\(\)/, "the placeholder reads the stored width");
+});
+
+test("deferred chunks keep their placeholder frame while they load", () => {
+  const dashboard = read("src/components/Dashboard.tsx");
+  assert.match(dashboard, /const Sidebar = dynamic\([\s\S]*?loading: \(\) => <SidebarPlaceholder \/>/, "the sidebar chunk swaps in without dropping its column");
+  assert.match(dashboard, /const ValueTimeChart = dynamic\([\s\S]*?loading: \(\) => <ChartFallback \/>/, "the overview chart chunk keeps its grid slot");
+  const loading = read("src/app/(workspace)/loading.tsx");
+  assert.match(loading, /className="space-y-6"/, "the route fallback uses DashboardLevel spacing");
+  assert.match(loading, /<ChartCardSkeleton className="lg:col-span-2" \/>/, "the route fallback shares the chart frame");
+  assert.doesNotMatch(loading, /h-\[440px\]/, "no ad-hoc chart heights that drift from the real cards");
+});

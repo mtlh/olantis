@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { clamp, cn } from "@/lib/utils";
 
 type ProgressBarProps = {
   /** Percentage complete, clamped to 0–100. */
@@ -19,7 +19,7 @@ export function ProgressBar({
   className,
   barClassName,
 }: ProgressBarProps) {
-  const clamped = Math.max(0, Math.min(100, value));
+  const clamped = clamp(value, 0, 100);
   return (
     <div
       role="progressbar"

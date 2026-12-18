@@ -15,7 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Stack: Next.js 16.4.6 (Turbopack) + React 19.3.1, Tailwind 4 + tw-animate-css, shadcn + Base UI, Recharts, Drizzle ORM + Neon Postgres (serverless), WorkOS AuthKit Next.js 4.6.3, Yahoo Finance, Vercel Cron (06:00 UTC daily refresh).
 - TypeScript runs side-by-side: `@typescript/native` is the TypeScript 7 `tsc` used by `npm run typecheck`, while `typescript` aliases `@typescript/typescript6` because typescript-eslint (and therefore ESLint) still needs the TypeScript 6 API. Do not collapse the two aliases.
 - Design: black glass `glass` / `glass-card` (backdrop-blur), grey cards, colour only for charts. See `src/app/globals.css`. Logo in `src/components/Logo.tsx`.
-- Routes: `/` → landing (public, redirects to `/dashboard` if signed in), `/dashboard` → app (auth required, demo bypass), `/dashboards` → custom-dashboard gallery, `/dashboards/[id]` → one saved layout (both render through the same `Dashboard` shell), `/login` → `GET` WorkOS `getSignInUrl()` redirect, `/signin` → `redirect("/login")`, `/callback` → `handleAuth`, `/logout` → `signOut({returnTo:"/"})`, `/api/demo` → set `olantis_demo=1` + `redirect("/dashboard")`, `/api/demo?clear=1` → clear demo + `redirect("/")`.
+- Routes: `/` → landing (public, redirects to `/dashboard` if signed in), `/dashboard` → app (auth required, demo bypass), `/dashboards` → custom-dashboard gallery, `/dashboards/[id]` → one saved layout (both render through the same `Dashboard` shell), `/login` → `GET` WorkOS `getSignInUrl()` redirect, `/signin` → `redirect("/login")`, `/callback` → `handleAuth`, `/logout` → `signOut({returnTo:"/"})`, `/api/demo` → set `olantis_demo=1` + `redirect("/dashboard")`, `/api/demo?clear=1` → clear demo + `redirect("/")`, `/api/version` → public `no-store` deployment identity (`deploymentInfo` in `src/lib/deployment.ts`) polled by `useDeploymentUpdate` to offer a reload when a newer Vercel deployment goes live (with the changelog + Electron installer offer when the shell changed; poll-only-while-visible, never automatic) — anchored to the sidebar refresh control's popover on dashboard pages (the control shows its pending dot on web too, only while an update is pending) and as a bottom-left `DeploymentUpdateBanner` on routes with no sidebar.
 - DB schema: `src/lib/db/schema.ts` — accounts/portfolios/holdings/snapshots plus user-built `dashboards` (ordered widget layout in `dashboards.widgets`, validated by `src/lib/dashboards.ts`), isolated by `userId`. Seeding in `src/app/api/demo/route.ts`.
 
 ## Lint Contract (agent guardrails)
@@ -30,9 +30,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **React**: no array indexes as keys, no constructed context values, self-closing components, and no boolean props written as `={true}`.
 
 ## Git Control (this repo only)
-- **Remote**: `origin` = `https://github.com/mtlh/olantis.git` (private). **Branch**: `master` (not `main`) — `origin/HEAD -> origin/master`. Always `master`.
+- **Remote**: `origin` = `https://github.com/mtlh/olantis.git` (public). **Branch**: `master` (not `main`) — `origin/HEAD -> origin/master`. Always `master`.
 - **GitHub CLI on Windows**: `gh` 2.107.0 is installed at `C:\Program Files\GitHub CLI\gh.exe` and resolves in PowerShell (`gh --version` to confirm); if a shell cannot find it, use the full path: `& "C:\Program Files\GitHub CLI\gh.exe" ...`. `--attach` needs 2.99.0+ (`gh pr review --attach` needs 2.107.0+) — on an older `gh`, upgrade from <https://github.com/cli/cli/releases> before attaching screenshots from the CLI. Auth: `mtlh` logged in via keyring, scopes `repo workflow gist read:org`.
-- **Create/check repo**: `& "C:\Program Files\GitHub CLI\gh.exe" repo view mtlh/olantis --json name,visibility,url` → `PRIVATE`. If creating fresh: `& "C:\Program Files\GitHub CLI\gh.exe" repo create olantis --private --source=. --remote=origin` — expect "Name already exists" if linked.
+- **Create/check repo**: `& "C:\Program Files\GitHub CLI\gh.exe" repo view mtlh/olantis --json name,visibility,url` → `PUBLIC` (description/tagline and topics are set on the repo itself — see `gh repo edit`). If creating fresh: `& "C:\Program Files\GitHub CLI\gh.exe" repo create olantis --private --source=. --remote=origin` — expect "Name already exists" if linked.
 - **Workflow**: `git status`; `git diff --stat`; `git add <files>` (e.g. `src/app/page.tsx src/app/dashboard/page.tsx`); `git commit -m "type: message"`; `git push origin master`. Never force push to `master` without explicit ask. Never amend after push. Keep commits concise (e.g. `feat: split routes / and /dashboard, demo -> /dashboard`).
 - **Check before push**: `git log --oneline -3` — latest `d52a6d6 feat: split routes / and /dashboard, demo -> /dashboard`.
 - **Vercel git link**: already `vercel git connect https://github.com/mtlh/olantis.git` → "mtlh/olantis is already connected". `.vercel/project.json` confirms link.
@@ -50,6 +50,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **URLs**: Production `https://olantis.vercel.app` (aliased), deployments like `https://olantis-*.vercel.app` (e.g. `olantis-kdnbxvsj6...`). CLI: `vercel project ls` lists `olantis` → `olantis.vercel.app` Node 24.x.
 - **CLI on Windows**: `vercel` 53.1.0 via npm (`C:\Users\matth\AppData\Roaming\npm\vercel.ps1`). PowerShell wraps `node.exe` — ignore `NativeCommandError` wrapper, read stdout.
 - **Deploy**: Preferred is git push (auto-build via GitHub integration). Manual: `vercel --prod --yes` from repo root (uses `.vercel/project.json`). Verify: `vercel ls` (check latest `● Ready Production`), or `curl.exe -I https://olantis.vercel.app` / fetch HTML. After env changes must redeploy.
+- **Deployment scope (free-tier 100 deployments/day, team-wide)**: `vercel.json` sets `git.deploymentEnabled: {master: true, "**": false}` — only pushes/merges to `master` create a (production) deployment; feature branches and PRs create **no** Vercel preview. (The `"**": false` catch-all is required: Vercel defaults unspecified branches to `true`, and minimatch `*` does not match slashed branch names like `fix/foo`; a matching `true` rule still wins for `master`.) That is deliberate: preview-per-push burned the team quota (all projects share it) and blocked a production deploy. `github.silent: true` stops Vercel status checks on PRs. Pulse audits the production alias either way, so its "Wait for Vercel deployment" step runs on master pushes only — on PRs there is no deployment to wait for. Do not re-enable previews without counting the cost; local `next dev` + PR screenshots are the review path. Manual `vercel --prod` also counts against the quota — use it only to recover a missed production deploy.
 - **Environments**: Single env `production` currently. Local source of truth is `.env.local` (vars listed below are placeholders — never commit real values):
   ```
   WORKOS_CLIENT_ID=client_...               # from WorkOS dashboard
@@ -72,12 +73,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Local Dev
 - `npm run dev` (requires `.env.local`), `npm run build` / `npm run lint`. No middleware file — WorkOS handled via `withAuth({ensureSignedIn:false})` per-page + `handleAuth` callback.
-- Don't commit `.env.local`, `.neon`, `.vercel` (in `.gitignore` after `d52a6d6` adds `.vercel`).
+- Fast worktree setup: `npm run dev:setup` (hardlinks `node_modules` and `electron/node_modules` from a sibling checkout with a matching lockfile, and copies `.env.local`). `npm run dev:clean` removes `.dev/`.
+- Desktop + web automation: `npm run electron:demo` opens Electron signed into the demo workspace with an isolated `.dev/electron-profile` and `--low-memory`; add `--cdp` (`npm run electron:dev -- --demo --cdp --low-memory`) to expose CDP on 9222. `npm run dev:browser -- --demo ...` drives the web app headlessly (or `--cdp 9222` attaches to Electron): ordered `--wait-for`, `--wait-text`, `--click`, `--fill <selector> <value>`, `--eval`, `--screenshot`, `--size WxH`; cached signed demo session lives in `.dev/demo-session.json`, browser profile in `.dev/browser-profile`.
+- Don't commit `.env.local`, `.neon`, `.vercel` (in `.gitignore` after `d52a6d6` adds `.vercel`), or `.dev/`.
 
-<!-- BEGIN:nextjs-agent-upgrade -->
-
-## Next.js upgrade reminders
-
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->

@@ -19,22 +19,36 @@ function releaseKey(release: DesktopRelease): string {
  * download or restart: the deployed site updates on its own, so this is only a
  * way to look at the changes.
  */
-export function DesktopChangesPanel({ state, releases, checkedAt, currentVersion, update, onRetry }: {
+export function DesktopChangesPanel({ state, releases, checkedAt, currentVersion, update, onRetry, embedded = false, hideUpdateOffer = false }: {
   state: DesktopChangesState;
   releases: DesktopRelease[];
   checkedAt: string | null;
   currentVersion: string | null;
   update: DesktopUpdate | null;
   onRetry: () => void;
+  /** Inside the pending-update panel: no heading of its own and no empty
+   * feed line — the update's own notes already say what is new, so this
+   * only contributes releases (or a checking/error state) to that layout. */
+  embedded?: boolean;
+  /** The surrounding panel already offers this build (installer/reload), so
+   * the duplicated amber offer box stays out of the merged layout. */
+  hideUpdateOffer?: boolean;
 }) {
+  // Nothing to contribute to the merged layout yet: render nothing rather
+  // than a stray heading, divider or "no changes" line under the notes.
+  if (embedded && releases.length === 0 && state !== "checking" && state !== "error" && !(state === "ready" && update !== null && !hideUpdateOffer)) {
+    return null;
+  }
   return (
-    <div className="w-full min-w-0 text-left">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-sm font-medium text-zinc-100">Recent changes</p>
-        {currentVersion && <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">v{currentVersion}</span>}
-      </div>
+    <div className={embedded ? "update-banner__merged w-full min-w-0 text-left" : "w-full min-w-0 text-left"}>
+      {!embedded && (
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm font-medium text-zinc-100">Recent changes</p>
+          {currentVersion && <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">v{currentVersion}</span>}
+        </div>
+      )}
 
-      {state === "ready" && update && (
+      {state === "ready" && update && !hideUpdateOffer && (
         <div className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.06] p-2">
           <p className="text-[11px] font-medium text-amber-200">
             {update.appVersion ? `Olantis ${update.appVersion} is available` : "A newer desktop build is available"}
@@ -82,7 +96,7 @@ export function DesktopChangesPanel({ state, releases, checkedAt, currentVersion
           </Button>
         </div>
       ) : releases.length === 0 ? (
-        <p className="mt-2 text-[11px] text-zinc-400">No published changes yet.</p>
+        embedded ? null : <p className="mt-2 text-[11px] text-zinc-400">No published changes yet.</p>
       ) : (
         <ol className="mt-2 max-h-[min(60vh,28rem)] space-y-3 overflow-y-auto pr-1">
           {releases.map((release) => (

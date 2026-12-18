@@ -103,8 +103,12 @@ export async function refreshFxRates() {
     target: [fxRates.currency, fxRates.date],
     set: { rateToGbp: sql`excluded.rate_to_gbp` },
   });
-  invalidateLatestFxRates();
-  return { date: payload.date, rates: Object.fromEntries(rates.map((row) => [row.currency, row.rateToGbp])) };
+  const rateMap: FxRates = Object.fromEntries(rates.map((row) => [row.currency, row.rateToGbp]));
+  // The freshly written rates are exactly what getLatestFxRates() would read
+  // back, so prime the hot-path cache instead of leaving the next reader to
+  // pay a round trip just to invalidate it.
+  latestCache = { at: Date.now(), value: { date, rates: rateMap } };
+  return { date, rates: rateMap };
 }
 
 /**
@@ -114,23 +118,34 @@ export async function refreshFxRates() {
  * than a few minutes.
  */
 const LATEST_TTL_MS = 5 * 60_000;
-let latestCache: { at: number; value: { date: string | null; rates: FxRates } } | null = null;
+type LatestFx = { date: string | null; rates: FxRates };
+let latestCache: { at: number; value: LatestFx } | null = null;
+let latestInflight: Promise<LatestFx> | null = null;
 
-export function invalidateLatestFxRates() {
+function invalidateLatestFxRates() {
   latestCache = null;
 }
 
-export async function getLatestFxRates(): Promise<{ date: string | null; rates: FxRates }> {
+export async function getLatestFxRates(): Promise<LatestFx> {
   if (latestCache && Date.now() - latestCache.at < LATEST_TTL_MS) return latestCache.value;
-  const db = getDb();
-  const rows = await db.selectDistinctOn([fxRates.currency]).from(fxRates).orderBy(fxRates.currency, desc(fxRates.date));
-  const rates: FxRates = { GBP: 1 };
-  let date: string | null = null;
-  for (const row of rows) {
-    rates[row.currency] = row.rateToGbp;
-    if (!date || row.date < date) date = row.date;
-  }
-  const value = { date, rates };
-  latestCache = { at: Date.now(), value };
-  return value;
+  // Several workspace reads (bootstrap, snapshots, backfill) request the rates
+  // together on a cold instance; share one query instead of stampeding Neon.
+  if (latestInflight) return latestInflight;
+  const run = (async () => {
+    const db = getDb();
+    const rows = await db.selectDistinctOn([fxRates.currency]).from(fxRates).orderBy(fxRates.currency, desc(fxRates.date));
+    const rates: FxRates = { GBP: 1 };
+    let date: string | null = null;
+    for (const row of rows) {
+      rates[row.currency] = row.rateToGbp;
+      if (!date || row.date < date) date = row.date;
+    }
+    const value = { date, rates };
+    latestCache = { at: Date.now(), value };
+    return value;
+  })().finally(() => {
+    latestInflight = null;
+  });
+  latestInflight = run;
+  return run;
 }

@@ -2,16 +2,19 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getDb } from "@/lib/db";
-import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, watchlistItems, dashboards } from "@/lib/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { accounts, providers, portfolios, holdings, snapshots, portfolioSnapshots, holdingSnapshots, userSettings, goals, retirementPlanProfiles, watchlistItems, dashboards } from "@/lib/db/schema";
+import { CURRENT_RULESET_VERSION } from "@/lib/retirement-rules";
+import { count, eq, sql } from "drizzle-orm";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { newDemoSessionId, signDemoSessionToken, verifyDemoSessionToken } from "@/lib/demo-session";
 import { clearDemo } from "@/lib/demo-cleanup";
 import { createDashboardWidget } from "@/lib/dashboards";
-import { buildDemoHistory, demoHistoryIncomplete, weeklyDates, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
-import { loadDemoMarketPath, topUpDemoHistory } from "@/lib/demo-history-store";
+import { buildDemoHistory, buildDemoHistoryFromSeries, dailyDates, demoHistoryNeedsDailyRebuild, DEMO_HISTORY_YEARS, type DemoHistoryHolding } from "@/lib/demo-history";
+import { ensureDemoMarketHistory, loadDemoMarketPath, loadDemoMarketSeries } from "@/lib/demo-history-store";
+import { applyDemoSeedQuotes, demoSeedQuoteRequests } from "@/lib/demo-seed";
+import { fetchDemoQuotes, hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { getLatestFxRates } from "@/lib/fx";
-import { DEFAULT_FX_RATES } from "@/lib/format";
+import { withDefaultFxRates } from "@/lib/format";
 import { sectorForSymbol } from "@/lib/sectors";
 import { rateLimited } from "@/lib/rate-limit";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
@@ -24,9 +27,10 @@ import { withTelemetryFlush } from "@/lib/telemetry-route";
  * Security comes from isolation rather than from an auth boundary:
  *
  *   - each visitor gets their own tenant `demo:<sessionId>` (see lib/auth.ts)
- *   - the dataset is PREDEFINED and deterministic — the same accounts,
- *     portfolios, holdings and history for everyone, generated from a seeded
- *     PRNG, with no upstream (Yahoo) calls on the seeding path
+ *   - the dataset is PREDEFINED — the same accounts, portfolios, holdings
+ *     and real market closes for everyone, with live quotes and per-symbol
+ *     history overlaid best-effort on the seed path (a failed or slow lookup
+ *     keeps the predefined fallback rather than blocking)
  *   - because tenants are per-session, one visitor can never read, overwrite
  *     or delete another visitor's rows
  *
@@ -36,32 +40,6 @@ import { withTelemetryFlush } from "@/lib/telemetry-route";
 // ---------------------------------------------------------------------------
 // Deterministic predefined dataset
 // ---------------------------------------------------------------------------
-
-type SeedHolding = {
-  symbol: string;
-  name: string;
-  shares: number;
-  avgPrice: number;
-  currentPrice: number;
-  currency: string;
-  sector: string;
-  purchaseDate: string;
-  exchange: string;
-};
-
-const SEED_HOLDINGS: Record<string, SeedHolding[]> = {
-  p1: [
-    { symbol: "VWRP", name: "Vanguard FTSE All-World", shares: 120, avgPrice: 98, currentPrice: 106.4, currency: "GBP", sector: "Global Equity", purchaseDate: "2024-01-15", exchange: "LSE" },
-    { symbol: "AAPL", name: "Apple Inc", shares: 15, avgPrice: 145, currentPrice: 178, currency: "USD", sector: "Technology", purchaseDate: "2024-03-10", exchange: "NASDAQ" },
-    { symbol: "NVDA", name: "NVIDIA", shares: 8, avgPrice: 420, currentPrice: 485, currency: "USD", sector: "Technology", purchaseDate: "2024-05-20", exchange: "NASDAQ" },
-  ],
-  p2: [
-    { symbol: "VUAG", name: "Vanguard S&P 500", shares: 200, avgPrice: 68, currentPrice: 74.2, currency: "GBP", sector: "US Equity", purchaseDate: "2023-11-01", exchange: "LSE" },
-  ],
-  p3: [
-    { symbol: "VWCE", name: "Vanguard FTSE All-World Acc", shares: 85, avgPrice: 95, currentPrice: 102.3, currency: "GBP", sector: "Global Equity", purchaseDate: "2024-02-10", exchange: "LSE" },
-  ],
-};
 
 /**
  * Older demo tenants were seeded before holdings carried a sector. Fill those
@@ -108,6 +86,7 @@ function demoDashboardRows(userId: string, now: number): Array<typeof dashboards
       widgets: [
         createDashboardWidget("overview", "full"),
         createDashboardWidget("goal", "half"),
+        createDashboardWidget("retirement", "half"),
         createDashboardWidget("freshness", "half"),
         createDashboardWidget("accounts", "full"),
         createDashboardWidget("trades", "full"),
@@ -116,73 +95,158 @@ function demoDashboardRows(userId: string, now: number): Array<typeof dashboards
   ];
 }
 
-type ExistingHolding = DemoHistoryHolding & { sector?: string | null };
+/**
+ * Demo projection inputs: the pot itself comes from the seeded holdings. Three
+ * profiles show the plan switcher with contrasting what-ifs out of the box.
+ */
+function demoRetirementPlans(userId: string, now: number): Array<typeof retirementPlanProfiles.$inferInsert> {
+  const base = {
+    userId,
+    currentAge: 35,
+    retireAge: 67,
+    planToAge: 90,
+    monthlyContribution: 600,
+    growthRate: 0.05,
+    inflationRate: 0.025,
+    withdrawalRate: 0.04,
+    targetIncomeMonthly: 2500,
+    includeStatePension: 1,
+    statePensionMonthly: null,
+    rulesetVersion: CURRENT_RULESET_VERSION,
+  };
+  return [
+    {
+      id: crypto.randomUUID(),
+      ...base,
+      name: "Base plan",
+      isActive: 1,
+      sortOrder: 1,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: crypto.randomUUID(),
+      ...base,
+      name: "Retire at 64",
+      retireAge: 64,
+      isActive: 0,
+      sortOrder: 2,
+      createdAt: now + 1,
+      updatedAt: now,
+    },
+    {
+      id: crypto.randomUUID(),
+      ...base,
+      name: "Save £200 more",
+      monthlyContribution: 800,
+      isActive: 0,
+      sortOrder: 3,
+      createdAt: now + 2,
+      updatedAt: now,
+    },
+  ];
+}
+
+type ExistingHolding = DemoHistoryHolding & {
+  name?: string;
+  avgPrice?: number;
+  purchaseDate?: string | null;
+  sector?: string | null;
+  exchange?: string | null;
+  lastRefreshedAt?: number | null;
+  historyBackfilledAt?: number | null;
+};
 
 async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolean }) {
   const db = getDb();
   const now = Math.floor(Date.now() / 1000);
 
   // Fast path for returning demo visitors: one round trip decides whether the
-  // tenant already exists, whether its history is complete, which sectors are
-  // missing and whether goals/watchlist exist — instead of re-checking each
-  // table in its own wave on every click of "Try the demo".
+  // tenant already exists, which sectors/prices/history are stale and whether
+  // goals/watchlist exist — instead of re-checking each table in its own wave
+  // on every click of "Try the demo".
   const batch = await db.batch([
     db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.userId, userId)),
-    db
-      .select({ holdingId: holdingSnapshots.holdingId, points: sql<number>`count(*)::int` })
-      .from(holdingSnapshots)
-      .where(eq(holdingSnapshots.userId, userId))
-      .groupBy(holdingSnapshots.holdingId),
     db
       .select({
         id: holdings.id,
         symbol: holdings.symbol,
+        name: holdings.name,
         shares: holdings.shares,
+        avgPrice: holdings.avgPrice,
         currentPrice: holdings.currentPrice,
         portfolioId: holdings.portfolioId,
         currency: holdings.currency,
         sector: holdings.sector,
+        purchaseDate: holdings.purchaseDate,
+        exchange: holdings.exchange,
+        lastRefreshedAt: holdings.lastRefreshedAt,
+        historyBackfilledAt: holdings.historyBackfilledAt,
       })
       .from(holdings)
       .where(eq(holdings.userId, userId)),
     db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
     db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
     db.select({ symbol: watchlistItems.symbol }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
+    db.select({ id: retirementPlanProfiles.id }).from(retirementPlanProfiles).where(eq(retirementPlanProfiles.userId, userId)),
+    db.select({ value: count() }).from(snapshots).where(eq(snapshots.userId, userId)),
   ]);
-  const [existing, historyCounts, existingHoldings, existingDashboards, existingGoals, existingWatchlist] = batch as unknown as [
+  const [existing, existingHoldings, existingDashboards, existingGoals, existingWatchlist, existingRetirement, snapshotCountRows] = batch as unknown as [
     Array<{ id: string }>,
-    Array<{ holdingId: string; points: number }>,
     ExistingHolding[],
     Array<{ id: string }>,
     Array<{ id: string }>,
     Array<{ symbol: string }>,
+    Array<{ id: string }>,
+    Array<{ value: number }>,
   ];
+  const demoSnapshotCount = Number(snapshotCountRows[0]?.value ?? 0);
   if (existing.length > 0) {
     // Repair anything a tenant seeded by an older build is missing: per-holding
-    // history (#67) and the sector used by the Sectors tab (#68). Every repair
-    // is decided from the batch above, so a complete tenant costs nothing
-    // beyond that one round trip. On the plain navigation path the repairs run
-    // after the redirect response (`after`) — the workspace bootstrap repeats
-    // the same idempotent checks in the background — so a legacy tenant never
-    // waits on them to open. The warm-up path awaits them, because its whole
-    // point is to finish seeding before the click.
-    const points = new Map(historyCounts.map((row) => [row.holdingId, Number(row.points)]));
-    const eligible = existingHoldings.filter((h) => h.shares > 0);
-    const repairs: Array<() => Promise<unknown>> = [];
-    if (existingHoldings.some((h) => !h.sector)) {
-      repairs.push(() => backfillDemoSectors(existingHoldings).catch(() => {}));
+    // history (#67), the sector used by the Sectors tab (#68), and daily chart
+    // granularity (a tenant seeded while charts stored weekly/thinned points
+    // has only a couple of hundred total rows instead of ~780). Every repair is decided from the batch
+    // above, so a complete tenant costs nothing beyond that one round trip. On
+    // the plain navigation path the repairs run after the redirect response
+    // (`after`) — the workspace bootstrap repeats the same idempotent checks in
+    // the background — so a legacy tenant never waits on them to open. The
+    // warm-up path awaits them, because its whole point is to finish seeding
+    // before the click.
+    // Tenants seeded before live quotes carry hardcoded placeholder prices
+    // (e.g. NVDA at $485), and older histories were synthetic curves unrelated
+    // to each symbol. Repair both before the redirect so the dashboard's first
+    // snapshot fetch sees accurate prices and real per-holding history.
+    let holdingsForRepair = existingHoldings;
+    if (hasDemoSeedPlaceholders(existingHoldings)) {
+      const result = await refreshDemoSeedPrices(existingHoldings).catch(() => null);
+      if (result?.patches.size) {
+        holdingsForRepair = existingHoldings.map((holding) => {
+          const patch = result.patches.get(holding.id);
+          return patch ? { ...holding, ...patch } : holding;
+        });
+      }
     }
-    if (demoHistoryIncomplete(eligible, points)) {
-      repairs.push(() =>
-        getLatestFxRates()
-          .then((fx) => topUpDemoHistory(userId, eligible, points, { ...DEFAULT_FX_RATES, ...fx.rates }))
-          .catch(() => false),
-      );
+    const sparseHistory = demoHistoryNeedsDailyRebuild(demoSnapshotCount);
+    if (sparseHistory || holdingsForRepair.some((holding) => holding.historyBackfilledAt == null)) {
+      const result = await ensureDemoMarketHistory(userId, holdingsForRepair, { force: sparseHistory }).catch(() => null);
+      if (result?.changed) {
+        holdingsForRepair = holdingsForRepair.map((holding) => {
+          const patch = result.patches.get(holding.id);
+          return patch ? { ...holding, ...patch } : holding;
+        });
+      }
+    }
+    const repairs: Array<() => Promise<unknown>> = [];
+    if (holdingsForRepair.some((h) => !h.sector)) {
+      repairs.push(() => backfillDemoSectors(holdingsForRepair).catch(() => {}));
     }
     // A tenant seeded before custom dashboards existed still gets the two
     // starting layouts, so the sidebar section is populated on return visits.
     if (existingDashboards.length === 0) {
       repairs.push(() => db.insert(dashboards).values(demoDashboardRows(userId, now)).catch(() => {}));
+    }
+    if (existingRetirement.length === 0) {
+      repairs.push(() => db.insert(retirementPlanProfiles).values(demoRetirementPlans(userId, now)).catch(() => {}));
     }
     if (repairs.length) {
       if (deferRepairs) {
@@ -194,13 +258,15 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     return;
   }
 
-  const [fx, marketPath] = await Promise.all([
+  const [fx, marketPath, quotes] = await Promise.all([
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
     // Shapes the history like the market the chart benchmarks against, so the
     // demo cannot claim +14% over three years while its benchmark gains 50%.
     loadDemoMarketPath(),
+    fetchDemoQuotes(demoSeedQuoteRequests()),
   ]);
-  const demoRates = { ...DEFAULT_FX_RATES, ...fx.rates };
+  const demoRates = withDefaultFxRates(fx.rates);
+  const seededHoldings = applyDemoSeedQuotes(quotes);
 
   const existingSymbols = new Set(existingWatchlist.map((item) => item.symbol));
   const demoWatchlist = [
@@ -223,29 +289,64 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
 
   const slotFor: Record<string, string> = { [p1.id]: "p1", [p2.id]: "p2", [p3.id]: "p3" };
   const hs: Array<typeof holdings.$inferInsert> = [];
+  const liveQuoteById = new Map<string, boolean>();
   for (const [pid, slot] of Object.entries(slotFor)) {
-    for (const h of SEED_HOLDINGS[slot]) {
-      hs.push({ id: crypto.randomUUID(), userId, portfolioId: pid, lastRefreshedAt: now, ...h });
+    for (const { liveQuote, ...holding } of seededHoldings[slot]) {
+      // A fallback row has not actually been refreshed; leave its timestamp
+      // null so the UI marks it stale and the next cron run replaces it.
+      const id = crypto.randomUUID();
+      liveQuoteById.set(id, liveQuote);
+      hs.push({ id, userId, portfolioId: pid, lastRefreshedAt: liveQuote ? now : null, historyBackfilledAt: null, ...holding });
     }
   }
 
-  // Predefined history — deterministic, no network. One series per holding plus
-  // the portfolio/total aggregates derived from it, so the holding view (which
-  // charts its own value series) and every rollup always agree.
-  const history = buildDemoHistory(
-    userId,
-    hs.map((h) => ({
-      id: h.id,
-      symbol: h.symbol,
-      shares: h.shares,
-      currentPrice: h.currentPrice,
-      portfolioId: h.portfolioId ?? null,
-      currency: h.currency,
-    })),
-    weeklyDates(DEMO_HISTORY_YEARS),
-    demoRates,
-    marketPath,
-  );
+  // Real daily closes per symbol, ending at today's current price. The cost
+  // basis is the first close on/after the purchase date so the chart starts
+  // at the same value the Unrealized gain panel compares against.
+  const nowDate = new Date(now * 1000);
+  const marketRows = hs.map((holding) => ({
+    id: holding.id,
+    symbol: holding.symbol,
+    shares: holding.shares,
+    currentPrice: holding.currentPrice,
+    portfolioId: holding.portfolioId ?? null,
+    currency: holding.currency,
+    purchaseDate: holding.purchaseDate ?? null,
+    exchange: holding.exchange ?? null,
+    avgPrice: holding.avgPrice,
+  }));
+  const market = await loadDemoMarketSeries(marketRows, demoRates, nowDate).catch(() => null);
+  if (market) {
+    for (const holding of hs) {
+      const entry = market.entryPrices.get(holding.id);
+      if (entry != null) holding.avgPrice = entry;
+      // A placeholder-priced fallback row must be repaired again on the next
+      // visit (which rebuilds this history with the live quote), so only mark
+      // rows that carry a real quote as complete.
+      holding.historyBackfilledAt = liveQuoteById.get(holding.id) ? now : null;
+    }
+  }
+  const history = market
+    ? buildDemoHistoryFromSeries(
+        userId,
+        hs.map((h) => ({ id: h.id, portfolioId: h.portfolioId ?? null })),
+        market.seriesByHolding,
+        nowDate,
+      )
+    : buildDemoHistory(
+        userId,
+        hs.map((h) => ({
+          id: h.id,
+          symbol: h.symbol,
+          shares: h.shares,
+          currentPrice: h.currentPrice,
+          portfolioId: h.portfolioId ?? null,
+          currency: h.currency,
+        })),
+        dailyDates(DEMO_HISTORY_YEARS),
+        demoRates,
+        marketPath,
+      );
 
   // Two milestones so the demo shows how several goals share one portfolio.
   const nearDate = new Date();
@@ -297,6 +398,7 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
       : []),
     db.insert(dashboards).values(demoDashboardRows(userId, now)),
     ...(demoGoals.length ? [db.insert(goals).values(demoGoals)] : []),
+    db.insert(retirementPlanProfiles).values(demoRetirementPlans(userId, now)).onConflictDoNothing(),
     ...(demoWatchlist.length
       ? [db.insert(watchlistItems)
           .values(demoWatchlist.map((item) => ({ id: crypto.randomUUID(), userId, ...item, createdAt: now })))

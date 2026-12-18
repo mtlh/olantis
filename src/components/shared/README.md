@@ -10,8 +10,9 @@ dialog markup. Screen-specific composites stay in
 | Component | Use it for |
 | --- | --- |
 | `PageHeader` | The title row at every level: icon, title, actions, description, mobile metadata. |
-| `MetricStrip` / `Metric` / `MetricSkeleton` | The hairline label/caption/value band that leads every dashboard screen. Captions sit under the label and the primary value is bottom-aligned, so numbers line up across columns. Pick a `variant` for the column layout and a `position` for the dividers. |
-| `MetricStripSkeleton` | The loading frame for an overview metric band. |
+| `SummaryHeader` / `SummaryHeaderSkeleton` | The standard top section for the main dashboard and every portfolio, account, provider and holding page: hero value with its cost-basis line (and optional cost/value bar) on the left, remaining metrics behind one hairline on the right, signed percents as pills beside white amounts. Pass side metrics as `metrics` (`pillPercent` for the pill, `sub` for the line under the value). |
+| `MetricStrip` / `Metric` / `MetricSkeleton` | The hairline label/caption/value band for the remaining top sections (performance, watchlist, goals, settings). Captions sit under the label and the primary value is bottom-aligned, so numbers line up across columns. Pick a `variant` for the column layout and a `position` for the dividers. |
+| `MetricStripSkeleton` | The loading frame for a metric band. |
 | `SectionHeading` | The heading row above lists, tables and panels (`title`, optional `meta` count, optional `action`, optional divider). |
 | `EmptyState` | "Nothing here yet" blocks inside tables and drill-downs. |
 | `SignedValue` / `signedTone` | Signed currency or percentage text with the one green/red/neutral rule. |
@@ -31,7 +32,7 @@ dialog markup. Screen-specific composites stay in
 | `DialogActions` | Cancel + primary footer with the saving spinner and disabled state. |
 | `NameEditDialog` | Rename dialogs for accounts and providers. |
 | `TradeRow` | One buy/sell line in portfolio history, holding detail and the overview feed. |
-| `LiveBadge` | The "Live" pill on auto-priced holdings. |
+| `HoldingKindBadge` | The "Live"/"Manual" pill on a holding's own page (not in lists). |
 | `dashboard/shared/BreakdownList` | Account/provider breakdown headers and rows. |
 
 ## Conventions

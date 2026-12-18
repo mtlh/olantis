@@ -1,0 +1,190 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { fmtPct } from "@/lib/format";
+import { clamp, cn } from "@/lib/utils";
+
+/** Signed percent as a quiet pill; colour carries the direction, not the amount. */
+function DeltaPill({ percent }: { percent: number }) {
+  const Icon = percent > 0 ? ArrowUpRight : percent < 0 ? ArrowDownRight : null;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums",
+        percent > 0 && "bg-emerald-400/10 text-emerald-300",
+        percent < 0 && "bg-red-400/10 text-red-300",
+        percent === 0 && "bg-white/[0.06] text-zinc-300",
+      )}
+    >
+      {Icon != null && <Icon className="h-3 w-3" aria-hidden="true" />}
+      {fmtPct(percent)}
+    </span>
+  );
+}
+
+export type SummaryMetric = {
+  label: string;
+  value: ReactNode;
+  /** Signed percent rendered as a pill beside the value; omit for plain amounts/counts. */
+  pillPercent?: number | null;
+  /** Supporting line under the value (e.g. "Since 15 Dec 2025"). */
+  sub?: ReactNode;
+  /** Value colour class; defaults to white — signed colour lives in the pill. */
+  tone?: string;
+  className?: string;
+};
+
+type SummaryHeaderProps = {
+  /** Accessible name for the band, e.g. "Portfolio summary". */
+  ariaLabel: string;
+  /** Hero label in sentence case, e.g. "Total value". */
+  label: string;
+  value: ReactNode;
+  /** Supporting line under the hero value, e.g. the cost-basis line. */
+  sub?: ReactNode;
+  /**
+   * GBP value/cost pair for the thin cost-vs-value bar under the hero sub.
+   * The invested (cost) share of the larger of value/cost is the base slice,
+   * then the gain/loss slice — omit on pages with no cost basis.
+   */
+  bar?: { value: number; cost: number };
+  metrics: SummaryMetric[];
+  className?: string;
+};
+
+const SUMMARY_ROW_CLASS = "flex flex-wrap items-end justify-between gap-x-12 gap-y-6";
+const SUMMARY_SIDE_CLASS = "flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12";
+
+/**
+ * The standard top section for the dashboard and every portfolio, account,
+ * provider and holding page: a large hero value on the left with its
+ * supporting line (and cost/value bar) under it, then the remaining metrics
+ * grouped behind a single hairline on the right. Labels are sentence case,
+ * amounts stay white, and signed percents ride in a pill beside the amount
+ * they belong to.
+ */
+export function SummaryHeader({ ariaLabel, label, value, sub, bar, metrics, className }: SummaryHeaderProps) {
+  // Statement bar shares: the smaller of value/cost is the base slice and
+  // the difference is the gain/loss slice, coloured by direction.
+  const barTotal = bar ? Math.max(bar.value, bar.cost) : 0;
+  const barGain = bar ? bar.value - bar.cost : 0;
+  const valueShare = barTotal > 0 && bar ? clamp((bar.value / barTotal) * 100, 0, 100) : 0;
+  const costShare = barTotal > 0 && bar ? clamp((bar.cost / barTotal) * 100, 0, 100) : 0;
+  const baseShare = barGain >= 0 ? costShare : valueShare;
+  const deltaShare = Math.abs(costShare - valueShare);
+
+  return (
+    <section aria-label={ariaLabel} className={cn(SUMMARY_ROW_CLASS, className)}>
+      <div className="min-w-0">
+        <p className="text-[13px] text-zinc-500">{label}</p>
+        <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">{value}</p>
+        {sub != null && <p className="mt-2.5 text-[13px] text-zinc-500">{sub}</p>}
+        {bar != null && barTotal > 0 && (
+          <div className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+            <div className="h-full bg-zinc-500/70" style={{ width: `${baseShare}%` }} />
+            <div
+              className={cn("h-full", barGain >= 0 ? "bg-emerald-400/80" : "bg-red-400/80")}
+              style={{ width: `${deltaShare}%` }}
+            />
+          </div>
+        )}
+      </div>
+
+      {metrics.length > 0 && (
+        <dl className={SUMMARY_SIDE_CLASS}>
+          {metrics.map((metric) => (
+            <div key={metric.label} className={cn("min-w-0", metric.className)}>
+              <dt className="text-[13px] text-zinc-500">{metric.label}</dt>
+              <dd className="mt-1.5 flex items-center gap-2">
+                <span className={cn("text-lg font-medium leading-none tracking-tight text-white tabular-nums", metric.tone)}>{metric.value}</span>
+                {metric.pillPercent != null && <DeltaPill percent={metric.pillPercent} />}
+              </dd>
+              {metric.sub != null && <dd className="mt-1.5 text-[11px] text-zinc-500">{metric.sub}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+export type SummaryHeaderSkeletonMetric = {
+  /** Reserve the percent pill beside the value. */
+  pill?: boolean;
+  /** Reserve the supporting line under the value. */
+  sub?: boolean;
+};
+
+/**
+ * Loading frame with the hero + side-metric shape, so a late chunk cannot
+ * shift the band. Pass `metrics` for pages whose side metrics differ in pill
+ * or supporting-line shape; the default matches the overview's two metrics.
+ */
+const SIDE_SKELETON_SLOTS = ["side-1", "side-2", "side-3", "side-4", "side-5", "side-6"] as const;
+
+export function SummaryHeaderSkeleton({
+  sideCount = 2,
+  metrics,
+  className,
+}: {
+  sideCount?: number;
+  metrics?: readonly SummaryHeaderSkeletonMetric[];
+  className?: string;
+}) {
+  const items: readonly SummaryHeaderSkeletonMetric[] = metrics
+    ?? Array.from({ length: sideCount }, (_, index) => ({
+      pill: true,
+      sub: index === sideCount - 1,
+    }));
+  const slots = items.map((item, index) => ({
+    item,
+    slot: SIDE_SKELETON_SLOTS[index] ?? "side-overflow",
+  }));
+
+  return (
+    <div className={cn(SUMMARY_ROW_CLASS, className)} aria-busy="true">
+      <div className="min-w-0">
+        <p className="text-[13px] text-zinc-500">
+          <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
+        </p>
+        <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
+          <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
+        </p>
+        <p className="mt-2.5 text-[13px] text-zinc-500">
+          <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
+        </p>
+        <div className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+          <Skeleton className="h-full w-2/3 bg-white/5" />
+        </div>
+      </div>
+      {items.length > 0 && (
+        <dl className={SUMMARY_SIDE_CLASS}>
+          {slots.map(({ item, slot }) => (
+            <div key={slot} className="min-w-0">
+              <dt className="text-[13px] text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
+              </dt>
+              <dd className="mt-1.5 flex items-center gap-2">
+                <span className="text-lg font-medium leading-none tracking-tight text-white tabular-nums">
+                  <InlineSkeleton className="h-[1em] w-16 bg-white/5" />
+                </span>
+                {item.pill !== false && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium">
+                    <InlineSkeleton className="h-[1.2em] w-8 bg-white/5" />
+                  </span>
+                )}
+              </dd>
+              {item.sub === true && (
+                <dd className="mt-1.5 text-[11px] text-zinc-500">
+                  <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
+                </dd>
+              )}
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}

@@ -5,7 +5,8 @@ import { isListedSymbol, SUPPORTED_CURRENCIES } from "./format.ts";
  * the UI. Each helper returns null (or undefined where the distinction matters)
  * rather than throwing, so a route can answer 400 without a try/catch.
  */
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+/** Canonical `#rrggbb` colour shape, shared by every colour input. */
+export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_CURRENCY = new Set<string>(Intl.supportedValuesOf("currency"));
 // Yahoo reports pence as GBp/GBX, which the formatters and FX conversion handle.

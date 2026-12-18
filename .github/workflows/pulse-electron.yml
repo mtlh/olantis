@@ -1,0 +1,80 @@
+name: Pulse (Electron, manual)
+
+# Manual Windows check for the Electron probe. The web gate lives in
+# pulse-baseline.yml + pulse-pr.yml; the probe cannot run on headless ubuntu
+# and never writes the CI baseline artifact. This builds the branch's web app
+# and Electron binary, serves the production web build locally, and audits the
+# probe action from a derived probe-only config against absolute budgets only
+# (no CI baseline is downloaded or updated). The probe's OLANTIS_ELECTRON_URL
+# is ${PULSE_BASE_URL}, so it loads the same local preview.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-electron-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  PULSE_VERSION: "0.4.0"
+  PULSE_BASE_URL: http://127.0.0.1:4173
+  WORKOS_COOKIE_PASSWORD: pulse-ci-local-preview-cookie-password-0123456789
+  WORKOS_CLIENT_ID: client_ci_local_preview_placeholder
+  WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+  NEXT_PUBLIC_WORKOS_REDIRECT_URI: http://127.0.0.1:4173/callback
+
+jobs:
+  electron:
+    name: Pulse (Electron + web, local build)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install Electron shell dependencies
+        run: npm --prefix electron ci --no-audit --no-fund
+      # `npm ci` does not always run electron's install script; make sure the
+      # binary the probe launches actually exists before pulse looks for it.
+      - name: Ensure Electron binary
+        shell: bash
+        run: node electron/node_modules/electron/install.js
+      - run: npm run build
+      - name: Prepare probe-only CI config
+        shell: bash
+        run: node scripts/pulse-electron-config.mjs
+      - name: Pulse doctor
+        shell: bash
+        env:
+          PULSE_ELECTRON_BINARY: ${{ github.workspace }}/electron/node_modules/electron/dist/electron.exe
+          PULSE_OLANTIS_ELECTRON_DIR: ${{ github.workspace }}/electron
+        run: npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" doctor -c .pulse-electron.json
+      - name: Pulse audit (Electron probe against local preview)
+        id: pulse
+        shell: bash
+        env:
+          PULSE_ELECTRON_BINARY: ${{ github.workspace }}/electron/node_modules/electron/dist/electron.exe
+          PULSE_OLANTIS_ELECTRON_DIR: ${{ github.workspace }}/electron
+        run: |
+          npx --yes "@mtlh/pulse-audit@$PULSE_VERSION" audit \
+            -c .pulse-electron.json \
+            --base-url "$PULSE_BASE_URL" \
+            --start "npm run start -- --hostname 127.0.0.1 --port 4173" \
+            --wait-for "$PULSE_BASE_URL/" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --github-output
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-electron-report
+          path: .pulse/report.html
+          if-no-files-found: ignore

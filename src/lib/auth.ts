@@ -1,7 +1,5 @@
 import { cookies } from "next/headers";
-import { newDemoSessionId, verifyDemoSessionToken } from "@/lib/demo-session";
-
-export { newDemoSessionId };
+import { verifyDemoSessionToken } from "@/lib/demo-session";
 
 /**
  * Demo mode is intentionally UNAUTHENTICATED by design — no sign-in, no
@@ -30,12 +28,6 @@ export function demoUserId(sessionId: string): string {
   return `${DEMO_USER_PREFIX}${sessionId}`;
 }
 
-/** Session id behind a valid signed demo cookie, or null. */
-export async function getDemoSessionId(): Promise<string | null> {
-  const jar = await cookies();
-  return verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
-}
-
 export async function getUserId(): Promise<string | null> {
   const jar = await cookies();
   const demoSession = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
@@ -52,17 +44,4 @@ export async function getUserId(): Promise<string | null> {
     /* not signed in / proxy not covering route */
   }
   return null;
-}
-
-/**
- * Resolve the caller identity, creating a demo session if one is needed.
- * Used by `/api/demo` which must be able to mint a session.
- */
-export async function requireUserId(): Promise<string | null> {
-  return getUserId();
-}
-
-/** Kept for call sites that need the old boolean shape. */
-export function isDemoUser(userId: string | null): boolean {
-  return isDemoUserId(userId);
 }

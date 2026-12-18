@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { brandIconSrc } from "@/lib/brands";
+import { useEffect } from "react";
 
 /**
  * Marks the browser has already been asked to fetch this session. Icon URLs are
@@ -69,8 +68,10 @@ type WarmupInput = {
  * hidden ones, so expanding a portfolio or opening a view no longer starts the
  * remote lookup at that moment.
  */
-export function useBrandIconWarmup({ providers, portfolios, holdings }: WarmupInput) {
-  const sources = useMemo(() => {
+function collectSources(
+  { providers, portfolios, holdings }: WarmupInput,
+  brandIconSrc: (subject: IconSubject) => string | null,
+): string[] {
     const out = new Set<string>();
     const providerNames = new Map<string, string>();
     // A provider whose mark the user replaced never renders remote artwork, so
@@ -97,13 +98,19 @@ export function useBrandIconWarmup({ providers, portfolios, holdings }: WarmupIn
       if (src) out.add(src);
     }
     return [...out];
-  }, [holdings, portfolios, providers]);
+}
 
+export function useBrandIconWarmup({ providers, portfolios, holdings }: WarmupInput) {
   useEffect(() => {
-    if (!sources.length) return;
     let cancelled = false;
+    // The brand table (~21KB of source data) only matters at idle, when the
+    // warm-up runs. Importing it lazily keeps it out of the initial chunk that
+    // first paint and hydration pay for; the marks still load on demand.
     const run = () => {
-      if (!cancelled) warmBrandIcons(sources);
+      if (cancelled) return;
+      void import("@/lib/brands").then(({ brandIconSrc }) => {
+        if (!cancelled) warmBrandIcons(collectSources({ providers, portfolios, holdings }, brandIconSrc));
+      }).catch(() => {});
     };
 
     const win = window as Omit<Window, "requestIdleCallback" | "cancelIdleCallback"> & {
@@ -121,5 +128,5 @@ export function useBrandIconWarmup({ providers, portfolios, holdings }: WarmupIn
       if (handle !== undefined) win.cancelIdleCallback?.(handle);
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [sources]);
+  }, [holdings, portfolios, providers]);
 }

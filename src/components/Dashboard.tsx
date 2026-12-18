@@ -1,6 +1,5 @@
 "use client";
-import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard } from "@/lib/store";
-import { Sidebar } from "./Sidebar";
+import { usePortfolios, useSnapshots, useAccounts, useTransactions, useProviders, useHoldings, useSettings, useDashboards, useWorkspaceBootstrap, type Account, type Holding, type Portfolio, type Provider, type SavedDashboard, type Snapshot } from "@/lib/store";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus, AlertTriangle } from "lucide-react";
@@ -12,10 +11,9 @@ import { usePortfolioOverviewInsights } from "@/components/dashboard/usePortfoli
 import { useStaleHoldings } from "@/components/dashboard/useStaleHoldings";
 import { useDashboardChartData } from "@/components/dashboard/useDashboardChartData";
 import { useAfterFirstPaint } from "@/components/dashboard/useAfterFirstPaint";
+import { useIdleReady } from "@/components/useIdleReady";
 import { DashboardGoalCard } from "@/components/dashboard/DashboardGoalCard";
-import { PortfolioInsightsSection } from "@/components/dashboard/PortfolioInsightsSection";
 import { PriceFreshnessCard } from "@/components/dashboard/PriceFreshnessCard";
-import { PortfolioTradeHistory } from "@/components/dashboard/PortfolioTradeHistory";
 import { usePortfolioAllocation, type AllocationMode } from "@/components/dashboard/usePortfolioAllocation";
 import { useHoldingViewData } from "@/components/dashboard/useHoldingViewData";
 import { EMPTY_SELECTION, useDashboardSelection } from "@/components/dashboard/useDashboardSelection";
@@ -23,359 +21,567 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 
 import { resolvePortfolioColor } from "@/lib/colors";
+import { useSidebarCollapsed, useSidebarWidth } from "@/lib/sidebar-layout";
+import {
+  AccountsBreakdownSkeleton,
+  AllocationCardSkeleton,
+  ChartCardSkeleton,
+  DrilldownTreeSkeleton,
+  HoldingsTableSkeleton,
+  InsightsSkeleton,
+  PageHeaderSkeleton,
+  PanelCardSkeleton,
+  RangeSelectorSkeleton,
+  SegmentedControlSkeleton,
+  SidebarSkeleton,
+  WatchlistPanelSkeleton,
+  type BreakdownSkeletonRow,
+} from "@/components/dashboard/OverviewSkeleton";
 import { usePalette } from "@/lib/palette";
-import { fmtPrice, holdingValueGBP, holdingCostGBP, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import { filterByRange, fmtPrice, holdingValueGBP, holdingCostGBP, holdingsCostGBP, holdingsValueGBP, lookupQuote, pctChange, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import { useRetirementPlan } from "@/lib/use-retirement-plan";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 import type { DashboardDraft } from "@/components/dashboard/DashboardCreatorDialog";
 import type { HoldingFormData } from "@/components/dashboard/HoldingDialog";
-import { MetricStripSkeleton } from "@/components/shared/MetricStrip";
+import { MetricSkeleton, MetricStrip, MetricStripSkeleton } from "@/components/shared/MetricStrip";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { SummaryHeaderSkeleton } from "@/components/shared/SummaryHeader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TradeRow } from "@/components/shared/TradeRow";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
 
 // Sections and dialogs that are not part of the default dashboard view each get
 // their own chunk, so the first paint of a workspace route never parses views it
 // does not show. The placeholders copy each section's stable frame (heading,
 // hairlines, card edges) so a late chunk cannot move what is already on screen.
+// The sidebar ships in its own chunk and only mounts at idle (see the
+// idleReady gate at the render site): its tree, search, dialogs and icon set
+// are the largest single block of hydration work on every workspace route,
+// and none of it is needed for the first paint of the page it frames. The
+// placeholder reserves the exact desktop width (and the mobile menu button's
+// fixed spot) so the late mount cannot shift layout.
+const Sidebar = dynamic(() => import("@/components/Sidebar").then((module) => module.Sidebar), { ssr: false, loading: () => <SidebarPlaceholder /> });
+const PortfolioInsightsSection = dynamic(() => import("@/components/dashboard/PortfolioInsightsSection").then((module) => module.PortfolioInsightsSection), { ssr: false, loading: () => <BelowFoldInsightsFallback /> });
+const PortfolioTradeHistory = dynamic(() => import("@/components/dashboard/PortfolioTradeHistory").then((module) => module.PortfolioTradeHistory), { ssr: false, loading: () => <TradeHistoryFallback /> });
 const SettingsView = dynamic(() => import("@/components/Settings").then((module) => module.SettingsView), { loading: () => <SettingsFallback /> });
 // Only one dashboard level renders at a time, so the account, provider and
 // holding trees (and the performance page) are split out of the overview chunk
 // and loaded when the user actually opens them.
 const PerformanceChart = dynamic(() => import("@/components/dashboard/PerformanceChart").then((module) => module.PerformanceChart), { loading: () => <PerformanceFallback /> });
 const IndividualDashboard = dynamic(() => import("@/components/dashboard/IndividualDashboard").then((module) => module.IndividualDashboard), { loading: () => <StockFallback /> });
-const AccountDashboard = dynamic(() => import("@/components/dashboard/AccountDashboard").then((module) => module.AccountDashboard), { loading: () => <ViewFallback /> });
-const ProviderDashboard = dynamic(() => import("@/components/dashboard/ProviderDashboard").then((module) => module.ProviderDashboard), { loading: () => <ViewFallback /> });
+const AccountDashboard = dynamic(() => import("@/components/dashboard/AccountDashboard").then((module) => module.AccountDashboard), { loading: () => <AccountFallback /> });
+const ProviderDashboard = dynamic(() => import("@/components/dashboard/ProviderDashboard").then((module) => module.ProviderDashboard), { loading: () => <ProviderFallback /> });
 // The portfolio level pulls in HoldingsTable, whose row-actions menu and sort
 // select are the only eager users of Base UI's menu/select primitives — and
 // those drag the whole floating-ui stack (~65KB gzip) into the first load.
 // The overview never shows a holdings table, so the level ships as its own
 // chunk like the account and provider drill-downs above.
-const PortfolioDashboard = dynamic(() => import("@/components/dashboard/PortfolioDashboard").then((module) => module.PortfolioDashboard), { loading: () => <ViewFallback /> });
+const PortfolioDashboard = dynamic(() => import("@/components/dashboard/PortfolioDashboard").then((module) => module.PortfolioDashboard), { loading: () => <PortfolioFallback /> });
 const HoldingsTable = dynamic(() => import("@/components/dashboard/HoldingsTable").then((module) => module.HoldingsTable), { loading: () => <HoldingsTableFallback /> });
 const WatchlistPanel = dynamic(() => import("@/components/WatchlistPanel").then((module) => module.WatchlistPanel), { loading: () => <WatchlistFallback /> });
 const GoalPanel = dynamic(() => import("@/components/GoalPanel").then((module) => module.GoalPanel), { loading: () => <GoalsFallback /> });
+const RetirementPanel = dynamic(() => import("@/components/RetirementPanel").then((module) => module.RetirementPanel), { loading: () => <RetirementFallback /> });
 const CreatePortfolioWizard = dynamic(() => import("@/components/CreatePortfolioWizard").then((module) => module.CreatePortfolioWizard), { ssr: false, loading: () => <WizardFallback /> });
 const HoldingDialog = dynamic(() => import("@/components/dashboard/HoldingDialog").then((module) => module.HoldingDialog), { ssr: false });
 const TradeDialog = dynamic(() => import("@/components/TradeDialog").then((module) => module.TradeDialog), { ssr: false });
 const AssignHoldingDialog = dynamic(() => import("@/components/dashboard/AssignHoldingDialog").then((module) => module.AssignHoldingDialog), { ssr: false });
 const EditPortfolioDialog = dynamic(() => import("@/components/dashboard/EditPortfolioDialog").then((module) => module.EditPortfolioDialog), { ssr: false });
 const DashboardCreatorDialog = dynamic(() => import("@/components/dashboard/DashboardCreatorDialog").then((module) => module.DashboardCreatorDialog), { ssr: false });
-const CustomDashboardView = dynamic(() => import("@/components/dashboard/CustomDashboard").then((module) => module.CustomDashboard), { loading: () => <ViewFallback /> });
-const CustomDashboardHome = dynamic(() => import("@/components/dashboard/CustomDashboardHome").then((module) => module.CustomDashboardHome), { loading: () => <ViewFallback /> });
+const CustomDashboardView = dynamic(() => import("@/components/dashboard/CustomDashboard").then((module) => module.CustomDashboard), { loading: () => <CustomDashboardFallback /> });
+const CustomDashboardHome = dynamic(() => import("@/components/dashboard/CustomDashboardHome").then((module) => module.CustomDashboardHome), { loading: () => <DashboardsHomeFallback /> });
 const DeleteConfirmationDialog = dynamic(() => import("@/components/dashboard/shared/DeleteConfirmationDialog").then((module) => module.DeleteConfirmationDialog), { ssr: false });
 // Recharts pulls ~100KB+ into the critical bundle. The overview and
 // portfolio charts load after first paint; the fallbacks below keep their
 // panel frames stable so nothing shifts when the chunk lands.
-const ValueTimeChart = dynamic(() => import("@/components/dashboard/ValueTimeChart").then((module) => ({ default: module.ValueTimeChart })), { ssr: false, loading: () => <ChartFallback /> });
-const AllocationCard = dynamic(() => import("@/components/dashboard/shared/AllocationCard").then((module) => ({ default: module.AllocationCard })), { ssr: false, loading: () => <AllocationFallback /> });
+const loadValueTimeChart = () => import("@/components/dashboard/ValueTimeChart").then((module) => ({ default: module.ValueTimeChart }));
+const ValueTimeChart = dynamic(loadValueTimeChart, { ssr: false, loading: () => <ChartFallback /> });
+const PortfolioValueTimeChart = dynamic(loadValueTimeChart, { ssr: false, loading: () => <ChartCardSkeleton showSeriesToggle={false} className="lg:col-span-3" /> });
+const loadAllocationCard = () => import("@/components/dashboard/shared/AllocationCard").then((module) => ({ default: module.AllocationCard }));
+const AllocationCard = dynamic(loadAllocationCard, { ssr: false, loading: () => <AllocationFallback /> });
+const PortfolioAllocationCard = dynamic(loadAllocationCard, { ssr: false, loading: () => <AllocationFallback fillsCard /> });
 const AccountBreakdownCard = dynamic(() => import("@/components/dashboard/AccountBreakdownCard").then((module) => ({ default: module.AccountBreakdownCard })), { ssr: false, loading: () => <BreakdownFallback /> });
 
-// Shared metric-band frame: every dashboard level leads with a label/value/sub
-// strip between hairlines, so one placeholder covers the overview, account,
-// provider and performance headers.
+// Shared summary frame: every dashboard level leads with the hero value and
+// its side metrics (SummaryHeader), so one placeholder covers the overview,
+// account, provider and portfolio headers. Performance keeps its own
+// MetricStrip band below.
 
 // Overview chart/allocation/breakdown chunks load after first paint. Each
-// fallback mirrors its card's stable frame (hairlines, panel edges, header
-// row) so a late chunk cannot shift what is already on screen.
+// fallback uses the same outer frame and type classes as its real card (see
+// OverviewSkeleton), so a late chunk cannot shift what is already on screen.
 function ChartFallback() {
-  return (
-    <div className="panel p-4" aria-busy="true">
-      <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-        <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
-      </div>
-      <Skeleton className="mt-4 h-[320px] w-full bg-white/[0.04]" />
-    </div>
-  );
+  return <ChartCardSkeleton className="lg:col-span-2" />;
 }
 
-function AllocationFallback() {
-  return (
-    <div className="panel flex flex-col p-4" aria-busy="true">
-      <div className="flex items-center justify-between gap-2">
-        <Skeleton className="h-5 w-24 bg-white/[0.05]" />
-        <Skeleton className="h-7 w-44 rounded-full bg-white/[0.04]" />
-      </div>
-      <Skeleton className="mx-auto mt-4 h-[180px] w-[180px] rounded-full bg-white/[0.04]" />
-      <div className="mt-4 space-y-2">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3">
-            <Skeleton className="h-3.5 w-28 bg-white/[0.04]" />
-            <Skeleton className="h-3.5 w-12 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+function AllocationFallback({ rows, fillsCard = false }: { rows?: number; fillsCard?: boolean } = {}) {
+  return <AllocationCardSkeleton rowCount={rows} fillsCard={fillsCard} />;
 }
 
 function BreakdownFallback() {
+  return <AccountsBreakdownSkeleton />;
+}
+
+function buildBreakdownSkeletonRows(
+  accounts: Account[],
+  providers: Provider[],
+  portfolios: Portfolio[],
+  directHoldings: Holding[],
+): BreakdownSkeletonRow[] {
+  // Same child rows AccountBreakdownCard will paint: one per provider, one per
+  // provider-less portfolio, plus at most one "Direct holdings" row per account
+  // when it has ungrouped direct holdings.
+  const children = new Map(accounts.map((account) => [account.id, [] as string[]]));
+  const pushChild = (accountId: string | null | undefined, childId: string) => {
+    if (!accountId) return;
+    children.get(accountId)?.push(childId);
+  };
+  for (const provider of providers) pushChild(provider.accountId, provider.id);
+  for (const portfolio of portfolios) {
+    if (!portfolio.providerId) pushChild(portfolio.accountId, portfolio.id);
+  }
+  const directAccounts = new Set<string>();
+  for (const holding of directHoldings) {
+    if (holding.portfolioId || holding.providerId || !holding.accountId) continue;
+    if (directAccounts.has(holding.accountId)) continue;
+    directAccounts.add(holding.accountId);
+    pushChild(holding.accountId, `${holding.accountId}:direct`);
+  }
+  return accounts.map((account) => ({ id: account.id, childIds: children.get(account.id) ?? [] }));
+}
+
+function SidebarPlaceholder() {
+  // Same stored width/collapsed choice the real sidebar will mount with, so
+  // the deferred chunk never pushes the workspace sideways when it lands.
+  const { width } = useSidebarWidth();
+  const { collapsed } = useSidebarCollapsed();
+  return <SidebarSkeleton width={width} collapsed={collapsed} />;
+}
+
+const DRILLDOWN_SUMMARY_METRICS = [
+  { pill: true },
+  { pill: true, sub: true },
+  { pill: false, sub: true },
+] as const;
+
+function DrilldownFallbackHeader({ provider = false }: { provider?: boolean }) {
   return (
-    <section className="min-w-0 xl:col-span-2 xl:pr-8" aria-busy="true">
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-        <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-      </div>
-      <div className="border-y border-white/[0.06]">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3.5 last:border-b-0">
-            <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-            <Skeleton className="h-4 w-16 bg-white/[0.05]" />
-          </div>
-        ))}
-      </div>
-    </section>
+    <PageHeaderSkeleton
+      titleWidth="w-40"
+      icon={provider ? <Skeleton className="h-6 w-6 rounded-lg bg-white/5" /> : undefined}
+      description={<InlineSkeleton className="h-[0.75em] w-48 bg-white/5" />}
+      mobileDescription={<InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />}
+      below={provider ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-[11px] text-zinc-500">
+            <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
+          </span>
+          <Skeleton className="h-[23px] w-28 rounded-full border border-white/10 bg-white/[0.04]" />
+          <Skeleton className="h-[23px] w-24 rounded-full border border-white/10 bg-white/[0.04]" />
+        </div>
+      ) : undefined}
+      actions={
+        <>
+          <Skeleton className="h-7 w-12 rounded-full bg-white/[0.05]" />
+          <Skeleton className="h-7 w-32 rounded-full bg-white/[0.09]" />
+          <Skeleton className="h-7 w-9 rounded-full bg-white/[0.05] sm:w-20" />
+        </>
+      }
+    />
   );
 }
 
-// Account and provider drill-downs: back link + title/actions, the metric band,
-// a chart/allocation row and the providers/portfolios tree.
-function ViewFallback() {
+// Account drill-down: header, metric band, chart/allocation row and tree.
+function AccountFallback() {
   return (
     <div className="space-y-6" aria-busy="true">
-      <div>
-        <Skeleton className="h-4 w-24 bg-white/[0.04]" />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <Skeleton className="h-7 w-48 bg-white/[0.09]" />
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-7 w-16 rounded-full bg-white/[0.05]" />
-            <Skeleton className="h-7 w-32 rounded-full bg-white/[0.08]" />
-            <Skeleton className="h-7 w-20 rounded-full bg-white/[0.05]" />
-          </div>
-        </div>
-        <Skeleton className="mt-2 h-4 w-56 bg-white/[0.05]" />
-      </div>
-
-      <MetricStripSkeleton />
-
+      <DrilldownFallbackHeader />
+      <SummaryHeaderSkeleton metrics={DRILLDOWN_SUMMARY_METRICS} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <Skeleton className="h-[400px] rounded-[1.25rem] bg-white/[0.03] lg:col-span-3" />
-        <Skeleton className="h-[400px] rounded-[1.25rem] bg-white/[0.03] lg:col-span-2" />
+        <ChartCardSkeleton showSeriesToggle={false} className="min-w-0 lg:col-span-3" />
+        <div className="min-w-0 lg:col-span-2">
+          <AllocationCardSkeleton showModeSelector={false} fillsCard />
+        </div>
       </div>
+      <section>
+        <SectionHeading title={<InlineSkeleton className="h-[0.8em] w-40 bg-white/5" />} />
+        <DrilldownTreeSkeleton />
+      </section>
+    </div>
+  );
+}
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3 pb-3">
-          <Skeleton className="h-5 w-40 bg-white/[0.05]" />
+// Provider drill-down: same skeleton as an account plus the included-holdings row.
+function ProviderFallback() {
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <DrilldownFallbackHeader provider />
+      <SummaryHeaderSkeleton metrics={DRILLDOWN_SUMMARY_METRICS} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <ChartCardSkeleton showSeriesToggle={false} className="min-w-0 lg:col-span-3" />
+        <div className="min-w-0 lg:col-span-2">
+          <AllocationCardSkeleton showModeSelector={false} fillsCard />
         </div>
-        <div className="border-y border-white/[0.06]">
-          {[1, 2, 3].map((index) => (
-            <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-4 last:border-b-0">
-              <div className="flex items-center gap-2.5">
-                <Skeleton className="h-7 w-7 rounded-lg bg-white/[0.05]" />
-                <Skeleton className="h-4 w-36 bg-white/[0.05]" />
-              </div>
-              <Skeleton className="h-4 w-20 bg-white/[0.05]" />
-            </div>
-          ))}
+      </div>
+      <section>
+        <SectionHeading title={<InlineSkeleton className="h-[0.8em] w-40 bg-white/5" />} />
+        <DrilldownTreeSkeleton />
+      </section>
+    </div>
+  );
+}
+
+// Portfolio drill-down: header, two metric cells, chart + allocation, holdings
+// table and trade history — the same children PortfolioDashboard renders.
+function PortfolioFallback() {
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <PageHeaderSkeleton
+        titleWidth="w-40"
+        icon={<Skeleton className="h-6 w-6 rounded-lg bg-white/5" />}
+        titleAdornment={<InlineSkeleton className="h-[0.75em] w-16 bg-white/5" />}
+        actions={
+          <>
+            <Skeleton className="h-7 w-7 rounded-full bg-white/[0.05]" />
+            <Skeleton className="h-7 w-32 rounded-full bg-white/[0.09]" />
+            <Skeleton className="h-7 w-9 rounded-full bg-white/[0.05] sm:w-20" />
+          </>
+        }
+      />
+      <SummaryHeaderSkeleton metrics={[{ pill: true }, { pill: false, sub: true }]} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <ChartCardSkeleton showSeriesToggle={false} className="lg:col-span-3" />
+        <div className="min-w-0 lg:col-span-2">
+          <AllocationCardSkeleton fillsCard />
         </div>
+      </div>
+      <HoldingsTableSkeleton />
+      <TradeHistoryFallback />
+    </div>
+  );
+}
+
+const DASHBOARD_HOME_CARD_SLOTS = ["dashboard-card-1", "dashboard-card-2", "dashboard-card-3"] as const;
+const CUSTOM_WIDGET_SLOTS = ["widget-1", "widget-2", "widget-3", "widget-4"] as const;
+
+function DashboardsHomeFallback() {
+  return (
+    <div className="space-y-5" aria-busy="true">
+      <PageHeaderSkeleton
+        titleWidth="w-32"
+        description={<InlineSkeleton className="h-[0.75em] w-80 max-w-full bg-white/[0.05]" />}
+        actions={<Skeleton className="h-7 w-36 rounded-full bg-white/[0.09]" />}
+      />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {DASHBOARD_HOME_CARD_SLOTS.map((slot) => (
+          <Skeleton key={slot} className="min-h-44 rounded-2xl bg-white/[0.04]" />
+        ))}
       </div>
     </div>
   );
 }
 
-// Portfolio holdings: heading row with search/sort/CSV controls, then table
-// rows with the same column rhythm, so the deferred chunk cannot move the
-// chart and metric band above it.
-function HoldingsTableFallback() {
+function CustomDashboardFallback() {
   return (
-    <section aria-busy="true" aria-label="Loading holdings">
-      <div className="flex flex-wrap items-baseline justify-between gap-3 pb-3">
-        <Skeleton className="h-5 w-24 bg-white/[0.05]" />
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-8 w-44 rounded-lg bg-white/[0.04]" />
-          <Skeleton className="h-8 w-28 rounded-lg bg-white/[0.04]" />
-          <Skeleton className="h-8 w-20 rounded-lg bg-white/[0.04]" />
-        </div>
-      </div>
-      <div className="border-y border-white/[0.06]">
-        {[1, 2, 3, 4].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3.5 last:border-b-0">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-8 w-8 rounded-full bg-white/[0.05]" />
-              <div>
-                <Skeleton className="h-4 w-20 bg-white/[0.05]" />
-                <Skeleton className="mt-1 h-3 w-32 bg-white/[0.04]" />
-              </div>
-            </div>
-            <Skeleton className="h-4 w-16 bg-white/[0.05]" />
+    <div className="space-y-5" aria-busy="true">
+      <PageHeaderSkeleton
+        titleWidth="w-40"
+        description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Skeleton className="h-1.5 w-1.5 rounded-full bg-white/[0.04]" />
+            <InlineSkeleton className="h-[0.75em] w-16 bg-white/[0.05]" />
+            <span className="text-zinc-600">·</span>
+            <InlineSkeleton className="h-[0.75em] w-24 bg-white/[0.05]" />
+          </span>
+        }
+        actions={
+          <>
+            <Skeleton className="h-7 w-28 rounded-lg bg-white/[0.05]" />
+            <Skeleton className="h-7 w-20 rounded-lg bg-white/[0.05]" />
+          </>
+        }
+      />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {CUSTOM_WIDGET_SLOTS.map((slot) => (
+          <div key={slot} className="panel min-w-0 overflow-hidden p-5">
+            <Skeleton className="h-[200px] w-full bg-white/[0.04]" />
           </div>
         ))}
       </div>
-    </section>
+    </div>
   );
+}
+
+// Portfolio holdings: shared table skeleton using the real table primitives.
+function HoldingsTableFallback() {
+  return <HoldingsTableSkeleton />;
 }
 
 // Performance keeps a viewport-tall chart card, so its placeholder has to grow
 // with the section instead of using the fixed drill-down chart height.
 function PerformanceFallback() {
   return (
-    <div className="flex min-h-[calc(100vh-7rem)] flex-col gap-6" aria-busy="true">
-      <header>
-        <Skeleton className="h-7 w-48 bg-white/[0.09]" />
-        <Skeleton className="mt-2 h-4 w-80 max-w-full bg-white/[0.05]" />
-      </header>
+    <div className="flex min-h-[calc(100vh-6.5rem)] flex-col gap-5" aria-busy="true">
+      <PageHeaderSkeleton
+        titleWidth="w-40"
+        description={<InlineSkeleton className="h-[0.75em] w-72 max-w-full bg-white/[0.05]" />}
+      />
 
-      <MetricStripSkeleton />
+      <MetricStripSkeleton variant="performance" />
 
-      <div className="panel flex flex-1 flex-col p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-          <div className="flex items-center gap-1">
-            <Skeleton className="h-8 w-28 rounded-lg bg-white/[0.04]" />
-            <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
-          </div>
-        </div>
-        <Skeleton className="mt-4 h-[340px] w-full bg-white/[0.04] sm:h-[420px] lg:h-[480px]" />
-        <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1.5">
-          {[1, 2, 3].map((index) => (
-            <Skeleton key={index} className="h-5 w-20 rounded-full bg-white/[0.04]" />
-          ))}
-        </div>
-      </div>
+      <PanelCardSkeleton
+        titleWidth="w-40"
+        controls={<RangeSelectorSkeleton />}
+        controlsClassName="flex flex-wrap items-center gap-1"
+        className="flex flex-1 flex-col overflow-hidden"
+        contentClassName="flex flex-1 flex-col"
+      >
+        <Skeleton className="h-[340px] w-full shrink-0 bg-white/[0.04] sm:h-[420px] lg:h-[480px]" />
+      </PanelCardSkeleton>
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3 pb-2">
-          <Skeleton className="h-5 w-20 bg-white/[0.05]" />
-          <Skeleton className="h-3 w-24 bg-white/[0.04]" />
-        </div>
-        <div className="border-y border-white/[0.06]">
-          {[1, 2, 3].map((index) => (
-            <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3 last:border-b-0">
-              <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-              <Skeleton className="h-4 w-16 bg-white/[0.05]" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <p className="text-xs leading-relaxed text-zinc-400">
+        <InlineSkeleton className="h-[0.75em] w-full max-w-3xl bg-white/[0.04]" />
+      </p>
     </div>
   );
 }
 
-// Individual holding: brand + ticker header, five metrics, chart and trades.
+// Individual holding: brand + ticker header, the summary hero, chart and trades.
 function StockFallback() {
   return (
     <div className="space-y-6" aria-busy="true">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-8 w-8 rounded-full bg-white/[0.05]" />
-            <Skeleton className="h-7 w-24 bg-white/[0.09]" />
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <Skeleton className="h-3.5 w-40 bg-white/[0.05]" />
+      <PageHeaderSkeleton
+        titleWidth="w-32"
+        icon={<Skeleton className="h-7 w-7 rounded-full bg-white/[0.05]" />}
+        description={
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <InlineSkeleton className="h-[0.75em] w-40 bg-white/[0.05]" />
             <Skeleton className="h-5 w-16 rounded-full bg-white/[0.04]" />
             <Skeleton className="h-5 w-20 rounded-full bg-white/[0.04]" />
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Skeleton className="h-7 w-20 rounded-full bg-white/[0.08]" />
-          <Skeleton className="h-7 w-20 rounded-full bg-white/[0.05]" />
-          <Skeleton className="h-7 w-20 rounded-full bg-white/[0.05]" />
-        </div>
-      </div>
+        }
+        actions={
+          <>
+            <Skeleton className="h-7 w-16 rounded-full bg-white/[0.09]" />
+            <Skeleton className="h-7 w-16 rounded-full bg-white/[0.05]" />
+            <Skeleton className="h-7 w-32 rounded-full bg-white/[0.05]" />
+            <Skeleton className="h-7 w-7 rounded-full bg-white/[0.05]" />
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-7 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] lg:gap-0 lg:py-7">
-        <div className="col-span-2 lg:col-span-1 lg:pr-6">
-          <Skeleton className="h-2.5 w-16 bg-white/[0.05]" />
-          <Skeleton className="mt-2 h-[38px] w-28 bg-white/[0.09] sm:h-[42px]" />
-          <Skeleton className="mt-2 h-2.5 w-24 bg-white/[0.04]" />
-        </div>
-        {[1, 2, 3, 4].map((index) => (
-          <div key={index} className="lg:border-l lg:border-white/[0.06] lg:px-6">
-            <Skeleton className="h-2.5 w-16 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-7 w-20 bg-white/[0.05] sm:h-8" />
-            <Skeleton className="mt-2 h-2.5 w-16 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
+      <SummaryHeaderSkeleton
+        metrics={[{ pill: true }, { pill: false, sub: true }, { pill: false, sub: true }, { pill: true, sub: true }]}
+      />
 
-      <Skeleton className="h-[400px] w-full rounded-[1.25rem] bg-white/[0.03]" />
+      <div className="flex flex-col gap-6">
+        <ChartCardSkeleton showSeriesToggle={false} chartHeightClassName="h-[320px] sm:h-[420px]" />
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-          <Skeleton className="h-5 w-16 bg-white/[0.05]" />
-          <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-        </div>
-        <div className="border-b border-white/[0.06] py-6">
-          <Skeleton className="h-4 w-64 bg-white/[0.04]" />
-        </div>
+        <section className="min-w-0">
+          <SectionHeading
+            title={<InlineSkeleton className="h-[0.8em] w-16 bg-white/[0.05]" />}
+            meta={<InlineSkeleton className="h-[0.8em] w-16 bg-white/[0.04]" />}
+            divider
+            spacing="tight"
+          />
+          <EmptyState
+            bordered="top"
+            size="sm"
+            className="border-b border-white/[0.06]"
+            title={<InlineSkeleton className="h-[0.8em] w-64 max-w-full bg-white/[0.04]" />}
+          />
+        </section>
       </div>
     </div>
   );
 }
 
+const SETTINGS_PREFERENCE_ROWS = [
+  { id: "currency", hint: true, kind: "select" },
+  { id: "date-format", hint: false, kind: "select" },
+  { id: "chart-range", hint: true, kind: "range" },
+  { id: "trade-markers", hint: true, kind: "toggle" },
+  { id: "custom-dashboards", hint: true, kind: "toggle" },
+] as const;
+const SETTINGS_ENTITY_SLOTS = ["entity-1", "entity-2", "entity-3"] as const;
+const SETTINGS_SWATCH_SLOTS = ["swatch-1", "swatch-2", "swatch-3", "swatch-4", "swatch-5", "swatch-6"] as const;
+const SETTINGS_TINT_SLOTS = ["tint-1", "tint-2", "tint-3", "tint-4"] as const;
+const PALETTE_CHIP_SLOTS = ["chip-1", "chip-2", "chip-3", "chip-4", "chip-5", "chip-6"] as const;
+
 function SettingsFallback() {
   return (
-    <section className="space-y-6 pb-16 xl:pb-0" aria-busy="true">
-      <h1 className="text-[28px] font-semibold leading-none tracking-tight text-white">Settings</h1>
+    <section className="space-y-5 pb-16 xl:pb-0" aria-busy="true">
+      <PageHeaderSkeleton titleWidth="w-24" />
 
-      <div className="grid grid-cols-2 gap-x-6 gap-y-6 border-y border-white/[0.06] py-6 sm:grid-cols-4 sm:gap-x-0">
-        {[1, 2, 3, 4].map((index) => (
-          <div key={index} className={index === 1 ? "sm:pr-8" : "sm:border-l sm:border-white/[0.06] sm:pl-8"}>
-            <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-8 w-16 bg-white/[0.07]" />
-          </div>
-        ))}
-      </div>
+      <MetricStripSkeleton variant="settings" />
 
       <div className="divide-y divide-white/[0.06] border-b border-white/[0.06]">
         <section className="py-6">
-          <Skeleton className="h-5 w-28 bg-white/[0.05]" />
+          <SectionHeading title={<InlineSkeleton className="h-[0.8em] w-28 bg-white/[0.05]" />} spacing="none" />
           <div className="mt-4 divide-y divide-white/[0.05]">
-            {[1, 2, 3, 4].map((index) => (
-              <div key={index} className="grid gap-2 py-3.5 first:pt-0 md:grid-cols-[minmax(0,1fr)_15rem] md:items-center md:gap-8">
+            {SETTINGS_PREFERENCE_ROWS.map((row, index) => (
+              <div
+                key={row.id}
+                className={`grid gap-2 md:grid-cols-[minmax(0,1fr)_15rem] md:items-center md:gap-8 ${
+                  index === 0
+                    ? "py-3.5 pt-0"
+                    : index === SETTINGS_PREFERENCE_ROWS.length - 1
+                      ? "py-3.5 pb-0"
+                      : "py-3.5"
+                }`}
+              >
                 <div>
-                  <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-                  <Skeleton className="mt-0.5 h-3 w-48 bg-white/[0.04]" />
+                  {row.kind === "select" ? (
+                    <div className="flex items-center gap-2 text-sm leading-none font-medium">
+                      <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.05]" />
+                    </div>
+                  ) : (
+                    <p className="text-sm font-medium text-zinc-200">
+                      <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.05]" />
+                    </p>
+                  )}
+                  {row.hint && (
+                    <p className="mt-0.5 text-[11px] text-zinc-400">
+                      <InlineSkeleton className="h-[0.8em] w-48 bg-white/[0.04]" />
+                    </p>
+                  )}
                 </div>
-                <Skeleton className="h-8 w-full rounded-lg bg-white/[0.04]" />
+                {row.kind === "select" ? (
+                  <Skeleton className="h-8 w-full rounded-lg bg-white/[0.04]" />
+                ) : row.kind === "range" ? (
+                  <SegmentedControlSkeleton width="w-[9.75rem]" className="md:justify-self-end" />
+                ) : (
+                  <SegmentedControlSkeleton width="w-[5.5rem]" className="md:justify-self-end" />
+                )}
               </div>
             ))}
           </div>
         </section>
 
         <div className="py-6">
-          <div className="flex items-center justify-between gap-4">
-            <Skeleton className="h-5 w-32 bg-white/[0.05]" />
-            <Skeleton className="h-4 w-4 bg-white/[0.04]" />
+          <div className="flex cursor-pointer list-none items-center justify-between gap-4">
+            <span className="text-sm font-medium text-white">
+              <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.05]" />
+            </span>
+            <Skeleton className="h-4 w-4 shrink-0 rounded bg-white/[0.04]" />
           </div>
           <div className="grid gap-6 pt-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10">
-            <div>
-              <Skeleton className="h-8 w-64 rounded-full bg-white/[0.04]" />
-              <Skeleton className="mt-3 h-3 w-72 bg-white/[0.04]" />
+            <div className="min-w-0">
+              <SegmentedControlSkeleton width="w-full sm:w-64" innerHeight="h-[25px]" />
+              <p className="mt-3 text-[11px] text-zinc-400">
+                <InlineSkeleton className="h-[0.8em] w-full max-w-md bg-white/[0.04]" />
+              </p>
               <div className="mt-3 divide-y divide-white/[0.05] border-t border-white/[0.05]">
-                {[1, 2, 3].map((index) => (
-                  <div key={index} className="py-4">
-                    <Skeleton className="h-4 w-40 bg-white/[0.05]" />
-                    <Skeleton className="mt-2.5 h-7 w-56 bg-white/[0.04]" />
+                {SETTINGS_ENTITY_SLOTS.map((slot) => (
+                  <div key={slot} className="py-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Skeleton className="size-7 shrink-0 rounded-lg bg-white/5" />
+                        <span className="truncate text-sm font-medium text-white">
+                          <InlineSkeleton className="h-[0.8em] w-32 bg-white/5" />
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Skeleton className="h-6 w-14 rounded-full bg-white/[0.04]" />
+                        <Skeleton className="h-6 w-16 rounded-full bg-white/[0.04]" />
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {SETTINGS_SWATCH_SLOTS.map((swatch) => (
+                        <Skeleton key={swatch} className="h-7 w-7 rounded-full bg-white/5" />
+                      ))}
+                      <div className="ml-1 hidden items-center gap-1.5 border-l border-white/[0.08] pl-2.5 sm:flex">
+                        {SETTINGS_TINT_SLOTS.map((tint) => (
+                          <Skeleton key={tint} className="h-6 w-6 rounded-full bg-white/[0.04]" />
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
-            <Skeleton className="hidden h-[300px] rounded-[1.25rem] bg-white/[0.03] xl:block" />
-          </div>
-        </div>
-
-        <div className="py-6">
-          <div className="flex items-center justify-between gap-4">
-            <Skeleton className="h-5 w-28 bg-white/[0.05]" />
-            <Skeleton className="h-4 w-4 bg-white/[0.04]" />
+            <div className="min-w-0 xl:self-start">
+              <AllocationCardSkeleton showModeSelector={false} rowCount={3} />
+            </div>
           </div>
         </div>
 
         <section className="py-6">
-          <Skeleton className="h-5 w-32 bg-white/[0.05]" />
+          <SectionHeading title={<InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.05]" />} spacing="none" />
           <div className="mt-4 divide-y divide-white/[0.05]">
-            {[1, 2].map((index) => (
-              <div key={index} className="flex items-center justify-between gap-6 py-3.5 first:pt-0">
-                <div>
-                  <Skeleton className="h-4 w-36 bg-white/[0.05]" />
-                  <Skeleton className="mt-0.5 h-3 w-52 bg-white/[0.04]" />
-                </div>
-                <Skeleton className="h-7 w-28 rounded-full bg-white/[0.04]" />
+            <div className="flex flex-col gap-3 py-3.5 pt-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+              <div>
+                <p className="text-sm text-zinc-200">
+                  <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.05]" />
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  <InlineSkeleton className="h-[0.8em] w-56 bg-white/[0.04]" />
+                </p>
               </div>
+              <Skeleton className="h-7 w-28 rounded-full bg-white/[0.04]" />
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3.5">
+              <div>
+                <p className="text-sm text-zinc-200">
+                  <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.05]" />
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  <InlineSkeleton className="h-[0.8em] w-56 bg-white/[0.04]" />
+                </p>
+              </div>
+              <Skeleton className="h-4 w-4 shrink-0 rounded bg-white/[0.04]" />
+            </div>
+            <div className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+              <div>
+                <p className="text-sm text-zinc-200">
+                  <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.05]" />
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  <InlineSkeleton className="h-[0.8em] w-64 bg-white/[0.04]" />
+                </p>
+              </div>
+              <Skeleton className="h-7 w-28 rounded-full bg-white/[0.04]" />
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3.5">
+              <div>
+                <p className="text-sm font-medium">
+                  <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.05]" />
+                </p>
+                <p className="mt-0.5 text-[11px]">
+                  <InlineSkeleton className="h-[0.8em] w-48 bg-white/[0.04]" />
+                </p>
+              </div>
+              <Skeleton className="h-4 w-4 shrink-0 rounded bg-white/[0.04]" />
+            </div>
+          </div>
+        </section>
+
+        <section className="py-6">
+          <SectionHeading
+            title={<InlineSkeleton className="h-[0.8em] w-20 bg-white/[0.05]" />}
+            meta={<InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.04]" />}
+            spacing="none"
+            action={<Skeleton className="h-6 w-32 rounded-full bg-white/[0.04]" />}
+          />
+          <p className="mt-1 text-[11px] text-zinc-400">
+            <InlineSkeleton className="h-[0.8em] w-80 max-w-full bg-white/[0.04]" />
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {PALETTE_CHIP_SLOTS.map((chip) => (
+              <Skeleton key={chip} className="h-[34px] w-24 rounded-full bg-white/[0.04]" />
             ))}
+          </div>
+          <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Skeleton className="h-8 w-8 shrink-0 rounded-lg bg-white/5" />
+              <Skeleton className="h-8 w-full rounded-lg bg-white/[0.04] sm:w-44" />
+              <Skeleton className="h-8 w-full rounded-lg bg-white/[0.04] sm:w-32" />
+              <Skeleton className="h-8 w-28 rounded-full bg-white/[0.04]" />
+            </div>
+            <p className="mt-2 text-[11px] text-zinc-400">
+              <InlineSkeleton className="h-[0.8em] w-72 max-w-full bg-white/[0.04]" />
+            </p>
           </div>
         </section>
       </div>
@@ -384,128 +590,232 @@ function SettingsFallback() {
 }
 
 function WatchlistFallback() {
+  return <WatchlistPanelSkeleton />;
+}
+
+const RETIREMENT_STAT_SLOTS = ["stat-1", "stat-2", "stat-3"] as const;
+const RETIREMENT_INCOME_ROW_SLOTS = ["income-1", "income-2", "income-3"] as const;
+const RETIREMENT_FOOTER_SLOTS = ["footer-1", "footer-2", "footer-3"] as const;
+const RETIREMENT_LEGEND_SLOTS = ["legend-1", "legend-2", "legend-3"] as const;
+const RETIREMENT_INSIGHT_SLOTS = ["insight-1", "insight-2", "insight-3", "insight-4"] as const;
+const RETIREMENT_SCENARIO_SLOTS = ["scenario-1", "scenario-2", "scenario-3"] as const;
+
+function RetirementFallback() {
   return (
-    <div className="space-y-6" aria-busy="true">
-      <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:grid-cols-[1.6fr_1fr_1fr] lg:gap-0 lg:py-7">
-        <div className="col-span-2 lg:col-span-1 lg:pr-8">
-          <Skeleton className="h-2.5 w-24 bg-white/[0.05]" />
-          <Skeleton className="mt-2 h-[38px] w-28 bg-white/[0.09] sm:h-[42px]" />
-          <Skeleton className="mt-2 h-2.5 w-28 bg-white/[0.04]" />
-        </div>
-        {[1, 2].map((index) => (
-          <div key={index} className="lg:border-l lg:border-white/[0.06] lg:px-8">
-            <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-6 w-16 bg-white/[0.07]" />
-            <Skeleton className="mt-2 h-2.5 w-20 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:gap-0">
-        <section className="min-w-0 xl:pr-8">
-          <div className="flex items-baseline justify-between gap-3 pb-3">
-            <Skeleton className="h-5 w-16 bg-white/[0.05]" />
-            <Skeleton className="h-3 w-14 bg-white/[0.04]" />
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-8 min-w-0 flex-1 rounded-lg bg-white/[0.04]" />
-            <Skeleton className="h-8 w-8 shrink-0 rounded-lg bg-white/[0.04]" />
-          </div>
-          <div className="mt-4 border-t border-white/[0.06]">
-            {[1, 2, 3].map((index) => (
-              <div key={index} className="flex items-center gap-3 border-b border-white/[0.05] px-1 py-3">
-                <Skeleton className="h-9 w-9 shrink-0 rounded-full bg-white/[0.04]" />
-                <div className="min-w-0 flex-1">
-                  <Skeleton className="h-3.5 w-32 bg-white/[0.05]" />
-                  <Skeleton className="mt-1 h-2.5 w-20 bg-white/[0.04]" />
-                </div>
-                <Skeleton className="h-3.5 w-16 bg-white/[0.05]" />
+    <div className="space-y-8" aria-busy="true">
+      <section aria-hidden="true" className="border-y border-white/[0.06] py-4">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10">
+          <div className="col-span-2 min-w-0 lg:col-span-1">
+            <p className="text-[11px] text-zinc-500">
+              <InlineSkeleton className="h-[0.75em] w-44 bg-white/[0.05]" />
+            </p>
+            <div className="mt-2 w-full max-w-md">
+              <p className="text-[28px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[32px]">
+                <InlineSkeleton className="h-[1em] w-44 bg-white/[0.07]" />
+              </p>
+              <div className="mt-3 flex h-1 w-full min-w-40 overflow-hidden rounded-full bg-white/[0.07]">
+                <Skeleton className="h-full w-2/3 bg-white/[0.05]" />
               </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="min-w-0 xl:border-l xl:border-white/[0.06] xl:pl-8">
-          <div className="panel p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-                <Skeleton className="mt-1 h-3 w-24 bg-white/[0.04]" />
-              </div>
-              <Skeleton className="h-8 w-40 rounded-full bg-white/[0.04]" />
+              <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-56 max-w-full bg-white/[0.04]" />
+              </p>
             </div>
-            <Skeleton className="mt-4 h-[240px] w-full bg-white/[0.04] sm:h-[300px] xl:h-[260px]" />
           </div>
-        </section>
+          {RETIREMENT_STAT_SLOTS.map((slot) => (
+            <div key={slot} className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
+              <p className="text-[11px] text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-20 bg-white/[0.05]" />
+              </p>
+              <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
+                <InlineSkeleton className="h-[1em] w-24 bg-white/[0.06]" />
+              </p>
+              <p className="mt-1 text-[11px] leading-snug text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-20 bg-white/[0.04]" />
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section aria-hidden="true" className="space-y-4">
+        <SectionHeading
+          title={<InlineSkeleton className="h-[0.8em] w-56 bg-white/[0.05]" />}
+          spacing="tight"
+          divider
+          action={<SegmentedControlSkeleton width="w-[11.5rem]" />}
+        />
+        <Card className="panel relative [--card-spacing:--spacing(5)]" aria-busy="true">
+          <div aria-hidden="true" className="absolute right-3 top-3 z-10 grid h-7 w-7 place-items-center rounded-full">
+            <Skeleton className="h-4 w-4 rounded-full bg-white/[0.04]" />
+          </div>
+          <CardContent>
+            <div className="grid gap-6 md:grid-cols-[minmax(0,230px)_minmax(0,1fr)] md:items-center">
+              <div className="relative mx-auto grid h-[190px] w-full max-w-[230px] shrink-0 place-items-center">
+                <Skeleton className="h-[130px] w-[130px] rounded-full bg-white/5" />
+              </div>
+              <ul className="min-w-0 pr-7">
+                {RETIREMENT_INCOME_ROW_SLOTS.map((slot) => (
+                  <li key={slot} className="flex items-center justify-between gap-4 border-b border-white/[0.05] px-1 py-2.5 last:border-b-0">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-sm text-zinc-200">
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-white/10" />
+                        <span className="truncate"><InlineSkeleton className="h-[0.8em] w-24 bg-white/5" /></span>
+                      </p>
+                      <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+                        <InlineSkeleton className="h-[0.8em] w-32 bg-white/5" />
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-medium tabular-nums text-white">
+                        <InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" />
+                      </p>
+                      <p className="text-[11px] tabular-nums text-zinc-500">
+                        <InlineSkeleton className="ml-auto h-[0.8em] w-14 bg-white/5" />
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-white/[0.06] pt-4">
+              {RETIREMENT_FOOTER_SLOTS.map((slot) => (
+                <div key={slot}>
+                  <dt className="text-[11px] text-zinc-500">
+                    <InlineSkeleton className="h-[0.8em] w-12 bg-white/5" />
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium tabular-nums text-white sm:text-base">
+                    <InlineSkeleton className="h-[0.8em] w-20 bg-white/5" />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+      </section>
+
+      <div className="min-w-0">
+          <Card className="panel [--card-spacing:--spacing(5)]" aria-busy="true">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+              <CardTitle className="min-w-0 truncate text-[15px] font-medium text-white">
+                <InlineSkeleton className="h-[0.8em] w-48 bg-white/5" />
+              </CardTitle>
+              <SegmentedControlSkeleton width="w-[11.5rem]" />
+            </CardHeader>
+            <CardContent>
+              <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+                {RETIREMENT_LEGEND_SLOTS.map((slot) => (
+                  <span key={slot} className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/10" />
+                    <span className="text-[11px] text-zinc-400">
+                      <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <div className="h-[320px] w-full sm:h-[400px]">
+                <Skeleton className="h-full w-full rounded-lg bg-white/[0.04]" />
+              </div>
+              <p className="mt-3 text-[11px] text-zinc-400">
+                <InlineSkeleton className="h-[0.8em] w-full max-w-2xl bg-white/[0.04]" />
+              </p>
+            </CardContent>
+          </Card>
+
+          <section className="mt-8 space-y-4" aria-hidden="true">
+            <SectionHeading
+              title={<InlineSkeleton className="h-[0.8em] w-56 bg-white/5" />}
+              divider
+              spacing="tight"
+            />
+            <ul className="divide-y divide-white/[0.05] text-sm">
+              {RETIREMENT_INSIGHT_SLOTS.map((slot) => (
+                <li key={slot} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                  <span className="text-zinc-300">
+                    <InlineSkeleton className="h-[0.8em] w-72 max-w-full bg-white/5" />
+                  </span>
+                  <span className="tabular-nums text-zinc-400">
+                    <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {RETIREMENT_SCENARIO_SLOTS.map((slot) => (
+                <div key={slot} className="rounded-xl border border-white/[0.055] bg-white/[0.02] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/10" />
+                      <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
+                    </span>
+                    <span className="text-[11px] tabular-nums text-zinc-500">
+                      <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
+                    </span>
+                  </div>
+                  <p className="mt-3 text-lg font-medium tabular-nums leading-none text-white">
+                    <InlineSkeleton className="h-[0.8em] w-20 bg-white/5" />
+                  </p>
+                  <p className="mt-1.5 text-[11px] tabular-nums text-zinc-500">
+                    <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] leading-relaxed text-zinc-400">
+              <span className="block"><InlineSkeleton className="h-[0.75em] w-full bg-white/[0.04]" /></span>
+              <span className="block"><InlineSkeleton className="h-[0.75em] w-full bg-white/[0.04]" /></span>
+              <span className="block"><InlineSkeleton className="h-[0.75em] w-2/3 bg-white/[0.04]" /></span>
+            </p>
+          </section>
       </div>
     </div>
   );
 }
 
+const GOALS_METRIC_SLOTS = ["goal-metric-1", "goal-metric-2", "goal-metric-3"] as const;
+
 function GoalsFallback() {
   // Match the real panel's frame, which depends on whether a goal exists:
-  // the saved goal adds a fourth metric column, a progress bar under the hero
-  // and a summary sidebar instead of the "set a goal" form.
+  // the saved goal adds a fourth metric column and a progress bar under the hero.
   const boot = useWorkspaceBootstrap();
   const hasGoal = Boolean(boot?.goals?.length);
   return (
     <div className="space-y-8" aria-busy="true">
-      <div className={`grid grid-cols-2 gap-x-6 gap-y-8 border-y border-white/[0.06] py-6 sm:gap-x-10 lg:gap-0 lg:py-7 ${hasGoal ? "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]" : "sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]"}`}>
-        <div className={`col-span-2 min-w-0 lg:col-span-1 lg:pr-8 ${hasGoal ? "sm:col-span-3" : "sm:col-span-2"}`}>
-          <Skeleton className="h-2.5 w-28 bg-white/[0.05]" />
-          <Skeleton className="mt-2 h-[38px] w-36 bg-white/[0.05] sm:h-[42px]" />
-          {hasGoal && <Skeleton className="mt-3 h-1 w-full max-w-[220px] bg-white/[0.05]" />}
-          <Skeleton className="mt-2 h-2.5 w-24 bg-white/[0.05]" />
-        </div>
-        {Array.from({ length: hasGoal ? 3 : 2 }, (_, index) => (
-          <div key={index} className={index === (hasGoal ? 2 : 1) ? "col-span-2 sm:col-span-1 lg:border-l lg:border-white/[0.06] lg:pl-8" : "lg:border-l lg:border-white/[0.06] lg:px-8"}>
-            <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-7 w-20 bg-white/[0.05] sm:h-8" />
-            <Skeleton className="mt-2 h-2.5 w-16 bg-white/[0.05]" />
-          </div>
+      <MetricStrip variant={hasGoal ? "goals" : "goals-empty"}>
+        <MetricSkeleton
+          emphasis
+          wide
+          progress={hasGoal}
+          position="first"
+          className={hasGoal ? "sm:col-span-3" : "sm:col-span-2"}
+        />
+        {GOALS_METRIC_SLOTS.slice(0, hasGoal ? 3 : 2).map((slot, index, list) => (
+          <MetricSkeleton
+            key={slot}
+            position={index === list.length - 1 ? "last" : "middle"}
+            className={hasGoal && index === list.length - 1 ? "col-span-2 sm:col-span-1" : undefined}
+          />
         ))}
-      </div>
+      </MetricStrip>
 
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-0">
-        <div className="min-w-0 xl:pr-8">
-          <div className="panel p-4">
-            <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-              <Skeleton className="h-8 w-44 rounded-full bg-white/[0.05]" />
-            </div>
-            <Skeleton className="mt-4 h-[280px] w-full bg-white/[0.05] sm:h-[320px]" />
-          </div>
-        </div>
-        <aside className="xl:border-l xl:border-white/[0.06] xl:pl-8">
-          <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-            <Skeleton className="h-5 w-16 bg-white/[0.05]" />
-            <Skeleton className="h-3 w-10 bg-white/[0.05]" />
-          </div>
-          {hasGoal ? (
-            <div className="divide-y divide-white/[0.05]">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="flex items-baseline justify-between gap-3 py-3">
-                  <Skeleton className="h-3 w-12 bg-white/[0.05]" />
-                  <Skeleton className="h-5 w-20 bg-white/[0.05]" />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-4 pt-4">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="space-y-1.5">
-                  <Skeleton className="h-3 w-20 bg-white/[0.05]" />
-                  <Skeleton className="h-8 w-full bg-white/[0.05]" />
-                </div>
-              ))}
-              <Skeleton className="h-8 w-full bg-white/[0.05]" />
-            </div>
-          )}
-        </aside>
-      </div>
+      <PanelCardSkeleton
+        titleWidth="w-40"
+        controls={
+          <>
+            <RangeSelectorSkeleton />
+            <Skeleton className="h-[26px] w-[26px] rounded-full bg-white/[0.04]" />
+          </>
+        }
+        controlsClassName="flex items-center gap-2"
+      >
+        <Skeleton className="h-[320px] w-full rounded-lg bg-white/[0.04] sm:h-[400px]" />
+      </PanelCardSkeleton>
     </div>
   );
 }
+
+const WIZARD_STEP_SLOTS = ["details", "holdings", "review"] as const;
+const WIZARD_FIELD_SLOTS = ["account", "provider"] as const;
+const WIZARD_TYPE_SLOTS = ["live", "manual"] as const;
 
 function WizardFallback() {
   return (
@@ -513,22 +823,30 @@ function WizardFallback() {
       <main className="relative mx-auto w-full max-w-3xl py-2 sm:py-6">
         <header className="mb-5 flex items-end justify-between gap-4 sm:mb-6">
           <div className="min-w-0 flex-1">
-            <Skeleton className="h-2.5 w-24 bg-white/[0.04]" />
-            <Skeleton className="mt-2 h-7 w-56 bg-white/[0.09]" />
-            <Skeleton className="mt-1.5 h-4 w-80 max-w-full bg-white/[0.05]" />
+            <p className="text-[10px] font-semibold uppercase tracking-[.2em] text-zinc-400">
+              <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.04]" />
+            </p>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-[28px]">
+              <InlineSkeleton className="h-[0.8em] w-56 bg-white/[0.09]" />
+            </h1>
+            <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-zinc-400">
+              <InlineSkeleton className="h-[0.75em] w-80 max-w-full bg-white/[0.05]" />
+            </p>
           </div>
           <Skeleton className="mb-0.5 h-7 w-16 rounded-lg bg-white/[0.04]" />
         </header>
 
-        <section className="rounded-2xl border border-white/[.09] bg-[#0b0b0d]/85">
+        <section className="rounded-2xl border border-white/[.09] bg-[#0b0b0d]/85 shadow-[0_24px_80px_rgba(0,0,0,.42)] backdrop-blur-xl">
           <div className="rounded-t-2xl border-b border-white/[.07] px-5 py-5 sm:px-7">
             <div className="grid grid-cols-3 gap-3">
-              {[1, 2, 3].map((index) => (
-                <div key={index}>
-                  <Skeleton className="h-1 w-full rounded-full bg-white/[0.08]" />
-                  <div className="mt-2.5 flex items-center gap-2">
-                    <Skeleton className="h-5 w-5 rounded-full bg-white/[0.05]" />
-                    <Skeleton className="h-3 w-16 bg-white/[0.04]" />
+              {WIZARD_STEP_SLOTS.map((slot) => (
+                <div key={slot}>
+                  <div className="h-1 rounded-full bg-white/[.08]">
+                    <Skeleton className="h-full w-1/3 rounded-full bg-white/10" />
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-2 text-xs font-medium text-zinc-400">
+                    <Skeleton className="h-5 w-5 shrink-0 rounded-full bg-white/[0.05]" />
+                    <InlineSkeleton className="h-[0.8em] w-16 bg-white/[0.04]" />
                   </div>
                 </div>
               ))}
@@ -536,31 +854,60 @@ function WizardFallback() {
           </div>
 
           <div className="space-y-6 px-5 py-6 sm:px-7 sm:py-7">
-            <div className="flex items-start gap-3.5">
-              <Skeleton className="h-10 w-10 shrink-0 rounded-xl bg-white/[0.04]" />
-              <div className="min-w-0 flex-1 pt-0.5">
-                <Skeleton className="h-5 w-40 bg-white/[0.05]" />
-                <Skeleton className="mt-1 h-4 w-72 max-w-full bg-white/[0.04]" />
+            <div className="space-y-7">
+              <div className="flex items-start gap-3.5">
+                <Skeleton className="h-10 w-10 shrink-0 rounded-xl bg-white/[0.04]" />
+                <div className="min-w-0 pt-0.5">
+                  <h2 className="text-base font-semibold tracking-tight text-white">
+                    <InlineSkeleton className="h-[0.8em] w-40 bg-white/[0.05]" />
+                  </h2>
+                  <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+                    <InlineSkeleton className="h-[0.75em] w-72 max-w-full bg-white/[0.04]" />
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="space-y-5">
-              <div className="space-y-2">
-                <Skeleton className="h-3.5 w-24 bg-white/[0.04]" />
-                <Skeleton className="h-11 w-full rounded-xl bg-white/[0.04]" />
-              </div>
-              <div className="grid gap-5 sm:grid-cols-2">
-                {[1, 2].map((index) => (
-                  <div key={index} className="space-y-2">
-                    <Skeleton className="h-3.5 w-20 bg-white/[0.04]" />
-                    <Skeleton className="h-9 w-full rounded-lg bg-white/[0.04]" />
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-sm leading-none font-medium">
+                    <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.04]" />
                   </div>
-                ))}
+                  <Skeleton className="h-11 w-full rounded-xl bg-white/[0.04]" />
+                  <div className="flex items-center justify-between gap-3 text-xs text-zinc-400">
+                    <InlineSkeleton className="h-[0.75em] w-24 bg-white/[0.04]" />
+                    <InlineSkeleton className="h-[0.75em] w-10 bg-white/[0.04]" />
+                  </div>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  {WIZARD_FIELD_SLOTS.map((slot) => (
+                    <div key={slot} className="space-y-2">
+                      <div className="flex items-center gap-2 text-sm leading-none font-medium">
+                        <InlineSkeleton className="h-[0.8em] w-20 bg-white/[0.04]" />
+                      </div>
+                      <Skeleton className="h-11 w-full rounded-xl bg-white/[0.04]" />
+                      <p className="text-xs leading-relaxed text-zinc-400">
+                        <InlineSkeleton className="h-[0.75em] w-full bg-white/[0.04]" />
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <fieldset className="space-y-2.5">
+                  <legend className="text-sm font-medium text-zinc-200">
+                    <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.04]" />
+                  </legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {WIZARD_TYPE_SLOTS.map((slot) => (
+                      <Skeleton key={slot} className="min-h-[88px] w-full rounded-xl border border-white/[.09] bg-white/[.025]" />
+                    ))}
+                  </div>
+                </fieldset>
               </div>
             </div>
           </div>
 
           <div className="flex min-h-[76px] items-center justify-between gap-4 rounded-b-2xl border-t border-white/[.07] bg-white/[.012] px-4 py-3.5 sm:px-7">
-            <Skeleton className="h-3 w-40 bg-white/[0.04]" />
+            <p className="hidden text-xs text-zinc-400 sm:block">
+              <InlineSkeleton className="h-[0.75em] w-40 bg-white/[0.04]" />
+            </p>
             <Skeleton className="h-10 w-32 rounded-xl bg-white/[0.08]" />
           </div>
         </section>
@@ -569,24 +916,50 @@ function WizardFallback() {
   );
 }
 
-// Below-fold placeholders for the deferred overview sections. They copy the
-// stable frame (heading row + hairlines) of AccountBreakdownCard and
+// Below-fold placeholders for the deferred overview sections. They use the
+// same outer frame and type classes as AccountBreakdownCard and
 // PortfolioInsightsSection so the deferred mount cannot move the chart above.
-function BelowFoldAccountsFallback() {
+function BelowFoldAccountsFallback({ rows }: { rows?: BreakdownSkeletonRow[] }) {
+  return <AccountsBreakdownSkeleton rows={rows} />;
+}
+
+const TRADE_SKELETON_SLOTS = ["trade-1", "trade-2", "trade-3"] as const;
+
+function TradeHistoryFallback() {
   return (
-    <section className="min-w-0 xl:col-span-2 xl:pr-8" aria-busy="true" aria-label="Loading accounts">
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <Skeleton className="h-4 w-40 bg-white/[0.05]" />
-        <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-      </div>
-      <div className="border-y border-white/[0.06]">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className="flex items-center justify-between gap-3 border-b border-white/[0.05] px-1 py-3.5 last:border-b-0">
-            <div>
-              <Skeleton className="h-4 w-32 bg-white/[0.05]" />
-              <Skeleton className="mt-1 h-3 w-20 bg-white/[0.04]" />
+    <section aria-busy="true" aria-label="Loading trade history">
+      <SectionHeading
+        title="Trade history"
+        meta={<InlineSkeleton className="h-[0.8em] w-12 bg-white/[0.04]" />}
+        spacing="tight"
+      />
+      <div className="max-h-[320px] divide-y divide-white/[0.05] overflow-auto border-y border-white/[0.06]">
+        {TRADE_SKELETON_SLOTS.map((slot) => (
+          <div key={slot} className="flex items-center gap-3 px-1 py-2.5">
+            <Skeleton className="h-6 w-6 shrink-0 rounded-full bg-white/5" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+                <span className="font-medium text-white">
+                  <InlineSkeleton className="h-[0.8em] w-12 bg-white/[0.05]" />
+                </span>
+                <span className="text-zinc-400">
+                  <InlineSkeleton className="h-[0.8em] w-10 bg-white/[0.05]" />
+                </span>
+                <span className="tabular-nums text-zinc-400">
+                  <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.05]" />
+                </span>
+              </div>
+              <div className="mt-0.5 text-[11px] tabular-nums text-zinc-400 sm:hidden">
+                <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.05]" />
+              </div>
             </div>
-            <Skeleton className="h-4 w-16 bg-white/[0.05]" />
+            <span className="hidden shrink-0 text-xs tabular-nums text-zinc-400 sm:block">
+              <InlineSkeleton className="h-[0.8em] w-16 bg-white/[0.05]" />
+            </span>
+            <span className="hidden shrink-0 text-[11px] tabular-nums text-zinc-400 sm:block">
+              <InlineSkeleton className="h-[0.8em] w-14 bg-white/[0.05]" />
+            </span>
+            <Skeleton className="h-6 w-6 shrink-0 rounded-lg bg-white/[0.05]" />
           </div>
         ))}
       </div>
@@ -595,23 +968,7 @@ function BelowFoldAccountsFallback() {
 }
 
 function BelowFoldInsightsFallback() {
-  return (
-    <section aria-busy="true" aria-label="Loading positions">
-      <div className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2">
-        <Skeleton className="h-4 w-20 bg-white/[0.05]" />
-        <Skeleton className="h-3 w-16 bg-white/[0.04]" />
-      </div>
-      <div className="grid grid-cols-1 gap-6 pt-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/[0.06]">
-        {[1, 2, 3].map((index) => (
-          <div key={index} className={index === 1 ? "sm:pr-7" : index === 2 ? "sm:px-7" : "sm:pl-7"}>
-            <Skeleton className="h-2.5 w-20 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-7 w-24 bg-white/[0.05]" />
-            <Skeleton className="mt-2 h-3 w-32 bg-white/[0.04]" />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
+  return <InsightsSkeleton />;
 }
 
 type PortfolioUpdateBody = { id: string; name?: string; type?: string; accountId?: string | null; providerId?: string | null };
@@ -621,7 +978,7 @@ type DeleteRequest =
   | { kind: "portfolio"; item: Portfolio }
   | { kind: "holding"; item: Pick<Holding, "id" | "symbol"> };
 
-export type DashboardSection = "dashboard" | "watchlist" | "goals" | "performance" | "settings" | "dashboards";
+export type DashboardSection = "dashboard" | "watchlist" | "goals" | "retirement" | "performance" | "settings" | "dashboards";
 
 export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: boolean; section?: DashboardSection }) {
   const pathname = usePathname();
@@ -629,6 +986,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     pathname.startsWith("/performance") ? "performance"
     : pathname.startsWith("/watchlist") ? "watchlist"
     : pathname.startsWith("/goals") ? "goals"
+    : pathname.startsWith("/retirement") ? "retirement"
     : pathname.startsWith("/settings") ? "settings"
     : pathname.startsWith("/dashboards") ? "dashboards"
     : "dashboard"
@@ -653,12 +1011,36 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   useBrandIconWarmup({ providers, portfolios, holdings: allHoldingsList });
   const { settings } = useSettings();
   const palette = usePalette();
+  const [hiddenPerformanceSeries, setHiddenPerformanceSeries] = useState<ReadonlySet<string>>(() => new Set());
+  const togglePerformanceSeries = useCallback((key: string) => {
+    setHiddenPerformanceSeries((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+  const resetPerformanceSeries = useCallback(() => setHiddenPerformanceSeries(new Set()), []);
+  // The sidebar panel and the Retirement page share one controlled plan, with
+  // autosave handled here so edits work from either surface.
+  const {
+    plans: retirementPlans,
+    activePlan: retirementPlan,
+    updatePlan: changeRetirementPlan,
+    selectPlan: selectRetirementPlan,
+    createPlan: createRetirementPlan,
+    duplicatePlan: duplicateRetirementPlan,
+    renamePlan: renameRetirementPlan,
+    deletePlan: deleteRetirementPlan,
+    saveHint: retirementSaveHint,
+    saveError: retirementSaveError,
+  } = useRetirementPlan();
   const { dashboards, ready: dashboardsReady, error: dashboardsError, create: createDashboard, update: updateDashboard, remove: removeDashboard } = useDashboards();
   const activeDashboard = useMemo(
     () => (activeDashboardId ? dashboards.find((dashboard) => dashboard.id === activeDashboardId) ?? null : null),
     [activeDashboardId, dashboards],
   );
-  const { snapshots, byPortfolio, byHolding, moverChanges } = useSnapshots(portfolios, directHoldings, settings.fxRates);
+  const { snapshots, byPortfolio, byHolding, moverChanges, historyLoading } = useSnapshots(portfolios, directHoldings, settings.fxRates);
   const { toast } = useToast();
   const [tradeRequest, setTradeRequest] = useState<{ holding: Holding; type: "buy" | "sell" } | null>(null);
   const [wizardContext, setWizardContext] = useState<{ accountId: string | null; providerId: string | null } | null>(null);
@@ -764,13 +1146,13 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   };
 
   const { totalValue, totalCost, totalGain, totalGainPct } = useMemo(() => {
-    const vPort = portfolios.reduce((s, p) => s + p.holdings.reduce((a, h: Holding) => a + holdingValueGBP(h, settings.fxRates), 0), 0);
-    const cPort = portfolios.reduce((s, p) => s + p.holdings.reduce((a, h: Holding) => a + holdingCostGBP(h, settings.fxRates), 0), 0);
-    const vDirect = directHoldings.reduce((s, h: Holding) => s + holdingValueGBP(h, settings.fxRates), 0);
-    const cDirect = directHoldings.reduce((s, h: Holding) => s + holdingCostGBP(h, settings.fxRates), 0);
+    const vPort = portfolios.reduce((s, p) => s + holdingsValueGBP(p.holdings, settings.fxRates), 0);
+    const cPort = portfolios.reduce((s, p) => s + holdingsCostGBP(p.holdings, settings.fxRates), 0);
+    const vDirect = holdingsValueGBP(directHoldings, settings.fxRates);
+    const cDirect = holdingsCostGBP(directHoldings, settings.fxRates);
     const v = vPort + vDirect;
     const c = cPort + cDirect;
-    return { totalValue: v, totalCost: c, totalGain: v - c, totalGainPct: c ? ((v - c) / c) * 100 : 0 };
+    return { totalValue: v, totalCost: c, totalGain: v - c, totalGainPct: pctChange(v - c, c) };
   }, [portfolios, directHoldings, settings.fxRates]);
 
   const overviewPeriodChange = useMemo(
@@ -808,6 +1190,10 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   // strip, chart and holdings table never wait on it.
   const mounted = useAfterFirstPaint();
   const showBelowFold = useDeferredValue(mounted);
+  // The Recharts chunk (~112KB gz) waits for a genuine idle slot rather than
+  // just the post-hydration commit, so hero paint + hydration never compete
+  // with its download/parse. The skeleton frames hold the layout meanwhile.
+  const idleReady = useIdleReady();
 
   const { breakdown: overviewBreakdown, insights: accountInsights, periodMovers } = usePortfolioOverviewInsights({
     accounts,
@@ -835,11 +1221,32 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     totalValue,
     fxRates: settings.fxRates,
     range,
-    // The performance page leads with its series toggle, so only the overview
-    // defers it past first paint.
-    deferSeries: section === "performance" ? false : !showBelowFold,
+    historyLoading,
+    // The performance page leads with its series toggle. The overview defers
+    // that metadata until the chart's own idle slot, so the legend arrives in
+    // the chart's first paint instead of wrapping onto extra rows a beat later.
+    deferSeries: section === "performance" ? false : !idleReady,
     palette,
   });
+  const chartLoading = historyLoading && chartData.length === 0;
+  // Period change per chart series lives in the Performance sidebar now that
+  // the page's duplicate "By series" table is gone. Same base rule as the
+  // chart: first observation inside the active range to the latest one.
+  const performanceChanges = useMemo<Record<string, number | null>>(() => {
+    const changeFor = (rows: Snapshot[]): number | null => {
+      const ordered = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+      const inRange = filterByRange(ordered, range);
+      const first = inRange.at(0)?.value;
+      const last = inRange.at(-1)?.value;
+      if (inRange.length < 2 || first == null || last == null || !(first > 0)) return null;
+      return ((last / first) - 1) * 100;
+    };
+    const changes: Record<string, number | null> = { total: changeFor(snapshots) };
+    for (const [id, info] of Object.entries(byPortfolio)) {
+      changes[id] = changeFor(info.data);
+    }
+    return changes;
+  }, [snapshots, byPortfolio, range]);
   const allocation = usePortfolioAllocation({
     activePortfolio: active,
     portfolios,
@@ -924,6 +1331,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     }
   }, [activeDashboardId, dashboardToDelete, removeDashboard, router, toast]);
   const goToGoals = useCallback(() => router.push("/goals"), [router]);
+  const goToRetirement = useCallback(() => router.push("/retirement"), [router]);
 
   const openAdd = () => {
     setHoldingDialog("new");
@@ -933,8 +1341,19 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     setHoldingDialog(holding);
   };
   const saveHolding = async (holdingId: string | null, data: HoldingFormData) => {
-    if (!activeId) throw new Error("Select a portfolio before saving a holding");
-    await upsertHolding(activeId, { ...data, id: holdingId ?? undefined });
+    // Editing from the holding detail header has no portfolio in the URL, so
+    // fall back to the holding's own portfolio; direct holdings keep their
+    // (null) portfolio/provider/account linkage instead of being moved.
+    const existing = holdingId
+      ? allHoldingsList.find((holding) => holding.id === holdingId) ?? portfolios.flatMap((portfolio) => portfolio.holdings).find((holding) => holding.id === holdingId)
+      : undefined;
+    const targetId = activeId ?? existing?.portfolioId ?? null;
+    if (targetId === null && !existing) throw new Error("Select a portfolio before saving a holding");
+    await upsertHolding(targetId ?? "", {
+      ...data,
+      id: holdingId ?? undefined,
+      ...(existing ? { portfolioId: existing.portfolioId ?? null, providerId: existing.providerId ?? null, accountId: existing.accountId ?? null } : {}),
+    });
   };
 
   const { value: activeValue, cost: activeCost, gain: activeGain, gainPct: activeGainPct } = useMemo(() => {
@@ -946,7 +1365,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
       cost += holdingCostGBP(holding, settings.fxRates);
     }
     const gain = value - cost;
-    return { value, cost, gain, gainPct: cost ? (gain / cost) * 100 : 0 };
+    return { value, cost, gain, gainPct: pctChange(gain, cost) };
   }, [active, settings.fxRates, totalCost, totalGain, totalGainPct, totalValue]);
   const portfolioChartColor = activeBaseColor ?? palette.at(0)?.value ?? "#60a5fa";
 
@@ -975,7 +1394,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
     if (extra?.symbol && created.id) {
       try {
         let price = 100;
-        try{ const q = await fetch(`/api/quote?symbol=${encodeURIComponent(extra.symbol)}`).then(r=>r.json()); const hit=q[extra.symbol.toUpperCase()] ?? q[`${extra.symbol.toUpperCase()}:`]; if(hit?.price) price=hit.price; } catch{}
+        try{ const q = await fetch(`/api/quote?symbol=${encodeURIComponent(extra.symbol)}`).then(r=>r.json()); const hit=lookupQuote(q, extra.symbol); if(hit?.price) price=hit.price; } catch{}
         await fetch("/api/holdings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -996,6 +1415,38 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
   };
 
   const isLoading = !portfoliosReady;
+  // Identity of the active main-content view. Changing tabs, custom dashboards
+  // or drill-down selections swaps this key so the new view replays its own
+  // calmer entrance (a sibling of the contextual sidebar swap).
+  const activeViewKey = section !== "dashboard"
+    ? section === "dashboards"
+      ? `dashboards:${activeDashboardId ?? "home"}`
+      : section
+    : wizardContext
+      ? `wizard:${wizardContext.accountId ?? "none"}:${wizardContext.providerId ?? "none"}`
+      : viewHolding
+        ? `holding:${viewHolding.id}`
+        : activeAccount
+          ? `account:${activeAccount.id}`
+          : activeProvider
+            ? `provider:${activeProvider.id}`
+            : active
+              ? `portfolio:${active.id}`
+              : "overview";
+  // Only play the entrance after a real view swap: animating opacity from 0
+  // on first load keeps the main content out of LCP until the fade finishes.
+  // Render-time state adjustment (same pattern as StockDetail) flips this on
+  // the first key change without an effect.
+  const [previousViewKey, setPreviousViewKey] = useState(activeViewKey);
+  const [viewHasSwapped, setViewHasSwapped] = useState(false);
+  if (activeViewKey !== previousViewKey) {
+    setPreviousViewKey(activeViewKey);
+    setViewHasSwapped(true);
+  }
+  const breakdownSkeletonRows = useMemo(
+    () => buildBreakdownSkeletonRows(accounts, providers, portfolios, directHoldings),
+    [accounts, providers, portfolios, directHoldings],
+  );
 
   const selectPortfolio = useCallback((id: string | null) => {
     select(id ? { ...EMPTY_SELECTION, portfolioId: id } : EMPTY_SELECTION);
@@ -1039,6 +1490,7 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
 
   return (
     <div className="flex min-h-screen">
+      {idleReady ? (
       <Sidebar accounts={accounts} providers={providers} portfolios={portfolios} holdings={directHoldings} activeId={activeId} activeHoldingId={viewHolding?.id ?? null} activeProviderId={activeProvider?.id ?? null} activeAccountId={activeAccount?.id ?? null} onSelect={selectPortfolio} onSelectProvider={selectProvider} onSelectAccount={selectAccount} onSelectHolding={selectHolding} onCreateAccount={handleCreateAccount} onOpenWizard={openWizard} onRefresh={refreshAllHoldings} isDemo={isDemo} accountsReady={accountsReady} portfoliosReady={portfoliosReady} onRenameAccount={handleRenameAccount} onRenameProvider={handleRenameProvider} onRenamePortfolio={handleRenamePortfolio}
         dashboards={dashboards}
         dashboardsReady={dashboardsReady}
@@ -1046,41 +1498,72 @@ export function Dashboard({ isDemo, section: requestedSection }: { isDemo?: bool
         onEditDashboard={openEditDashboard}
         onDeleteDashboard={setDashboardToDelete}
         onDeleteAccount={requestDeleteAccount}
-        onDeletePortfolio={requestDeletePortfolio} />
+        onDeletePortfolio={requestDeletePortfolio}
+        performanceSeries={performanceSeries}
+        hiddenSeries={hiddenPerformanceSeries}
+        onTogglePerformanceSeries={togglePerformanceSeries}
+        onResetPerformanceSeries={resetPerformanceSeries}
+        benchmark={benchmark}
+        onBenchmarkChange={setBenchmark}
+        performanceChanges={performanceChanges}
+        retirementPlans={retirementPlans}
+        onRetirementPlanChange={changeRetirementPlan}
+        onSelectRetirementPlan={selectRetirementPlan}
+        onCreateRetirementPlan={createRetirementPlan}
+        onDuplicateRetirementPlan={duplicateRetirementPlan}
+        onRenameRetirementPlan={renameRetirementPlan}
+        onDeleteRetirementPlan={deleteRetirementPlan}
+        retirementSaveHint={retirementSaveHint}
+        retirementSaveError={retirementSaveError} />
+      ) : (
+        <SidebarPlaceholder />
+      )}
       <main id="main-content" className="flex-1 min-w-0 pt-12 xl:pt-0">
-        <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-6 md:py-8 space-y-6">
+        <div className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-4 md:py-5 space-y-5">
           {(portfoliosError ?? holdingsError ?? accountsError) && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
               <span><AlertTriangle className="inline w-4 h-4 mr-2" />Some portfolio data could not be loaded. Your saved data has not been deleted. {portfoliosError ?? holdingsError ?? accountsError}</span>
               <Button variant="outline" size="sm" className="border-amber-500/30 bg-black/20" onClick={() => void Promise.all([refreshPortfolios(), refreshAllHoldings(), refreshAccounts(), refreshProviders()])}>Retry</Button>
             </div>
           )}
+          <div key={activeViewKey} className={viewHasSwapped ? "content-panel-enter" : undefined}>
           {section === "settings" ? (
             <SettingsView isDemo={isDemo} />
           ) : section === "watchlist" ? (
             <section className="space-y-4">
               <PageHeader
                 title="Watchlist"
-                titleClassName="text-3xl font-bold tracking-tight"
                 description="Keep an eye on symbols before adding them to a portfolio."
-                descriptionClassName="text-sm"
               />
               <WatchlistPanel />
             </section>
           ) : section === "goals" ? (
-            <section className="space-y-6">
+            <section className="space-y-5">
               <PageHeader title="Goals" />
               <GoalPanel currentValue={totalValue} history={snapshots} dateFormat={settings.dateFormat} />
+            </section>
+          ) : section === "retirement" ? (
+            <section className="space-y-5">
+              <PageHeader
+                title="Retirement"
+                titleAdornment={(
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-normal text-zinc-400">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                    {retirementPlan.name}
+                  </span>
+                )}
+              />
+              <RetirementPanel currentValue={totalValue} plan={retirementPlan} />
             </section>
           ) : section === "performance" ? (
             <PerformanceChart
               snapshots={snapshots}
               byPortfolio={byPortfolio}
               series={performanceSeries}
-range={range}
+              range={range}
               onRangeChange={pickRange}
               benchmark={benchmark}
-              onBenchmarkChange={setBenchmark}
+              hiddenSeries={hiddenPerformanceSeries}
             />
           ) : section === "dashboards" ? (
             activeDashboard ? (
@@ -1114,7 +1597,9 @@ range={range}
                 onOpenProvider={selectProvider}
                 onOpenPortfolio={selectPortfolio}
                 onSelectHolding={selectHolding}
+                retirementPlan={retirementPlan}
                 onViewGoals={goToGoals}
+                onViewRetirement={goToRetirement}
                 onEdit={() => openEditDashboard(activeDashboard)}
                 onDelete={() => setDashboardToDelete(activeDashboard)}
               />
@@ -1145,12 +1630,15 @@ range={range}
             <IndividualDashboard
               holding={viewHolding}
               portfolioId={viewPortfolio?.id ?? null}
+              portfolioType={viewPortfolio?.type ?? null}
               portfolioValue={holdingScopeValue}
               portfolioName={viewPortfolio?.name ?? providers.find((provider) => provider.id === viewHolding.providerId)?.name ?? accounts.find((account) => account.id === viewHolding.accountId)?.name}
               color={viewColor}
               onBuy={() => openTrade(viewHolding, "buy")}
               onSell={() => openTrade(viewHolding, "sell")}
               onAddToPortfolio={() => openAssign(viewHolding)}
+              onEdit={() => openEdit(viewHolding)}
+              onDelete={() => requestDeleteHolding(viewHolding)}
             >
           {assignHolding && (
             <AssignHoldingDialog
@@ -1180,6 +1668,7 @@ range={range}
               holdingCount={accountData.holdings.length}
               latestRefresh={accountData.latestRefresh}
               staleCount={staleCounts.account}
+              historyLoading={historyLoading}
               value={accountData.value}
               cost={accountData.cost}
               gain={accountData.gain}
@@ -1197,6 +1686,7 @@ range={range}
           ) : activeProvider ? (
             <ProviderDashboard
               name={activeProvider.name}
+              accountName={activeProvider.accountId ? accounts.find((account) => account.id === activeProvider.accountId)?.name ?? null : null}
               icon={activeProvider.icon}
               color={providerData.color ?? palette.at(0)?.value ?? "#60a5fa"}
               dateFormat={settings.dateFormat}
@@ -1207,6 +1697,7 @@ range={range}
               holdingCount={providerData.holdings.length}
               latestRefresh={providerData.latestRefresh}
               staleCount={staleCounts.provider}
+              historyLoading={historyLoading}
               value={providerData.value}
               cost={providerData.cost}
               gain={providerData.gain}
@@ -1231,13 +1722,13 @@ range={range}
               gain={activeGain}
               gainPct={activeGainPct}
               staleCount={staleCounts.portfolio}
-              onMove={() => openEditPortfolio(active)}
+              onEdit={() => openEditPortfolio(active)}
               onAddHolding={openAdd}
                onDelete={() => requestDeletePortfolio(active)}
             >
               <>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-                <ValueTimeChart
+                <PortfolioValueTimeChart
                   data={chartData}
                   title="Value over time"
                   range={range}
@@ -1248,9 +1739,10 @@ range={range}
                   showTradeMarkers={settings.showTradeMarkers}
                   surface="panel"
                   className="lg:col-span-3"
+                  loading={chartLoading}
                 />
                 <div className="min-w-0 lg:col-span-2">
-                  <AllocationCard allocation={allocation} mode={allocMode} onModeChange={setAllocMode} layout="fill" compactChart surface="panel" />
+                  <PortfolioAllocationCard allocation={allocation} mode={allocMode} onModeChange={setAllocMode} layout="fill" compactChart surface="panel" />
                 </div>
               </div>
 
@@ -1294,25 +1786,42 @@ range={range}
               onCreateFirstPortfolio={() => openWizard(null)}
             >
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <ValueTimeChart
-                  data={chartData}
-                  title="Value over time"
-                  range={range}
-                  onRangeChange={pickRange}
-                  series={overviewSeries}
-                  dots={chartDots}
-                  showTradeMarkers={settings.showTradeMarkers}
-                  showSeriesToggle
-                  surface="panel"
-                  className="lg:col-span-2"
-                />
-                <AllocationCard
-                  allocation={allocation}
-                  mode={allocMode}
-                  onModeChange={setAllocMode}
-                  surface="panel"
-                  emptyContent={emptyAllocationContent}
-                />
+                {idleReady ? (
+                  !historyLoading ? (
+                    <>
+                      <ValueTimeChart
+                        data={chartData}
+                        title="Value over time"
+                        range={range}
+                        onRangeChange={pickRange}
+                        series={overviewSeries}
+                        dots={chartDots}
+                        showTradeMarkers={settings.showTradeMarkers}
+                        showSeriesToggle
+                        surface="panel"
+                        className="lg:col-span-2"
+                        loading={chartLoading}
+                      />
+                      <AllocationCard
+                        allocation={allocation}
+                        mode={allocMode}
+                        onModeChange={setAllocMode}
+                        surface="panel"
+                        emptyContent={emptyAllocationContent}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <ChartFallback />
+                      <AllocationFallback rows={allocation.length} />
+                    </>
+                  )
+                ) : (
+                  <>
+                    <ChartFallback />
+                    <AllocationFallback rows={allocation.length} />
+                  </>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-8 xl:grid-cols-3 xl:gap-0">
@@ -1325,7 +1834,7 @@ range={range}
                     onOpenPortfolio={selectPortfolio}
                   />
                 ) : (
-                  <BelowFoldAccountsFallback />
+                  <BelowFoldAccountsFallback rows={breakdownSkeletonRows} />
                 )}
 
                 <div className="flex flex-col divide-y divide-white/[0.06] xl:col-span-1 xl:border-l xl:border-white/[0.06] xl:pl-8">
@@ -1375,12 +1884,13 @@ range={range}
               )}
             </MainDashboard>
           )}
+          </div>
 
           {holdingDialog !== null && (
             <HoldingDialog
               open
               onOpenChange={(open) => { if (!open) setHoldingDialog(null); }}
-              portfolio={active}
+              portfolio={holdingDialog === "new" ? active : portfolios.find((item) => item.id === holdingDialog.portfolioId) ?? active}
               holding={holdingDialog === "new" ? null : holdingDialog}
               defaultCurrency={settings.currency || "GBP"}
               onSave={saveHolding}

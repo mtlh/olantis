@@ -1,70 +1,48 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb } from "@/lib/db";
 import { ownedHoldingsQuery } from "@/lib/ownership";
 import {
   accounts,
   type holdings as holdingsTable,
+  goals as goalsTable,
   portfolios as portfoliosTable,
   providers as providersTable,
   snapshots as snapshotsTable,
   holdingSnapshots,
+  retirementPlanProfiles,
   userSettings,
 } from "@/lib/db/schema";
 import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import { isDemoUserId } from "@/lib/auth";
-import { pointsByHolding as countPointsByHolding, rebaseDemoHistory, topUpDemoHistory } from "@/lib/demo-history-store";
-import { DEFAULT_FX_RATES, holdingValueGBP, valueChangeOverRange, todayISODate, type FxRates } from "@/lib/format";
+import { hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
+import { ensureDemoMarketHistory } from "@/lib/demo-history-store";
+import { demoHistoryNeedsDailyRebuild } from "@/lib/demo-history";
+import { holdingValueGBP, valueChangeOverRange, todayISODate, withDefaultFxRates } from "@/lib/format";
 import type {
   Account,
-  Goal,
   Holding,
   Portfolio,
   Provider,
   SnapResponse,
   Snapshot,
-  Transaction,
+  WorkspaceBootstrap,
 } from "@/lib/store";
 
 /**
- * First-paint workspace data, resolved on the server inside a Suspense
- * boundary (see AuthenticatedDashboardLayout) so the shell streams instantly.
- * The payload is trimmed for FCP: accounts/providers/portfolios/holdings,
- * settings, fx, the windowed total series and precomputed moverChanges travel
- * in the first HTML. Full per-portfolio / per-holding history, transactions
- * and goals are fetched client-side after paint via the existing /api routes.
+ * First-paint workspace data (the `WorkspaceBootstrap` type lives in
+ * lib/store with the client hooks that consume it), resolved on the server
+ * inside a Suspense boundary (see AuthenticatedDashboardLayout) so the shell
+ * streams instantly. The payload is trimmed for FCP: accounts/providers/
+ * portfolios/holdings, settings, fx, goals, the windowed total series and
+ * precomputed moverChanges travel in the first HTML. Full per-portfolio /
+ * per-holding history and transactions are fetched client-side after
+ * paint via the existing /api routes. Goals ride along (a handful of small
+ * rows) because the goals page's metric band changes shape with them: leaving
+ * them to a client fetch painted the empty variant first and shifted the
+ * chart card down when the real one landed (CLS 0.08 on /goals).
  */
-export type WorkspaceBootstrap = {
-  accounts: Account[];
-  providers: Provider[];
-  portfolios: Portfolio[];
-  holdings: Holding[];
-  snapshots: SnapResponse;
-  /**
-   * Deferred to a client fetch after paint (see /api/transactions). Absent from
-   * the first payload so FCP does not wait on the ledger scan; useTransactions
-   * fetches it when undefined.
-   */
-  transactions?: Transaction[];
-  /**
-   * Deferred to a client fetch after paint (see /api/goals). GoalPanel and
-   * DashboardGoalCard fetch when undefined, so the first paint skips this read.
-   */
-  goals?: Goal[];
-  /** Raw user_settings row; normalised client-side by normalizeSettings(). */
-  settings: Record<string, unknown>;
-  fx: { date: string | null; rates: FxRates };
-  /** True when `snapshots` already holds today's row (see store's type). */
-  snapshotsFresh: boolean;
-  /**
-   * True when `snapshots.byPortfolio` / `byHolding` were omitted from the first
-   * payload. useSnapshots fetches the full series via /api/snapshots after
-   * paint, so charts and account/provider history fill in without blocking FCP.
-   */
-  snapshotsDeferred?: boolean;
-};
-
 export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceBootstrap> {
   const db = getDb();
 
@@ -77,6 +55,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   type ProviderRow = typeof providersTable.$inferSelect;
   type PortfolioRow = typeof portfoliosTable.$inferSelect;
   type SettingsRow = typeof userSettings.$inferSelect;
+  type RetirementPlanRow = typeof retirementPlanProfiles.$inferSelect;
   type HoldingRow = typeof holdingsTable.$inferSelect;
 
   // First-paint payload only: accounts/providers/portfolios/holdings/settings
@@ -85,7 +64,6 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // - byPortfolio full series -> /api/snapshots (useSnapshots refresh)
   // - byHolding full series -> /api/snapshots or ?holdingId= (on demand)
   // - transactions -> /api/transactions (useTransactions refresh)
-  // - goals -> /api/goals (GoalPanel / DashboardGoalCard fetch)
   const [batchRes, fx] = await Promise.all([
     db.batch([
       db.select().from(accounts).where(eq(accounts.userId, userId)),
@@ -94,7 +72,13 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
       db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
       db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
       db.select().from(userSettings).where(eq(userSettings.userId, userId)),
+      db
+        .select()
+        .from(retirementPlanProfiles)
+        .where(eq(retirementPlanProfiles.userId, userId))
+        .orderBy(asc(retirementPlanProfiles.sortOrder), asc(retirementPlanProfiles.createdAt)),
       ownedHoldingsQuery(db, userId),
+      db.select({ id: goalsTable.id, name: goalsTable.name, targetValue: goalsTable.targetValue, targetDate: goalsTable.targetDate }).from(goalsTable).where(eq(goalsTable.userId, userId)),
     ]),
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
   ]);
@@ -105,57 +89,67 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     Array<{ date: string; value: number }>,
     Array<{ holdingId: string; date: string; value: number }>,
     SettingsRow[],
+    RetirementPlanRow[],
     HoldingRow[],
+    Array<{ id: string; name: string; targetValue: string | number; targetDate: string }>,
   ];
   const accountRows = typed[0];
   const providerRows = typed[1];
   const portfolioRows = typed[2];
-  const totalSnapshots = typed[3];
-  const perHoldingSnapshots = typed[4];
+  let totalSnapshots = typed[3];
+  let perHoldingSnapshots = typed[4];
   const settingsRows = typed[5];
+  const retirementRows = typed[6];
   // Already restricted to `shares > 0` by the query, so no second filter pass.
-  const holdingRows = typed[6];
+  let holdingRows = typed[7];
 
-  const liveHoldings = holdingRows as unknown as Holding[];
-
-  // A demo tenant minted by an older build may be missing its per-holding
-  // series (only the latest day or two) or hold a synthetic series the daily
-  // price refresh has overtaken (see rebaseDemoHistory). Repair it here as
-  // well as in `/api/demo`, because a visitor can open /dashboard directly
-  // with a cookie from a previous session and never hit the seeding endpoint.
-  //
-  // The repair runs in `after()` — after this response has streamed — instead
-  // of blocking the first paint on a benchmark read, history writes and a
-  // re-read of both series. The paint renders from the rows already loaded;
-  // a repaired series arrives with the next snapshots refresh/navigation.
-  // Demo-only and idempotent: a complete tenant costs one pass over rows we
-  // have already loaded to schedule (the writes themselves no-op).
+  // Older demo tenants may carry hardcoded seed prices, synthetic curves
+  // unrelated to each symbol, or the old weekly-thinned history. Repairs that
+  // change the series the page renders are awaited and re-read here, so a
+  // direct /dashboard visit (overall, account, provider and holding charts)
+  // shows daily points on the very first load instead of racing the client's
+  // /api/snapshots fetch against a background rewrite. /api/demo awaits the
+  // same repair before redirecting.
   if (isDemoUserId(userId)) {
-    const demoRates = { ...DEFAULT_FX_RATES, ...fx.rates };
-    const demoHoldings = liveHoldings.map((h) => ({
-      id: h.id,
-      symbol: h.symbol,
-      shares: h.shares,
-      currentPrice: h.currentPrice,
-      portfolioId: h.portfolioId ?? null,
-      currency: h.currency,
-    }));
-    const pointsByHolding = countPointsByHolding(perHoldingSnapshots);
-    const repairDemoHistory = async () => {
-      const rebased = await rebaseDemoHistory(userId, demoHoldings, totalSnapshots, demoRates).catch(() => false);
-      // After a rebase the series is complete and current, so the top-up below
-      // would be a no-op anyway; skip it to avoid a second write wave.
-      if (!rebased) {
-        await topUpDemoHistory(userId, demoHoldings, pointsByHolding, demoRates).catch(() => false);
+    const demoRates = withDefaultFxRates(fx.rates);
+    const sparseDemoHistory = demoHistoryNeedsDailyRebuild(totalSnapshots.length);
+    const missingDemoHistory = holdingRows.some((holding) => holding.historyBackfilledAt == null);
+    if (sparseDemoHistory || missingDemoHistory) {
+      if (hasDemoSeedPlaceholders(holdingRows)) {
+        const priceRepair = await refreshDemoSeedPrices(holdingRows).catch(() => null);
+        if (priceRepair?.patches.size) {
+          holdingRows = holdingRows.map((holding) => {
+            const patch = priceRepair.patches.get(holding.id);
+            return patch ? { ...holding, ...patch } : holding;
+          });
+        }
       }
-    };
-    try {
-      after(() => repairDemoHistory());
-    } catch {
-      // Outside a request (no `after` context): still repair, just unawaited.
-      void repairDemoHistory();
+      const repaired = await ensureDemoMarketHistory(userId, holdingRows, { rates: demoRates, force: sparseDemoHistory }).catch(() => null);
+      if (repaired?.changed) {
+        holdingRows = holdingRows.map((holding) => {
+          const patch = repaired.patches.get(holding.id);
+          return patch ? { ...holding, ...patch } : holding;
+        });
+        const [freshTotal, freshHoldingRows] = await db.batch([
+          db.select({ date: snapshotsTable.date, value: snapshotsTable.value }).from(snapshotsTable).where(eq(snapshotsTable.userId, userId)),
+          db.select({ holdingId: holdingSnapshots.holdingId, date: holdingSnapshots.date, value: holdingSnapshots.value }).from(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+        ]);
+        totalSnapshots = freshTotal;
+        perHoldingSnapshots = freshHoldingRows;
+      }
+    } else if (hasDemoSeedPlaceholders(holdingRows)) {
+      // Price-only repairs do not change the history shape; keep them off the
+      // render path so a placeholder refresh never delays first paint.
+      const repairPrices = () => refreshDemoSeedPrices(holdingRows).catch(() => null);
+      try {
+        after(() => repairPrices());
+      } catch {
+        // Outside a request (no `after`): run unawaited.
+        void repairPrices();
+      }
     }
   }
+  const liveHoldings = holdingRows as unknown as Holding[];
 
   const holdingsByPortfolio = new Map<string, Holding[]>();
   for (const h of liveHoldings) {
@@ -171,7 +165,7 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // the series themselves. Full byPortfolio/byHolding history arrives via
   // /api/snapshots after paint (see snapshotsDeferred below).
   const holdingById = new Map(holdingRows.map((h) => [h.id, h]));
-  const fxRates = { ...DEFAULT_FX_RATES, ...fx.rates };
+  const fxRates = withDefaultFxRates(fx.rates);
   const allByHolding: NonNullable<SnapResponse["byHolding"]> = {};
   for (const row of perHoldingSnapshots) {
     const entry = (allByHolding[row.holdingId] ??= { symbol: "", name: "", data: [] });
@@ -200,7 +194,10 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   const today = todayISODate();
   const snapshotsFresh = totalSnapshots.some((row) => row.date === today);
 
+  const goalRows = typed[8];
+
   return {
+    goals: goalRows.map((row) => ({ id: row.id, name: row.name, targetValue: Number(row.targetValue), targetDate: row.targetDate })),
     accounts: accountRows as unknown as Account[],
     providers: providerRows as unknown as Provider[],
     portfolios: portfolioRows.map((p) => ({
@@ -209,6 +206,25 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     })) as unknown as Portfolio[],
     holdings: liveHoldings,
     snapshots: { total, byPortfolio: {}, moverChanges },
+    retirementPlans: retirementRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      isActive: row.isActive === 1,
+      sortOrder: row.sortOrder,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      currentAge: row.currentAge,
+      retireAge: row.retireAge,
+      planToAge: row.planToAge,
+      monthlyContribution: row.monthlyContribution,
+      growthRate: row.growthRate,
+      inflationRate: row.inflationRate,
+      withdrawalRate: row.withdrawalRate,
+      targetIncomeMonthly: row.targetIncomeMonthly,
+      includeStatePension: row.includeStatePension === 1,
+      statePensionMonthly: row.statePensionMonthly,
+      rulesetVersion: row.rulesetVersion,
+    })),
     settings: (settingsRows[0] ?? {}),
     fx: { date: fx.date, rates: fx.rates },
     snapshotsFresh,

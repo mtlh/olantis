@@ -1,7 +1,8 @@
 import { getDb } from "@/lib/db";
-import { holdings, portfolios, transactions, providers, accounts } from "@/lib/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { holdings, portfolios, transactions } from "@/lib/db/schema";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getUserId } from "@/lib/auth";
+import { loadOwnedHolding, ownedHoldingsQuery } from "@/lib/ownership";
 import { cleanText, isIsoDate, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, normalizeSymbol, parseHoldingCurrency } from "@/lib/validation";
 import { serverError } from "@/lib/api-error";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
@@ -31,19 +32,6 @@ async function GET_unwrapped(req: Request) {
   return Response.json(rows);
 }
 
-async function ownsHolding(db: ReturnType<typeof getDb>, h: typeof holdings.$inferSelect, userId: string) {
-  if (h.userId === userId) return true;
-  // The three legacy ownership paths are independent, so probe them together
-  // instead of up to three sequential Neon round trips.
-  const checks: Array<Promise<Array<{ userId?: string }>>> = [];
-  if (h.portfolioId) checks.push(db.select({ userId: portfolios.userId }).from(portfolios).where(eq(portfolios.id, h.portfolioId)));
-  if (h.providerId) checks.push(db.select({ userId: providers.userId }).from(providers).where(eq(providers.id, h.providerId)));
-  if (h.accountId) checks.push(db.select({ userId: accounts.userId }).from(accounts).where(eq(accounts.id, h.accountId)));
-  if (!checks.length) return false;
-  const results = await Promise.all(checks);
-  return results.some((rows) => rows[0]?.userId === userId);
-}
-
 async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -67,20 +55,26 @@ async function POST_unwrapped(req: Request) {
   let targetName = cleanText(body.name, MAX_NAME_LENGTH);
 
   if (holdingId) {
-    const hs = await db.select().from(holdings).where(eq(holdings.id, holdingId));
-    if (!hs[0]) return Response.json({ error: "holding not found" }, { status: 404 });
-    if (!(await ownsHolding(db, hs[0], userId))) return Response.json({ error: "forbidden" }, { status: 403 });
-    if (portfolioId && portfolioId !== hs[0].portfolioId) return Response.json({ error: "holding mismatch" }, { status: 400 });
-    holding = hs[0];
+    const owned = await loadOwnedHolding(db, userId, holdingId);
+    if (!owned) {
+      const exists = await db.select({ id: holdings.id }).from(holdings).where(eq(holdings.id, holdingId));
+      return exists.length
+        ? Response.json({ error: "forbidden" }, { status: 403 })
+        : Response.json({ error: "holding not found" }, { status: 404 });
+    }
+    if (portfolioId && portfolioId !== owned.portfolioId) return Response.json({ error: "holding mismatch" }, { status: 400 });
+    holding = owned;
     portfolioId = holding.portfolioId;
     targetSymbol = holding.symbol;
     targetName = holding.name;
   } else if (portfolioId) {
     // Ownership and the position list are independent reads, so fetch them in
-    // one round trip and reject afterwards.
+    // one round trip and reject afterwards. Filter the position lookup to the
+    // requested symbol instead of shipping every holding in the portfolio.
+    const symbolMatch = targetSymbol ? eq(holdings.symbol, targetSymbol) : sql`false`;
     const [p, all] = await db.batch([
       db.select().from(portfolios).where(eq(portfolios.id, portfolioId)),
-      db.select().from(holdings).where(eq(holdings.portfolioId, portfolioId)),
+      db.select().from(holdings).where(and(eq(holdings.portfolioId, portfolioId), symbolMatch)),
     ]);
     if (p[0]?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
     if (!targetSymbol) return Response.json({ error: "valid symbol required" }, { status: 400 });
@@ -122,7 +116,6 @@ async function POST_unwrapped(req: Request) {
       historyBackfillAttempts: 0,
       historyBackfillError: null,
     };
-    await db.insert(holdings).values(createdHolding);
   }
 
   const id = crypto.randomUUID();
@@ -140,29 +133,44 @@ async function POST_unwrapped(req: Request) {
     note: cleanText(note, MAX_NOTE_LENGTH) || null,
     createdAt: Math.floor(Date.now() / 1000),
   };
-  try {
-    await db.insert(transactions).values(transaction);
-  } catch (e: unknown) {
-    if (createdHoldingId) await db.delete(holdings).where(eq(holdings.id, createdHoldingId));
-    return serverError("transactions:create", e, { message: "Unable to record transaction", status: 500 });
-  }
 
   // The recalculated position travels back with the transaction so the client
   // can paint the new shares, totals and trade row without a follow-up read.
+  // The transaction row and the holding write are independent statements once
+  // the new position values are known, so one db.batch sends both in a single
+  // round trip (and atomically: a failed insert cannot leave a half-applied
+  // trade, unlike the old sequential awaits).
   let updatedHolding: typeof holdings.$inferSelect | null = createdHolding;
-  if (type === "buy") {
-    if (holding) {
-      const newShares = holding.shares + s;
-      const newAvg = (holding.shares * holding.avgPrice + s * pr) / newShares;
-      await db.update(holdings).set({ shares: newShares, avgPrice: newAvg, historyBackfilledAt: null }).where(eq(holdings.id, holding.id));
-      updatedHolding = { ...holding, shares: newShares, avgPrice: newAvg };
-    }
-  } else {
-    if (!holding) return Response.json({ error: "no holding to sell" }, { status: 400 });
-    const remaining = holding.shares - s;
-    const shares = Math.max(0, remaining);
-    await db.update(holdings).set({ shares, historyBackfilledAt: null }).where(eq(holdings.id, holding.id));
+  let holdingUpdate: { shares: number; avgPrice?: number } | null = null;
+  if (type === "buy" && holding) {
+    const newShares = holding.shares + s;
+    const newAvg = (holding.shares * holding.avgPrice + s * pr) / newShares;
+    holdingUpdate = { shares: newShares, avgPrice: newAvg };
+    updatedHolding = { ...holding, shares: newShares, avgPrice: newAvg };
+  } else if (type === "sell" && holding) {
+    const shares = Math.max(0, holding.shares - s);
+    holdingUpdate = { shares };
     updatedHolding = { ...holding, shares };
+  }
+
+  try {
+    if (createdHolding) {
+      await db.batch([
+        db.insert(holdings).values(createdHolding),
+        db.insert(transactions).values(transaction),
+      ]);
+    } else if (holding && holdingUpdate) {
+      await db.batch([
+        db.insert(transactions).values(transaction),
+        db.update(holdings)
+          .set({ ...holdingUpdate, historyBackfilledAt: null })
+          .where(eq(holdings.id, holding.id)),
+      ]);
+    } else {
+      await db.insert(transactions).values(transaction);
+    }
+  } catch (e: unknown) {
+    return serverError("transactions:create", e, { message: "Unable to record transaction", status: 500 });
   }
 
   return Response.json({ id, ok: true, transaction, holding: updatedHolding });
@@ -175,29 +183,33 @@ async function DELETE_unwrapped(req: Request) {
   const id = searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const db = getDb();
-  const rows = await db.select().from(transactions).where(eq(transactions.id, id));
-  const tx = rows.at(0);
-  if (tx?.userId !== userId) return Response.json({ error: "not found" }, { status: 404 });
+  const tx = (await db.select().from(transactions).where(and(eq(transactions.id, id), eq(transactions.userId, userId)))).at(0);
+  if (!tx) return Response.json({ error: "not found" }, { status: 404 });
   if (tx.type !== "buy" && tx.type !== "sell") return Response.json({ error: "Only buy/sell transactions affect holdings" }, { status: 400 });
 
-  const candidates = (await db.select().from(holdings).where(eq(holdings.symbol, tx.symbol)))
-    .filter((h) => !tx.portfolioId || h.portfolioId === tx.portfolioId);
+  // Candidate positions, the user's owned positions for that symbol, and the
+  // symbol ledger are independent once the transaction is loaded, so one batch
+  // resolves them together instead of walking ownership one candidate at a time.
+  const [candidateRows, ownedRows, symbolLedger] = await db.batch([
+    db.select().from(holdings).where(eq(holdings.symbol, tx.symbol)),
+    ownedHoldingsQuery(db, userId, { symbol: tx.symbol, includeEmpty: true }),
+    db.select().from(transactions).where(and(eq(transactions.userId, userId), eq(transactions.symbol, tx.symbol))),
+  ]);
+  const candidates = candidateRows.filter((h) => !tx.portfolioId || h.portfolioId === tx.portfolioId);
+  const ownedIds = new Set(ownedRows.map((h) => h.id));
   let holding = candidates.find((h) => tx.holdingId === h.id);
-  if (!holding) {
-    // Resolve every candidate's ownership in one wave rather than one await
-    // per candidate.
-    const owned = await Promise.all(candidates.map((candidate) => ownsHolding(db, candidate, userId)));
-    const index = owned.indexOf(true);
-    if (index >= 0) holding = candidates[index];
+  if (holding) {
+    if (!ownedIds.has(holding.id)) return Response.json({ error: "forbidden" }, { status: 403 });
+  } else {
+    holding = candidates.find((h) => ownedIds.has(h.id));
   }
   if (!holding) return Response.json({ error: "The position for this transaction no longer exists" }, { status: 409 });
-  if (!(await ownsHolding(db, holding, userId))) return Response.json({ error: "forbidden" }, { status: 403 });
+  const resolvedHolding = holding;
 
-  const ledger = (await db.select().from(transactions).where(and(
-    eq(transactions.userId, userId),
-    eq(transactions.symbol, tx.symbol),
-    tx.portfolioId ? eq(transactions.portfolioId, tx.portfolioId) : eq(transactions.holdingId, holding.id),
-  ))).filter((item) => item.type === "buy" || item.type === "sell");
+  const ledger = symbolLedger.filter((item) =>
+    (item.type === "buy" || item.type === "sell") &&
+    (tx.portfolioId ? item.portfolioId === tx.portfolioId : item.holdingId === resolvedHolding.id),
+  );
   const ordered = [...ledger].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
 
   // Recover the opening position by reversing the complete weighted-average
@@ -226,11 +238,13 @@ async function DELETE_unwrapped(req: Request) {
       if (shares <= 1e-6) { shares = 0; average = 0; }
     }
   }
-  await db.delete(transactions).where(eq(transactions.id, id));
-  await db.update(holdings).set({ shares, avgPrice: average, historyBackfilledAt: null }).where(eq(holdings.id, holding.id));
+  await db.batch([
+    db.delete(transactions).where(eq(transactions.id, id)),
+    db.update(holdings).set({ shares, avgPrice: average, historyBackfilledAt: null }).where(eq(holdings.id, resolvedHolding.id)),
+  ]);
   // Return the recalculated position so the caller can update in place instead
   // of re-reading the holding after the delete.
-  return Response.json({ ok: true, id, holding: { ...holding, shares, avgPrice: average } });
+  return Response.json({ ok: true, id, holding: { ...resolvedHolding, shares, avgPrice: average } });
 }
 
 export const GET = withTelemetryFlush(GET_unwrapped);

@@ -1,9 +1,10 @@
 import { getDb } from "@/lib/db";
 import { holdings, portfolios, accounts, providers, transactions } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { after } from "next/server";
 import { getUserId } from "@/lib/auth";
 import { serverError } from "@/lib/api-error";
-import { loadOwnedHoldings, ownedHoldingsQuery } from "@/lib/ownership";
+import { loadOwnedHolding, loadOwnedHoldings, ownedHoldingQuery, ownedHoldingsQuery } from "@/lib/ownership";
 import { isCashSymbol } from "@/lib/format";
 import { isIsoDate, normalizeSymbol, parseHoldingCurrency, parsePriceUpdates } from "@/lib/validation";
 import { refreshAggregatesForUser } from "@/lib/backfill";
@@ -53,21 +54,19 @@ async function POST_unwrapped(req: Request) {
   const exchangeStr = exchange != null ? capStr(exchange, 16) || null : null;
   const db = getDb();
   if (id) {
-    const existing = await db.select().from(holdings).where(eq(holdings.id, id));
-    if (!existing[0]) return Response.json({ error: "holding not found" }, { status: 404 });
-    const h = existing[0];
-    let allowed = false;
-    if (h.portfolioId) {
-      const p = await db.select().from(portfolios).where(eq(portfolios.id, h.portfolioId));
-      if (p[0]?.userId === userId) allowed = true;
-    } else if (h.providerId) {
-      const pr = await db.select().from(providers).where(eq(providers.id, h.providerId));
-      if (pr[0]?.userId === userId) allowed = true;
-    } else if (h.accountId) {
-      const a = await db.select().from(accounts).where(eq(accounts.id, h.accountId));
-      if (a[0]?.userId === userId) allowed = true;
-    } else if (h.userId === userId) allowed = true;
-    if (!allowed) return Response.json({ error: "forbidden" }, { status: 403 });
+    // Resolve ownership and the (independent) destination portfolio together:
+    // one wave instead of holding -> owner table -> destination portfolio.
+    const [ownedRows, destinationRows] = await db.batch([
+      ownedHoldingQuery(db, userId, id),
+      db.select().from(portfolios).where(eq(portfolios.id, portfolioId ?? "")),
+    ]);
+    const h = ownedRows.at(0);
+    if (!h) {
+      const exists = await db.select({ id: holdings.id }).from(holdings).where(eq(holdings.id, id));
+      return exists.length
+        ? Response.json({ error: "forbidden" }, { status: 403 })
+        : Response.json({ error: "holding not found" }, { status: 404 });
+    }
     const patch: Partial<typeof holdings.$inferInsert> = {};
     if (symbolStr) {
       if (!Number.isFinite(sharesNum) || sharesNum <= 0) return Response.json({ error: "shares must be > 0" }, { status: 400 });
@@ -85,11 +84,11 @@ async function POST_unwrapped(req: Request) {
     }
     if (portfolioId !== undefined && portfolioId !== h.portfolioId) {
       if (portfolioId) {
-        const p = await db.select().from(portfolios).where(eq(portfolios.id, portfolioId));
-        if (p[0]?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
+        const p = destinationRows.at(0);
+        if (p?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
         patch.portfolioId = portfolioId;
-        patch.accountId = p[0].accountId;
-        patch.providerId = p[0].providerId;
+        patch.accountId = p.accountId;
+        patch.providerId = p.providerId;
       } else {
         patch.portfolioId = null;
       }
@@ -97,10 +96,11 @@ async function POST_unwrapped(req: Request) {
     if (Object.keys(patch).length === 0) return Response.json({ error: "nothing to update" }, { status: 400 });
     // Any edit can change the reconstructed past (shares, dates, symbol, portfolio).
     patch.historyBackfilledAt = null;
-    await db.update(holdings).set(patch).where(eq(holdings.id, id));
+    const updates: Array<Promise<unknown>> = [db.update(holdings).set(patch).where(eq(holdings.id, id))];
     if (patch.portfolioId !== undefined) {
-      await db.update(transactions).set({ portfolioId: patch.portfolioId }).where(eq(transactions.holdingId, id));
+      updates.push(db.update(transactions).set({ portfolioId: patch.portfolioId }).where(eq(transactions.holdingId, id)));
     }
+    await Promise.all(updates);
     return Response.json({ id });
   }
   if (!symbolStr) return Response.json({ error: "symbol required" }, { status: 400 });
@@ -111,20 +111,46 @@ async function POST_unwrapped(req: Request) {
   const hasProvider = providerId != null;
   const hasAccount = accountId != null;
   if (!hasPortfolio && !hasProvider && !hasAccount) return Response.json({ error: "portfolioId, providerId or accountId required" }, { status: 400 });
-  if (hasPortfolio) {
-    const p = await db.select().from(portfolios).where(eq(portfolios.id, portfolioId));
-    if (p[0]?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
-  }
-  if (hasProvider) {
-    const pr = await db.select().from(providers).where(eq(providers.id, providerId));
-    if (pr[0]?.userId !== userId) return Response.json({ error: "provider not found" }, { status: 404 });
-  }
-  if (hasAccount) {
-    const a = await db.select().from(accounts).where(eq(accounts.id, accountId));
-    if (a[0]?.userId !== userId) return Response.json({ error: "account not found" }, { status: 404 });
-  }
   const nid = crypto.randomUUID();
-  await db.insert(holdings).values({ id: nid, portfolioId: portfolioId ?? null, providerId: providerId ?? null, accountId: accountId ?? null, userId, symbol: symbolStr, name: nameStr || symbolStr, shares: sharesNum, avgPrice: avgPriceNum, currentPrice: currentPriceNum, currency: currencyStr, sector: typeof sector === "string" ? capStr(sector, 48).trim() || null : null, purchaseDate, exchange: exchangeStr, lastRefreshedAt: null });
+  const sectorStr = typeof sector === "string" ? capStr(sector, 48).trim() || null : null;
+  // Conditional INSERT: the ownership checks ride inside the statement's WHERE
+  // clause, so creating a holding is one round trip instead of one read wave
+  // (portfolio/provider/account, in sequence) plus the insert.
+  const inserted = (await db.execute(sql`
+    INSERT INTO holdings (
+      id, portfolio_id, provider_id, account_id, user_id, symbol, name,
+      shares, avg_price, current_price, currency, sector, purchase_date,
+      exchange, last_refreshed_at
+    )
+    SELECT
+      ${nid}::text, ${portfolioId ?? null}::text, ${providerId ?? null}::text,
+      ${accountId ?? null}::text, ${userId}::text, ${symbolStr}::text,
+      ${nameStr || symbolStr}::text, ${sharesNum}::numeric, ${avgPriceNum}::numeric,
+      ${currentPriceNum}::numeric, ${currencyStr}::text, ${sectorStr}::text,
+      ${purchaseDate ?? null}::text, ${exchangeStr}::text, NULL::integer
+    WHERE
+      (${portfolioId == null} OR EXISTS (
+        SELECT 1 FROM portfolios WHERE id = ${portfolioId ?? null} AND user_id = ${userId}
+      ))
+      AND (${providerId == null} OR EXISTS (
+        SELECT 1 FROM providers WHERE id = ${providerId ?? null} AND user_id = ${userId}
+      ))
+      AND (${accountId == null} OR EXISTS (
+        SELECT 1 FROM accounts WHERE id = ${accountId ?? null} AND user_id = ${userId}
+      ))
+    RETURNING id
+  `)) as unknown as { rows?: Array<{ id?: string }> };
+  if (!inserted.rows?.length) {
+    const [pRows, prRows, aRows] = await Promise.all([
+      hasPortfolio ? db.select({ userId: portfolios.userId }).from(portfolios).where(eq(portfolios.id, portfolioId)) : Promise.resolve([]),
+      hasProvider ? db.select({ userId: providers.userId }).from(providers).where(eq(providers.id, providerId)) : Promise.resolve([]),
+      hasAccount ? db.select({ userId: accounts.userId }).from(accounts).where(eq(accounts.id, accountId)) : Promise.resolve([]),
+    ]);
+    if (hasPortfolio && pRows[0]?.userId !== userId) return Response.json({ error: "portfolio not found" }, { status: 404 });
+    if (hasProvider && prRows[0]?.userId !== userId) return Response.json({ error: "provider not found" }, { status: 404 });
+    if (hasAccount && aRows[0]?.userId !== userId) return Response.json({ error: "account not found" }, { status: 404 });
+    return serverError("holdings:create", new Error("conditional insert returned no row"), { message: "Unable to add holding" });
+  }
   return Response.json({ id: nid });
 }
 
@@ -135,28 +161,23 @@ async function DELETE_unwrapped(req: Request) {
   const id = searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const db = getDb();
-  const h = await db.select().from(holdings).where(eq(holdings.id, id));
-  if (!h[0]) return Response.json({ error: "not found" }, { status: 404 });
-  const row = h[0];
-  let allowed = false;
-  if (row.portfolioId) {
-    const p = await db.select().from(portfolios).where(eq(portfolios.id, row.portfolioId));
-    if (p[0]?.userId === userId) allowed = true;
-  } else if (row.providerId) {
-    const pr = await db.select().from(providers).where(eq(providers.id, row.providerId));
-    if (pr[0]?.userId === userId) allowed = true;
-  } else if (row.accountId) {
-    const a = await db.select().from(accounts).where(eq(accounts.id, row.accountId));
-    if (a[0]?.userId === userId) allowed = true;
-  } else if (row.userId === userId) allowed = true;
-  if (!allowed) return Response.json({ error: "forbidden" }, { status: 403 });
+  const row = await loadOwnedHolding(db, userId, id);
+  if (!row) {
+    const exists = await db.select({ id: holdings.id }).from(holdings).where(eq(holdings.id, id));
+    return exists.length
+      ? Response.json({ error: "forbidden" }, { status: 403 })
+      : Response.json({ error: "not found" }, { status: 404 });
+  }
   await db.delete(holdings).where(eq(holdings.id, id));
   // The deleted position cascades out of holding_snapshots; rebuild the
-  // aggregate series so the chart does not keep counting it.
+  // aggregate series so the chart does not keep counting it. That rebuild
+  // reads and rewrites the user's whole history, so it rides out after the
+  // response instead of holding the delete open.
+  const run = () => refreshAggregatesForUser(userId).catch(() => {});
   try {
-    await refreshAggregatesForUser(userId);
+    after(run);
   } catch {
-    /* history is best-effort and must not fail the delete */
+    void run();
   }
   return Response.json({ ok: true });
 }
@@ -199,7 +220,7 @@ async function PATCH_unwrapped(req: Request) {
     const upd = updates.get(h.symbol.trim().toUpperCase());
     if (!upd) continue;
     if (h.portfolioId && manualIds.has(h.portfolioId)) { manualSkipped++; continue; }
-    if (/^CASH$/i.test(h.symbol.trim())) { skipped++; continue; }
+    if (isCashSymbol(h.symbol)) { skipped++; continue; }
     if (!force && h.lastRefreshedAt && now - h.lastRefreshedAt < DAY) {
       skipped++;
       const wait = h.lastRefreshedAt + DAY;

@@ -8,10 +8,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { LiveBadge } from "@/components/shared/LiveBadge";
 import { SearchField } from "@/components/shared/SearchField";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { fmtGBP, fmtPct, fmtPrice, fmtRelative, fmtTimestamp, holdingCostGBP, holdingCurrency, holdingValueGBP, isLiveHolding, type FxRates } from "@/lib/format";
+import { fmtGBP, fmtPct, fmtPrice, fmtRelative, fmtSignedGBP, fmtTimestamp, holdingCostGBP, holdingCurrency, holdingValueGBP, pctChange, pctOf, type FxRates } from "@/lib/format";
 import { createSearchQuery, matchesSearch } from "@/lib/search";
 import type { Holding, Portfolio } from "@/lib/store";
 
@@ -31,7 +30,7 @@ type HoldingsTableProps = {
   onDelete: (holding: Holding) => void;
 };
 
-const HEAD = "h-8 px-2 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400";
+const HEAD = "h-9 px-2 text-[11px] font-normal text-zinc-500";
 
 export function HoldingsTable({
   portfolio,
@@ -156,8 +155,8 @@ export function HoldingsTable({
           <TableBody>
             {rows.map(({ holding, value, cost }) => {
               const gain = value - cost;
-              const returnPct = cost ? (gain / cost) * 100 : 0;
-              const weight = totalValue > 0 ? value / totalValue * 100 : 0;
+              const returnPct = pctChange(gain, cost);
+              const weight = pctOf(value, totalValue);
               const stale = staleHoldingIds.has(holding.id);
 
               return (
@@ -171,12 +170,7 @@ export function HoldingsTable({
                       <span className="sr-only">Open </span>
                       <BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={32} />
                       <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-white">{holding.symbol}</span>
-                          {isLiveHolding(holding, portfolio.type) && (
-                            <LiveBadge />
-                          )}
-                        </div>
+                        <span className="block truncate text-sm font-medium text-white">{holding.symbol}</span>
                         <div className="max-w-[128px] truncate text-[11px] text-zinc-400 sm:max-w-[160px]">{holding.name}</div>
                         <div className="text-[11px] tabular-nums text-zinc-400 md:hidden">{holding.shares} × {fmtPrice(holding.avgPrice, holdingCurrency(holding))}</div>
                       </div>
@@ -187,10 +181,10 @@ export function HoldingsTable({
                   <TableCell className="hidden text-right text-sm tabular-nums text-zinc-400 xl:table-cell">{fmtGBP(cost)}</TableCell>
                   <TableCell className="text-right text-sm font-medium tabular-nums text-white">{fmtGBP(value)}</TableCell>
                   <TableCell className="text-right">
-                    <div className={`text-sm font-medium tabular-nums ${gain >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                      {gain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(gain))}
+                    <div className={`text-sm font-medium tabular-nums ${gain > 0 ? "text-emerald-300" : gain < 0 ? "text-red-300" : "text-zinc-300"}`}>
+                      {fmtSignedGBP(gain)}
                     </div>
-                    <div className="text-[11px] tabular-nums text-zinc-400">{fmtPct(returnPct)}</div>
+                    <div className="text-[11px] tabular-nums text-zinc-500">{fmtPct(returnPct)}</div>
                   </TableCell>
                   <TableCell className="hidden text-right text-xs tabular-nums text-zinc-400 sm:table-cell">{weight.toFixed(1)}%</TableCell>
                   <TableCell className="hidden text-right text-xs tabular-nums 2xl:table-cell" title={holding.lastRefreshedAt ? fmtTimestamp(holding.lastRefreshedAt, dateFormat) : "No refresh recorded"}>

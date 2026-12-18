@@ -1,12 +1,20 @@
 import YahooFinance from "yahoo-finance2";
+import { after } from "next/server";
+import { isoDateOf, lookupQuote, quoteKey, todayISODate, type QuoteMap } from "@/lib/format";
 import { cached, withRetry, getCachedEntry, setCachedEntry, isFresh } from "@/lib/http-cache";
 import { readQuoteDailyBatch, writeQuoteDailyBatch } from "@/lib/quote-cache";
 import { withSpan } from "@/lib/telemetry";
+
+// lookupQuote/QuoteMap live in the pure format module so client components can
+// share them; re-exported here for the existing server-side importers.
+export { lookupQuote, type QuoteMap };
 
 const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
 interface YahooQuoteResult {
   regularMarketPrice?: number | null;
+  regularMarketPreviousClose?: number | null;
+  regularMarketTime?: Date | number | string | null;
   currency?: string | null;
 }
 
@@ -22,7 +30,7 @@ interface YahooSearchQuote {
   quotedType?: string;
 }
 
-export function toYahooSymbol(symbol: string, exchange?: string) {
+function toYahooSymbol(symbol: string, exchange?: string) {
   if (symbol.includes(".")) {
     const p = symbol.split(".");
     if (p[p.length - 1].toUpperCase() === "LON") return `${p.slice(0, -1).join(".")}.L`;
@@ -30,23 +38,19 @@ export function toYahooSymbol(symbol: string, exchange?: string) {
   }
   const ex = exchange?.toUpperCase();
   if (ex === "LSE" || ex === "LON") return `${symbol}.L`;
+  if (ex === "XETRA" || ex === "GER") return `${symbol}.DE`;
   return symbol;
 }
 
-export type QuoteMap = Record<string, { price: number; currency: string } | undefined>;
-
-const quoteKey = (symbol: string, exchange?: string | null) =>
-  `${symbol.toUpperCase()}:${(exchange ?? "").toUpperCase()}`;
-
 export async function fetchQuotes(
   symbols: Array<{ symbol: string; exchange?: string }>,
-  opts?: { disambiguate?: boolean }
+  opts?: { disambiguate?: boolean; requirePreviousClose?: boolean }
 ): Promise<QuoteMap> {
   const out: QuoteMap = {};
   const key = (symbol: string, exchange?: string) =>
     opts?.disambiguate ? quoteKey(symbol, exchange) : symbol.toUpperCase();
 
-  const applyEntry = (symbol: string, exchange: string | undefined, entry: { price: number; currency: string }) => {
+  const applyEntry = (symbol: string, exchange: string | undefined, entry: QuoteEntry) => {
     const up = symbol.toUpperCase();
     out[up] = entry;
     if (symbol !== up) out[symbol] = entry;
@@ -54,17 +58,29 @@ export async function fetchQuotes(
     if (opts?.disambiguate) out[quoteKey(up, exchange)] = entry;
   };
 
+  // Duplicate (symbol, exchange) pairs in one refresh would otherwise occupy
+  // extra batch slots and repeat Yahoo work; the response keys already collapse
+  // them, so resolve each pair once.
+  const seen = new Set<string>();
+  const uniqueSymbols = symbols.filter(({ symbol, exchange }) => {
+    const id = `${symbol.toUpperCase()}|${exchange?.toUpperCase() ?? ""}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+
   // First pass: resolve symbols already covered by a fresh in-memory entry, so
   // they never trigger an upstream call. Symbols needing an L2 check are
   // collected and resolved with a SINGLE batched query below.
   const toFetch: Array<{ symbol: string; exchange?: string }> = [];
   const l2Candidates: Array<{ symbol: string; exchange?: string }> = [];
-  for (const { symbol, exchange } of symbols) {
+  for (const { symbol, exchange } of uniqueSymbols) {
     const ys = toYahooSymbol(symbol, exchange);
     if (isFresh("quote", ys)) {
-      const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
-      if (mem?.value.price) {
-        applyEntry(symbol, exchange, { price: mem.value.price, currency: mem.value.currency });
+      const mem = getCachedEntry<CachedQuote>("quote", ys);
+      const entry = mem ? cacheQuote(mem.value) : null;
+      if (entry && (!opts?.requirePreviousClose || entry.previousClose != null)) {
+        applyEntry(symbol, exchange, entry);
         continue;
       }
     }
@@ -72,23 +88,36 @@ export async function fetchQuotes(
   }
 
   if (l2Candidates.length) {
-    const l2Map = await readQuoteDailyBatch(l2Candidates.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange)));
-    for (const { symbol, exchange } of l2Candidates) {
-      const ys = toYahooSymbol(symbol, exchange);
-      const l2 = l2Map.get(ys.toUpperCase());
-      if (l2) {
-        setCachedEntry("quote", ys, { price: l2.price, currency: l2.currency });
-        applyEntry(symbol, exchange, l2);
-      } else {
-        toFetch.push({ symbol, exchange });
+    if (opts?.requirePreviousClose) {
+      // The L2 cache stores only price/currency; skip its query and fetch
+      // upstream so the caller gets the previous close and quote timestamp.
+      toFetch.push(...l2Candidates);
+    } else {
+      const l2Map = await readQuoteDailyBatch(l2Candidates.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange)));
+      for (const { symbol, exchange } of l2Candidates) {
+        const ys = toYahooSymbol(symbol, exchange);
+        const l2 = l2Map.get(ys.toUpperCase());
+        if (l2) {
+          const entry: QuoteEntry = { price: l2.price, currency: l2.currency };
+          setCachedEntry("quote", ys, entry);
+          applyEntry(symbol, exchange, entry);
+        } else {
+          toFetch.push({ symbol, exchange });
+        }
       }
     }
   }
 
-  // Second pass: batch upstream calls, 20-50 symbols per request.
+  // Second pass: batch upstream calls, 40 symbols per request. The batches run
+  // together so the shared limiter (MAX_CONCURRENT / MIN_GAP_MS) can overlap
+  // them; awaiting each in sequence left the concurrency budget unused and
+  // multiplied the latency of large quote refreshes by the batch count.
   const BATCH_SIZE = 40;
+  const batches: Array<typeof toFetch> = [];
   for (let offset = 0; offset < toFetch.length; offset += BATCH_SIZE) {
-    const batch = toFetch.slice(offset, offset + BATCH_SIZE);
+    batches.push(toFetch.slice(offset, offset + BATCH_SIZE));
+  }
+  await Promise.all(batches.map(async (batch) => {
     const ysList = batch.map(({ symbol, exchange }) => toYahooSymbol(symbol, exchange));
     const writes: Array<{ symbol: string; price: number; currency: string }> = [];
     let rawBySymbol: Partial<Record<string, YahooQuoteResult>> = {};
@@ -106,43 +135,79 @@ export async function fetchQuotes(
     }
 
     batch.forEach(({ symbol, exchange }) => {
-        const ys = toYahooSymbol(symbol, exchange);
-        const raw = rawBySymbol[ys.toUpperCase()];
-        try {
-          let price: number | null = null;
-          let currency = "USD";
-          if (raw) {
-            price = raw.regularMarketPrice ?? null;
-            currency = raw.currency?.trim() ? raw.currency : "USD";
-          } else {
-            // Fallback: try a single cached/L2 value already present.
-            const mem = getCachedEntry<{ price: number | null; currency: string }>("quote", ys);
-            if (mem?.value.price) {
-              price = mem.value.price;
-              currency = mem.value.currency;
+      const ys = toYahooSymbol(symbol, exchange);
+      const raw = rawBySymbol[ys.toUpperCase()];
+      try {
+        let entry: QuoteEntry | null = null;
+        if (raw) {
+          const price = raw.regularMarketPrice ?? null;
+          if (price) {
+            const currency = raw.currency?.trim() ? raw.currency : "USD";
+            entry = { price, currency };
+            const previousClose = raw.regularMarketPreviousClose;
+            if (typeof previousClose === "number" && Number.isFinite(previousClose) && previousClose > 0) {
+              entry.previousClose = previousClose;
             }
+            const marketTime = epochSeconds(raw.regularMarketTime);
+            if (marketTime != null) entry.marketTime = marketTime;
           }
-          if (!price) return;
-          const entry = { price, currency };
-          setCachedEntry("quote", ys, { price, currency });
-          applyEntry(symbol, exchange, entry);
-          writes.push({ symbol: ys, price, currency });
-        } catch {
-          /* symbol not found */
+        } else {
+          // Fallback: try a single cached/L2 value already present.
+          const mem = getCachedEntry<CachedQuote>("quote", ys);
+          entry = mem ? cacheQuote(mem.value) : null;
         }
-      });
-    if (writes.length) await writeQuoteDailyBatch(writes);
-  }
+        if (!entry) return;
+        setCachedEntry("quote", ys, entry);
+        applyEntry(symbol, exchange, entry);
+        writes.push({ symbol: ys, price: entry.price, currency: entry.currency });
+      } catch {
+        /* symbol not found */
+      }
+    });
+    if (writes.length) scheduleQuoteWrite(writes);
+  }));
   return out;
 }
 
-export function lookupQuote(
-  quotes: QuoteMap,
-  symbol: string,
-  exchange?: string | null
-): { price: number; currency: string } | undefined {
-  const up = symbol.toUpperCase();
-  return quotes[quoteKey(up, exchange)] ?? quotes[up] ?? quotes[symbol];
+type QuoteEntry = { price: number; currency: string; previousClose?: number; marketTime?: number };
+type CachedQuote = { price: number | null; currency: string; previousClose?: number; marketTime?: number };
+
+function cacheQuote(value: CachedQuote): QuoteEntry | null {
+  if (!value.price) return null;
+  const entry: QuoteEntry = { price: value.price, currency: value.currency };
+  if (typeof value.previousClose === "number" && Number.isFinite(value.previousClose) && value.previousClose > 0) {
+    entry.previousClose = value.previousClose;
+  }
+  if (typeof value.marketTime === "number" && Number.isFinite(value.marketTime) && value.marketTime > 0) {
+    entry.marketTime = value.marketTime;
+  }
+  return entry;
+}
+
+function epochSeconds(value: number | string | Date | null | undefined): number | undefined {
+  if (value == null) return undefined;
+  const ms = value instanceof Date
+    ? value.getTime()
+    : typeof value === "number"
+      ? value > 1e12 ? value : value * 1000
+      : Date.parse(value);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : undefined;
+}
+
+/**
+ * Persist fetched quotes for the cross-instance L2 cache after the response has
+ * gone out. The row is only a cache; losing a write on an evicted lambda costs
+ * one upstream call later, while awaiting it put a Neon round trip on every
+ * cold `/api/quote` and `/api/search` response.
+ */
+function scheduleQuoteWrite(entries: Array<{ symbol: string; price: number; currency: string }>) {
+  const write = () => writeQuoteDailyBatch(entries).catch(() => {});
+  try {
+    after(write);
+  } catch {
+    // Outside a request context (scripts/tests): still write, just unawaited.
+    void write();
+  }
 }
 
 export type SectorMap = Record<string, string>;
@@ -200,16 +265,16 @@ export type ChartPoint = { date: string; price: number };
 function chartPointDate(value: unknown): string | null {
   if (value == null) return null;
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+    return Number.isNaN(value.getTime()) ? null : isoDateOf(value);
   }
   if (typeof value === "number") {
     const ms = value < 1e12 ? value * 1000 : value;
     const d = new Date(ms);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+    return Number.isNaN(d.getTime()) ? null : isoDateOf(d);
   }
   if (typeof value !== "string") return null;
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? null : isoDateOf(d);
 }
 
 const CHART_RANGES: Record<string, { days: number; interval: "1d" | "1wk" | "1mo" }> = {
@@ -219,17 +284,15 @@ const CHART_RANGES: Record<string, { days: number; interval: "1d" | "1wk" | "1mo
   MAX: { days: 365 * 40, interval: "1mo" },
 };
 
-export const CHART_RANGE_KEYS = Object.keys(CHART_RANGES);
-
 export async function fetchChart(symbol: string, exchange?: string, range = "1Y"): Promise<ChartPoint[]> {
   const ys = toYahooSymbol(symbol, exchange);
   const cfg = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
-  const period2 = new Date().toISOString().slice(0, 10);
+  const period2 = todayISODate();
   // Bucket the cache key by day so intraday refreshes within a day share the
   // result, but the series still rolls forward tomorrow.
   const cacheKey = `${ys}|${range}|${period2}`;
   return cached("chart", cacheKey, async () => {
-    const period1 = new Date(Date.now() - cfg.days * 86400000).toISOString().slice(0, 10);
+    const period1 = isoDateOf(new Date(Date.now() - cfg.days * 86400000));
     try {
       const res = await withSpan(
         "yahoo.chart",
@@ -242,7 +305,7 @@ export async function fetchChart(symbol: string, exchange?: string, range = "1Y"
       for (const q of quotes) {
         if (q.close == null || q.date == null) continue;
         const d = typeof q.date === "number" ? new Date(q.date * 1000) : new Date(q.date);
-        out.push({ date: d.toISOString().slice(0, 10), price: q.close });
+        out.push({ date: isoDateOf(d), price: q.close });
       }
       return out;
     } catch {
@@ -297,29 +360,9 @@ export async function fetchDailyHistory(
   period1: string,
   period2: string
 ): Promise<ChartPoint[]> {
-  const ys = toYahooSymbol(symbol, exchange ?? undefined);
-  const cacheKey = `${ys}|1d|${period1}|${period2}`;
-  return cached("chart", cacheKey, async () => {
-    try {
-      const res = await withSpan(
-        "yahoo.chart",
-        { "olantis.provider": "yahoo", "olantis.operation": "chart" },
-        () => yf.chart(ys, { period1, period2, interval: "1d", return: "array" }),
-      );
-      type RawChart = { quotes?: Array<{ date?: string | number | Date; close?: number | null }> };
-      const quotes = (res as unknown as RawChart).quotes ?? [];
-      const out: ChartPoint[] = [];
-      for (const q of quotes) {
-        if (q.close == null) continue;
-        const date = chartPointDate(q.date);
-        if (!date || !Number.isFinite(q.close) || q.close <= 0) continue;
-        out.push({ date, price: q.close });
-      }
-      return out;
-    } catch {
-      return [];
-    }
-  });
+  // Same fetch and cache key as fetchHistory; only the field name differs.
+  const history = await fetchHistory(symbol, period1, period2, "1d", exchange ?? undefined);
+  return history.map((p) => ({ date: p.date, price: p.close }));
 }
 
 const EXCHANGE_MAP: Record<string, string> = {

@@ -2,7 +2,8 @@
  * Window a time series so long histories stay cheap to ship.
  *
  * Policy:
- *  - Keep every point from the last 92 days.
+ *  - Keep every point from the last `DAILY_HISTORY_DAYS` (about three years),
+ *    so the 1M/3M/1Y ranges and the demo's full history plot daily closes.
  *  - Older points are downsampled to one per ISO week (Monday-based), keeping
  *    the last point in that week.
  *  - Ascending date order is preserved.
@@ -10,26 +11,26 @@
  *
  * The input is never mutated; a fresh array is returned.
  */
-export type SeriesPoint = { date: string; value: number };
-
-function isoWeekKey(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return date;
-  const day = d.getUTCDay(); // 0..6, Sun=0
-  const mondayOffset = (day + 6) % 7;
-  const monday = new Date(d.getTime() - mondayOffset * 86400000);
-  return monday.toISOString().slice(0, 10);
-}
+import { DAILY_HISTORY_DAYS, isoWeekKey } from "./backfill-series.ts";
+import { isoDateOf } from "./format.ts";
 
 export function windowSeries<T extends { date: string; value: number }>(
   rows: readonly T[],
 ): T[] {
   if (rows.length === 0) return [];
 
-  // Work on a sorted copy so the input is untouched.
-  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  // Queries already return ascending series; skip the copy+sort in that common
+  // case (checking order is a single linear scan, cheaper than sorting).
+  let ascending = true;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i - 1].date > rows[i].date) {
+      ascending = false;
+      break;
+    }
+  }
+  const sorted = ascending ? rows : [...rows].sort((a, b) => a.date.localeCompare(b.date));
 
-  const cutoff = new Date(Date.now() - 92 * 86400000).toISOString().slice(0, 10);
+  const cutoff = isoDateOf(new Date(Date.now() - DAILY_HISTORY_DAYS * 86400000));
 
   // Older points grouped by ISO week; keep the last (latest) point per week.
   const olderByWeek = new Map<string, T>();
@@ -43,12 +44,14 @@ export function windowSeries<T extends { date: string; value: number }>(
     }
   }
 
-  // Re-assemble in ascending order: weekly older (already in week order because
-  // sorted input and Map preserves insertion order for string keys in V8) then
-  // recent. Map insertion order follows first occurrence; rebuild sorted by key.
-  const olderWeekly = [...olderByWeek.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([, row]) => row);
+  // Re-assemble in ascending order: weekly older then recent. For ascending
+  // input the Map keys were inserted in ascending week order already; only an
+  // unordered input needs the week-key sort.
+  const olderWeekly = ascending
+    ? [...olderByWeek.values()]
+    : [...olderByWeek.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([, row]) => row);
 
   const result: T[] = [...olderWeekly, ...recent];
 

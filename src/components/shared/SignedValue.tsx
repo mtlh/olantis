@@ -1,4 +1,4 @@
-import { fmtGBP, fmtPct } from "@/lib/format";
+import { fmtPct, fmtSignedGBP } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** The one place that decides green/red/neutral for a delta. */
@@ -30,7 +30,7 @@ type SignedValueProps = {
 export function SignedValue({ value, format = "gbp", zero = "neutral", className }: SignedValueProps) {
   const text = format === "pct"
     ? fmtPct(value)
-    : `${value >= 0 ? "+" : "−"}${fmtGBP(Math.abs(value))}`;
+    : fmtSignedGBP(value);
 
   return <span className={cn("tabular-nums", signedTone(value, zero), className)}>{text}</span>;
 }

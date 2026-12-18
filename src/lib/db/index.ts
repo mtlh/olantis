@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
+import { createLocalPgDb } from "./local-pg";
 import * as schema from "./schema";
 
 /**
@@ -13,12 +14,12 @@ import * as schema from "./schema";
  * a serverless Postgres.
  */
 function create(url: string) {
+  if (process.env.DB_DRIVER === "pg") return createLocalPgDb(url);
   return drizzle(neon(url), { schema });
 }
 
 let cachedUrl: string | null = null;
 let cachedDb: ReturnType<typeof create> | null = null;
-let cachedSql: ReturnType<typeof neon> | null = null;
 
 export function getDb() {
   const url = process.env.DATABASE_URL;
@@ -26,18 +27,6 @@ export function getDb() {
   if (!cachedDb || cachedUrl !== url) {
     cachedUrl = url;
     cachedDb = create(url);
-    cachedSql = neon(url);
   }
   return cachedDb;
-}
-
-export function rawSql() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
-  if (!cachedSql || cachedUrl !== url) {
-    cachedUrl = url;
-    cachedSql = neon(url);
-    cachedDb = create(url);
-  }
-  return cachedSql;
 }

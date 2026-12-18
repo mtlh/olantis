@@ -69,9 +69,12 @@ let lastStart = 0;
 const waiters: Array<() => void> = [];
 
 async function acquire(): Promise<void> {
-  if (active >= MAX_CONCURRENT) {
+  // Loop, don't just wait once: release() wakes a waiter without handing over
+  // its slot, so the woken waiter must re-check and take a slot itself.
+  // Otherwise `active` drifts below the real number of running calls and
+  // later arrivals breach MAX_CONCURRENT.
+  while (active >= MAX_CONCURRENT) {
     await new Promise<void>((resolve) => waiters.push(resolve));
-    return;
   }
   active += 1;
   const gap = Math.max(0, lastStart + MIN_GAP_MS - Date.now());
@@ -172,19 +175,6 @@ export async function cached<T>(
   }
 
   return p;
-}
-
-/** Test/ops helper — drop cached state for a key or everything. */
-export function invalidateCache(prefix?: string) {
-  if (!prefix) {
-    cache.clear();
-    return;
-  }
-  for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k);
-}
-
-export function cacheStats() {
-  return { size: cache.size, inflight: inflight.size, active };
 }
 
 export function getCachedEntry<T>(kind: CacheKind, key: string): { value: T; at: number; staleAt: number } | undefined {

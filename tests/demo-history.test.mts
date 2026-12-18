@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildDemoHistory,
+  buildDemoHistoryFromSeries,
+  dailyDates,
+  demoEntryPrice,
   demoHistoryIncomplete,
+  demoHistoryNeedsDailyRebuild,
   demoHistoryNeedsRebuild,
   marketFactor,
   marketPathFactor,
   predefinedSeries,
-  weeklyDates,
+  DEMO_HISTORY_MIN_DAILY_POINTS,
   DEMO_HISTORY_MIN_POINTS,
   DEMO_HISTORY_YEARS,
 } from "../src/lib/demo-history.ts";
@@ -20,17 +24,21 @@ const HOLDINGS = [
   { id: "h3", symbol: "VUAG", shares: 200, currentPrice: 74.2, portfolioId: "p2" },
 ];
 
-test("weeklyDates spans the full demo window and ascends", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
-  assert.ok(dates.length >= 150, `expected ~157 weekly points, got ${dates.length}`);
+test("dailyDates spans the full demo window on weekdays and ascends", () => {
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
+  assert.ok(dates.length >= 770, `expected ~780 daily weekdays, got ${dates.length}`);
   assert.equal(new Set(dates).size, dates.length);
+  for (const date of dates) {
+    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (date !== dates.at(-1)) assert.ok(day !== 0 && day !== 6, `${date} should be a weekday`);
+  }
   for (let i = 1; i < dates.length; i++) assert.ok(dates[i] > dates[i - 1]);
   // The synthetic curve ends today, so the last row must be the latest day.
   assert.equal(dates.at(-1), NOW.toISOString().slice(0, 10));
 });
 
 test("predefinedSeries is deterministic and lands exactly on today's price", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const a = predefinedSeries(HOLDINGS[0], dates);
   const b = predefinedSeries(HOLDINGS[0], dates);
   assert.deepEqual(a, b);
@@ -39,14 +47,14 @@ test("predefinedSeries is deterministic and lands exactly on today's price", () 
 });
 
 test("marketFactor returns to 1 outside the two drawdowns", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   assert.equal(marketFactor(0, dates.length), 1);
   assert.equal(marketFactor(dates.length - 1, dates.length), 1);
   assert.ok(marketFactor(Math.floor(dates.length * 0.32), dates.length) < 0.9);
 });
 
 test("buildDemoHistory emits a series per holding and consistent aggregates", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const rows = buildDemoHistory("demo:s_test", HOLDINGS, dates);
 
   assert.equal(rows.holdingRows.length, dates.length * HOLDINGS.length);
@@ -82,7 +90,7 @@ test("buildDemoHistory emits a series per holding and consistent aggregates", ()
 });
 
 test("buildDemoHistory converts quoted currencies at the supplied rates", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const rows = buildDemoHistory(
     "demo:s_fx",
     [{ id: "h1", symbol: "AAPL", shares: 2, currentPrice: 100, portfolioId: "p1", currency: "USD" }],
@@ -112,6 +120,14 @@ test("demoHistoryIncomplete flags tenants seeded before per-holding history", ()
   assert.equal(demoHistoryIncomplete([], empty), false);
 });
 
+test("demoHistoryNeedsDailyRebuild flags weekly-seeded tenants only", () => {
+  const weekly = dailyDates(DEMO_HISTORY_YEARS, NOW).filter((_, i) => i % 5 === 0);
+  assert.ok(weekly.length < DEMO_HISTORY_MIN_DAILY_POINTS);
+  assert.equal(demoHistoryNeedsDailyRebuild(weekly.length), true);
+  assert.equal(demoHistoryNeedsDailyRebuild(0), true);
+  assert.equal(demoHistoryNeedsDailyRebuild(dailyDates(DEMO_HISTORY_YEARS, NOW).length), false);
+});
+
 /** Daily closes over the demo window, shaped like the stored benchmark series. */
 function marketPath(dates: readonly string[], growth: number): Array<{ date: string; value: number }> {
   const start = Date.parse(`${dates[0]}T00:00:00Z`);
@@ -122,13 +138,13 @@ function marketPath(dates: readonly string[], growth: number): Array<{ date: str
 }
 
 test("marketPathFactor normalises the series to end at 1 and carries weekends forward", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const path = marketPath(dates, 1.53);
   const factor = marketPathFactor(path, dates);
   assert.ok(factor);
   assert.equal(factor.length, dates.length);
   assert.ok(Math.abs(factor[factor.length - 1] - 1) < 1e-12);
-  // Every weekly point resamples the latest close on or before it.
+  // Every point resamples the latest close on or before it.
   assert.ok(factor[0] < 0.7);
 
   // A date before the series starts cannot be anchored.
@@ -137,7 +153,7 @@ test("marketPathFactor normalises the series to end at 1 and carries weekends fo
 });
 
 test("buildDemoHistory follows the market path so the benchmark comparison holds", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const path = marketPath(dates, 1.53);
   const rows = buildDemoHistory("demo:s_market", HOLDINGS, dates, {}, path);
 
@@ -173,8 +189,85 @@ test("buildDemoHistory follows the market path so the benchmark comparison holds
   }
 });
 
+test("demoEntryPrice takes the first close on or after the purchase date", () => {
+  const prices = [
+    { date: "2024-03-08", price: 170.73 },
+    { date: "2024-03-11", price: 172.75 },
+    { date: "2024-03-12", price: 173.23 },
+  ];
+  assert.equal(demoEntryPrice(prices, "2024-03-10"), 172.75);
+  assert.equal(demoEntryPrice(prices, "2024-03-08"), 170.73);
+  assert.equal(demoEntryPrice([], "2024-03-10"), null);
+});
+
+test("buildDemoHistoryFromSeries derives totals from per-holding series", () => {
+  const now = new Date("2026-12-17T12:00:00Z");
+  const seriesByHolding = new Map([
+    ["h1", [
+      { date: "2026-12-15", value: 100 },
+      { date: "2026-12-16", value: 120 },
+      { date: "2026-12-17", value: 130 },
+    ]],
+    ["h2", [
+      { date: "2026-12-16", value: 50 },
+      { date: "2026-12-17", value: 55 },
+    ]],
+  ]);
+  const rows = buildDemoHistoryFromSeries(
+    "demo:s_test",
+    [{ id: "h1", portfolioId: "p1" }, { id: "h2", portfolioId: "p1" }],
+    seriesByHolding,
+    now,
+  );
+  assert.equal(rows.holdingRows.length, 5);
+  assert.deepEqual(rows.snapshotRows, [
+    { userId: "demo:s_test", date: "2026-12-15", value: 100 },
+    { userId: "demo:s_test", date: "2026-12-16", value: 170 },
+    { userId: "demo:s_test", date: "2026-12-17", value: 185 },
+  ]);
+  assert.deepEqual(rows.portfolioRows, rows.snapshotRows.map((row) => ({ ...row, portfolioId: "p1" })));
+});
+
+test("buildDemoHistoryFromSeries keeps the purchase-date point on older series", () => {
+  const now = new Date("2026-12-17T12:00:00Z");
+  const rows = buildDemoHistoryFromSeries(
+    "demo:s_test",
+    [{ id: "h1", portfolioId: "p1" }],
+    new Map([
+      ["h1", [
+        { date: "2024-05-20", value: 597 },
+        { date: "2024-05-24", value: 667 },
+        { date: "2026-12-17", value: 854 },
+      ]],
+    ]),
+    now,
+  );
+  assert.equal(rows.holdingRows[0]?.date, "2024-05-20");
+  assert.equal(rows.holdingRows[0]?.value, 597);
+});
+
+test("buildDemoHistoryFromSeries keeps daily points across the older chart window", () => {
+  const now = new Date("2026-12-17T12:00:00Z");
+  // 2024-05-20 and 2024-05-21 share an ISO week; both are inside the ~3-year
+  // daily window, so the demo must keep both rather than collapsing to weekly.
+  const rows = buildDemoHistoryFromSeries(
+    "demo:s_test",
+    [{ id: "h1", portfolioId: "p1" }],
+    new Map([
+      ["h1", [
+        { date: "2024-05-20", value: 597 },
+        { date: "2024-05-21", value: 605 },
+        { date: "2024-05-22", value: 612 },
+      ]],
+    ]),
+    now,
+  );
+  assert.deepEqual(rows.holdingRows.map((row) => row.date), ["2024-05-20", "2024-05-21", "2024-05-22"]);
+  assert.deepEqual(rows.snapshotRows.map((row) => row.date), ["2024-05-20", "2024-05-21", "2024-05-22"]);
+});
+
 test("demoHistoryNeedsRebuild rebuilds fabricated and rebase-gapped series", () => {
-  const dates = weeklyDates(DEMO_HISTORY_YEARS, NOW);
+  const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const path = marketPath(dates, 1.53);
   const shaped = buildDemoHistory("demo:s_shaped", HOLDINGS, dates, {}, path).snapshotRows;
   assert.equal(demoHistoryNeedsRebuild(shaped, path), false);

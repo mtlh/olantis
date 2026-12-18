@@ -1,311 +1,269 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Maximize2, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useEffect, useMemo, useState } from "react";
+import { Maximize2, RefreshCw } from "lucide-react";
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
-import { chartDateLabel, fmtPct, fmtPrice } from "@/lib/format";
-import { ChartRangeSelector, type ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
-import { BrandIcon } from "@/components/BrandIcon";
+import { chartDateLabel, evenAxisTicks, fmtPct, lookupQuote, pluralWord } from "@/lib/format";
+import { usePalette } from "@/lib/palette";
+import { cn } from "@/lib/utils";
+import { useChartAnimation } from "@/lib/use-chart-animation";
+import { ChartRangeSelector } from "@/components/dashboard/shared/ChartRangeSelector";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Metric, MetricStrip, MetricSkeleton } from "@/components/shared/MetricStrip";
-import { SearchField } from "@/components/shared/SearchField";
-import { SectionHeading } from "@/components/shared/SectionHeading";
+import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
+import { WatchlistBodySkeleton } from "@/components/dashboard/OverviewSkeleton";
+import {
+  loadWatchlist,
+  loadWatchlistCharts,
+  loadWatchlistQuotes,
+  setWatchlistRange,
+  useWatchlistState,
+  type WatchItem,
+  type WatchPricePoint,
+  type WatchStat,
+} from "@/lib/watchlist-store";
 
-type WatchItem = { id: string; symbol: string; name: string; exchange: string | null; currency: string | null };
-type Quote = { price: number; currency?: string | null };
-type SearchResult = {
-  symbol: string;
-  name: string;
-  exchange?: string;
-  type?: string;
-  price?: number | null;
-  currency?: string | null;
+type WatchSeries = { id: string; symbol: string; name: string; color: string };
+type WatchChartRow = {
+  date: string;
+  label: string;
+  [key: string]: string | number | null;
 };
-type PricePoint = { date: string; price: number };
-type ChartPoint = PricePoint & { label: string };
-function apiError(data: unknown, fallback: string) {
-  return data && typeof data === "object" && "error" in data && typeof data.error === "string"
-    ? data.error
-    : fallback;
+
+const FALLBACK_COLOR = "#60a5fa";
+const EMPTY_CHARTS: Partial<Record<string, WatchPricePoint[]>> = {};
+const EMPTY_STATS: Partial<Record<string, WatchStat>> = {};
+const EMPTY_ITEMS: WatchItem[] = [];
+
+function percentTick(value: number) {
+  if (value === 0) return "0%";
+  return `${value > 0 ? "+" : ""}${Number(value.toFixed(2))}%`;
 }
 
-type PriceChartProps = {
-  data: ChartPoint[];
+type WatchlistChartProps = {
+  data: WatchChartRow[];
+  series: WatchSeries[];
   loading: boolean;
-  symbol: string;
-  currency: string | null | undefined;
-  change: number | null;
+  emptyMessage: string;
   heightClassName: string;
 };
 
-// Shared by the inline card and the expanded dialog so both plots stay identical.
-function PriceChart({ data, loading, symbol, currency, change, heightClassName }: PriceChartProps) {
-  const gradientId = useId();
-  const stroke = change == null || change >= 0 ? "#34d399" : "#f87171";
+// One plot for every visible symbol, normalised to percent change so shares
+// with different price levels can be compared on the same axis.
+function WatchlistChart({ data, series, loading, emptyMessage, heightClassName }: WatchlistChartProps) {
+  const animateSeries = useChartAnimation(data.length);
+  const axisValues = useMemo(() => {
+    const values = [0];
+    for (const row of data) {
+      for (const item of series) {
+        const value = row[item.id];
+        if (typeof value === "number" && Number.isFinite(value)) values.push(value);
+      }
+    }
+    return values;
+  }, [data, series]);
+  const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
 
   return (
-    <div className={`${heightClassName} w-full`} role="img" aria-label={`${symbol} price chart`}>
+    <div className={cn(heightClassName, "w-full select-none")} role="img" aria-label="Watchlist performance chart">
       {loading ? (
         <div className="grid h-full place-items-center text-xs text-zinc-400">Loading price history…</div>
-      ) : data.length > 0 ? (
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={stroke} stopOpacity={0.24} />
-                <stop offset="95%" stopColor={stroke} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#a1a1aa" }} axisLine={false} tickLine={false} minTickGap={24} />
-            <YAxis domain={["auto", "auto"]} tick={{ fontSize: 10, fill: "#a1a1aa" }} axisLine={false} tickLine={false} tickFormatter={(value: number) => fmtPrice(value, currency)} width={64} />
-            <Tooltip contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff", fontSize: 12 }} labelStyle={{ color: "#a1a1aa", marginBottom: 4 }} formatter={(value) => fmtPrice(Number(value), currency)} />
-            <Area type="monotone" dataKey="price" name={symbol} stroke={stroke} fill={`url(#${gradientId})`} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
-          </AreaChart>
-        </ResponsiveContainer>
+      ) : series.length === 0 || data.length === 0 ? (
+        <div className="grid h-full place-items-center px-6 text-center text-xs text-zinc-400">{emptyMessage}</div>
       ) : (
-        <div className="grid h-full place-items-center px-6 text-center text-xs text-zinc-400">No price history is available for {symbol}.</div>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} syncWithTicks />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#8b8b94" }} axisLine={false} tickLine={false} minTickGap={32} />
+            <YAxis
+              domain={axis?.domain ?? ["auto", "auto"]}
+              ticks={axis?.ticks}
+              tick={{ fontSize: 11, fill: "#8b8b94" }}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(value: number) => percentTick(value)}
+              width={58}
+            />
+            <ReferenceLine y={0} stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
+            <Tooltip
+              cursor={{ stroke: "rgba(255,255,255,0.14)", strokeWidth: 1 }}
+              contentStyle={{ background: "#18181b", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12, color: "#fff", fontSize: 12 }}
+              labelStyle={{ color: "#a1a1aa", marginBottom: 4 }}
+              formatter={(value) => fmtPct(Number(value))}
+            />
+            {series.map((item) => (
+              <Line
+                key={item.id}
+                type="monotone"
+                dataKey={item.id}
+                name={item.symbol}
+                stroke={item.color}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 4, strokeWidth: 0 }}
+                connectNulls
+                isAnimationActive={animateSeries}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
       )}
     </div>
   );
 }
 
 export function WatchlistPanel() {
-  const [items, setItems] = useState<WatchItem[]>([]);
-  const [quotes, setQuotes] = useState<Partial<Record<string, Quote>>>({});
-  const [symbol, setSymbol] = useState("");
-  const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [range, setRange] = useState<ChartRange>("1M");
-  const [chart, setChart] = useState<PricePoint[]>([]);
-  const [loadedChartKey, setLoadedChartKey] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const palette = usePalette();
+  // One shared store backs the sidebar list (prices, change, add, remove,
+  // visibility) and this page (metric band and chart).
+  const {
+    items: storedItems,
+    hiddenIds,
+    loading: storeLoading,
+    error: storeError,
+    quotes,
+    range,
+    charts: chartsState,
+    stats: statsState,
+  } = useWatchlistState();
+  const items = storedItems ?? EMPTY_ITEMS;
+  const loading = storedItems === null && storeLoading;
+  const loadFailed = storedItems === null && !storeLoading;
+  const [refreshError, setRefreshError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const [removingId, setRemovingId] = useState("");
   const [expanded, setExpanded] = useState(false);
-
-  const load = useCallback(async () => {
-    const response = await fetch("/api/watchlist");
-    const data: unknown = await response.json();
-    if (!response.ok) throw new Error(apiError(data, "Could not load watchlist"));
-    const nextItems = Array.isArray(data) ? (data as WatchItem[]) : [];
-    setItems(nextItems);
-    setLoading(false);
-  }, []);
+  const error = refreshError;
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/watchlist")
-      .then(async (response) => {
-        const data: unknown = await response.json();
-        if (!response.ok) throw new Error(apiError(data, "Could not load watchlist"));
-        if (!cancelled) {
-          setItems(Array.isArray(data) ? (data as WatchItem[]) : []);
-          setLoading(false);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : "Could not load watchlist");
-          setLoading(false);
-        }
-      });
-    return () => { cancelled = true; };
+    void loadWatchlist();
   }, []);
 
-  const refreshQuotes = useCallback(async () => {
+  const itemsKey = items.map((item) => item.id).join("|");
+
+  useEffect(() => {
     if (!items.length) return;
-    const response = await fetch("/api/quote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ symbols: items.map((item) => ({ symbol: item.symbol, exchange: item.exchange ?? undefined })) }),
+    void loadWatchlistQuotes();
+  }, [items]);
+
+  // Fetch every watched symbol's history for the shared range; toggling
+  // visibility only filters the finished series, it never refetches.
+  useEffect(() => {
+    if (!items.length) return;
+    void loadWatchlistCharts();
+  }, [items, itemsKey, range]);
+
+  const charts = chartsState !== null && chartsState.range === range && chartsState.ids === itemsKey
+    ? chartsState.rows
+    : EMPTY_CHARTS;
+  const stats = charts === EMPTY_CHARTS ? EMPTY_STATS : statsState;
+  const chartsLoading = items.length > 0 && charts === EMPTY_CHARTS;
+
+  const series = useMemo<WatchSeries[]>(
+    () => items.map((item, index) => ({
+      id: item.id,
+      symbol: item.symbol,
+      name: item.name || item.symbol,
+      color: palette[index % Math.max(1, palette.length)]?.value ?? FALLBACK_COLOR,
+    })),
+    [items, palette],
+  );
+  const visibleSeries = useMemo(
+    () => series.filter((entry) => !hiddenIds.has(entry.id)),
+    [series, hiddenIds],
+  );
+  const visibleCount = visibleSeries.length;
+
+  const chartModel = useMemo(() => {
+    type PreparedSeries = { points: Map<string, number>; base: number };
+    const dates = new Set<string>();
+    const prepared = new Map<string, PreparedSeries>();
+    for (const item of items) {
+      const raw: WatchPricePoint[] | undefined = charts[item.id];
+      if (!raw || raw.length === 0) continue;
+      const points = new Map<string, number>();
+      let first: WatchPricePoint | null = null;
+      for (const point of raw) {
+        if (!Number.isFinite(point.price) || point.price <= 0) continue;
+        points.set(point.date, point.price);
+        dates.add(point.date);
+        first ??= point;
+      }
+      if (!first) continue;
+      prepared.set(item.id, { points, base: first.price });
+    }
+
+    const rows: WatchChartRow[] = [...dates].sort((a, b) => a.localeCompare(b)).map((date) => {
+      const row: WatchChartRow = { date, label: chartDateLabel(date) };
+      for (const item of items) {
+        const entry = prepared.get(item.id);
+        if (!entry) {
+          row[item.id] = null;
+          continue;
+        }
+        const price = entry.points.get(date);
+        row[item.id] = price == null ? null : ((price / entry.base) - 1) * 100;
+      }
+      return row;
     });
-    const data: unknown = await response.json();
-    if (!response.ok) throw new Error(apiError(data, "Could not refresh prices"));
-    setQuotes(data && typeof data === "object" ? data : {});
-  }, [items]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!items.length) return;
-    fetch("/api/quote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ symbols: items.map((item) => ({ symbol: item.symbol, exchange: item.exchange ?? undefined })) }),
-    })
-      .then(async (response) => {
-        const data: unknown = await response.json();
-        if (!response.ok) throw new Error(apiError(data, "Could not load prices"));
-        if (!cancelled) setQuotes(data && typeof data === "object" ? data : {});
-      })
-      .catch(() => { if (!cancelled) setQuotes({}); });
-    return () => { cancelled = true; };
-  }, [items]);
+    return { rows };
+  }, [charts, items]);
 
-  useEffect(() => {
-    const query = symbol.trim();
-    if (!query) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(query)}`)
-        .then(async (response) => response.ok ? await response.json() as SearchResult[] : [])
-        .then((data) => {
-          if (!cancelled) {
-            const existing = new Set(items.map((item) => item.symbol.toUpperCase()));
-            setSuggestions(Array.isArray(data) ? data.filter((result) => !existing.has(result.symbol.toUpperCase())) : []);
-          }
-        })
-        .catch(() => { if (!cancelled) setSuggestions([]); });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [items, symbol]);
-
-  const activeItem = items.find((item) => item.id === selectedId) ?? items.at(0) ?? null;
-  const activeSymbol = activeItem?.symbol;
-  const activeExchange = activeItem?.exchange;
-  const activeChartKey = activeItem ? `${activeItem.id}:${range}` : "";
-  const chartLoading = Boolean(activeChartKey) && loadedChartKey !== activeChartKey;
-  const activeQuote = activeItem
-    ? quotes[`${activeItem.symbol.toUpperCase()}:${(activeItem.exchange ?? "").toUpperCase()}`] ?? quotes[activeItem.symbol.toUpperCase()] ?? quotes[activeItem.symbol]
-    : undefined;
-  const pricedCount = items.filter((item) => {
-    const quote = quotes[`${item.symbol.toUpperCase()}:${(item.exchange ?? "").toUpperCase()}`] ?? quotes[item.symbol.toUpperCase()] ?? quotes[item.symbol];
-    return quote?.price != null;
-  }).length;
-  const firstPrice = chart.at(0)?.price;
-  const lastPrice = activeQuote?.price ?? chart.at(-1)?.price;
-  const chartChange = firstPrice != null && lastPrice != null && firstPrice !== 0 ? ((lastPrice - firstPrice) / firstPrice) * 100 : null;
-  const chartData = useMemo(() => chart.map((point) => ({ ...point, label: chartDateLabel(point.date) })), [chart]);
-  const displayPrice = activeQuote?.price ?? chart.at(-1)?.price;
-
-  useEffect(() => {
-    if (!activeChartKey || !activeSymbol) return;
-    let cancelled = false;
-    fetch(`/api/chart?symbol=${encodeURIComponent(activeSymbol)}&exchange=${encodeURIComponent(activeExchange ?? "")}&range=${range}`)
-      .then(async (response) => {
-        const data: unknown = response.ok ? await response.json() : null;
-        const rows = data && typeof data === "object" && "chart" in data && Array.isArray(data.chart)
-          ? data.chart as PricePoint[]
-          : [];
-        if (!cancelled) {
-          setChart(rows);
-          setLoadedChartKey(activeChartKey);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setChart([]);
-          setLoadedChartKey(activeChartKey);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [activeChartKey, activeSymbol, activeExchange, range]);
-
-  const add = async (result?: SearchResult) => {
-    const ticker = (result?.symbol ?? symbol).trim().toUpperCase();
-    if (!ticker) return;
-    setSaving(true);
-    setError("");
-    try {
-      const response = await fetch("/api/watchlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          symbol: ticker,
-          name: result?.name,
-          exchange: result?.exchange,
-          currency: result?.currency,
-        }),
-      });
-      const data: unknown = await response.json();
-      if (!response.ok) throw new Error(apiError(data, "Could not add symbol"));
-      if (data && typeof data === "object" && "id" in data && typeof data.id === "string") setSelectedId(data.id);
-      setSymbol("");
-      setSuggestions([]);
-      await load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const remove = async (id: string) => {
-    const item = items.find((watchItem) => watchItem.id === id);
-    setRemovingId(id);
-    setError("");
-    try {
-      const response = await fetch(`/api/watchlist?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      const data: unknown = response.ok ? null : await response.json();
-      if (!response.ok) throw new Error(apiError(data, "Could not remove symbol"));
-      setItems((current) => current.filter((watchItem) => watchItem.id !== id));
-      setQuotes((current) => {
-        if (!item) return current;
-        const next = { ...current };
-        delete next[item.symbol.toUpperCase()];
-        delete next[`${item.symbol.toUpperCase()}:${(item.exchange ?? "").toUpperCase()}`];
-        return next;
-      });
-      if (selectedId === id) setSelectedId("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setRemovingId("");
-    }
-  };
+  const visibleChanges = visibleSeries.flatMap((entry) => {
+    const change = stats[entry.id]?.change;
+    return change == null ? [] : [change];
+  });
+  const averageChange = visibleChanges.length > 0
+    ? visibleChanges.reduce((sum, value) => sum + value, 0) / visibleChanges.length
+    : null;
+  const pricedCount = items.filter((item) => lookupQuote(quotes, item.symbol, item.exchange)?.price != null).length;
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    setError("");
+    setRefreshError("");
     try {
-      await Promise.all([load(), refreshQuotes()]);
+      await loadWatchlist(true);
+      await loadWatchlistQuotes({ throwOnError: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not refresh watchlist");
+      setRefreshError(cause instanceof Error ? cause.message : "Could not refresh watchlist");
     } finally {
       setRefreshing(false);
     }
   };
 
+  const chartEmptyMessage = visibleCount === 0
+    ? "No symbols shown. Toggle a symbol in the Watchlist panel to add it to the chart."
+    : `No price history is available for the selected period.`;
+  const heroSub = loading || chartsLoading
+    ? "Loading price history…"
+    : averageChange == null
+      ? (visibleCount === 0 ? "No symbols shown" : "No price history for shown symbols")
+      : `Equal-weight · ${visibleChanges.length} of ${items.length} shown`;
+
   return (
     <div className="space-y-6">
+      {error && <p role="alert" className="border-l-2 border-amber-500/50 py-0.5 pl-3 text-xs text-amber-300">{error}</p>}
+
       {loading ? (
-        <MetricStrip variant="watchlist" aria-busy="true">
-          <MetricSkeleton emphasis wide position="first" />
-          <MetricSkeleton position="middle" />
-          <MetricSkeleton position="last" />
-        </MetricStrip>
+        <WatchlistBodySkeleton />
       ) : items.length > 0 ? (
         <MetricStrip variant="watchlist">
           <Metric
             wide
             size="hero"
             position="first"
-            label={activeSymbol ? `${activeSymbol} · ${range}` : "Selected"}
-            value={displayPrice == null ? "—" : fmtPrice(displayPrice, activeQuote?.currency ?? activeItem?.currency)}
-            sub={chartChange == null ? (
-              "No price history yet"
-            ) : (
-              <>
-                <span className={chartChange >= 0 ? "text-emerald-400" : "text-red-400"}>{fmtPct(chartChange)}</span>
-                {chart[0]?.date && <span> since {chartDateLabel(chart[0].date)}</span>}
-              </>
-            )}
+            label={`Watchlist · ${range}`}
+            value={averageChange == null ? "—" : fmtPct(averageChange)}
+            sub={heroSub}
           />
 
           <Metric
             position="middle"
             label="Tracking"
             value={items.length}
-            sub={`${items.length === 1 ? "Symbol" : "Symbols"} watched`}
+            sub={`${pluralWord(items.length, "Symbol")} watched`}
           />
 
           <Metric
@@ -322,130 +280,59 @@ export function WatchlistPanel() {
         </MetricStrip>
       ) : null}
 
-      <div className={`grid grid-cols-1 gap-8 ${activeItem ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:gap-0" : ""}`}>
-        <section className="min-w-0 xl:pr-8" aria-labelledby="watchlist-symbols-heading">
-          <SectionHeading
-            id="watchlist-symbols-heading"
-            title="Symbols"
-            action={
-              <button
-                type="button"
-                onClick={() => void handleRefresh()}
-                disabled={refreshing}
-                className="flex min-h-6 shrink-0 items-center gap-1 text-[11px] text-zinc-400 transition-colors hover:text-white disabled:opacity-50"
-              >
-                <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
-                Refresh
-              </button>
-            }
-          />
-
-          <form className="relative flex gap-2" onSubmit={(event) => { event.preventDefault(); void add(suggestions[0]); }}>
-            <SearchField
-              className="min-w-0 flex-1"
-              label="Search symbols to add"
-              ariaAutocomplete="list"
-              placeholder="Search a company or ticker"
-              value={symbol}
-              onChange={(value) => { setSymbol(value); setSuggestions([]); }}
-              onClear={() => setSuggestions([])}
-              maxLength={50}
-              autoComplete="off"
-            >
-              {suggestions.length > 0 && symbol.trim() && (
-                <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-72 overflow-auto rounded-xl border border-white/10 bg-zinc-950 p-1 shadow-2xl">
-                  {suggestions.slice(0, 5).map((result) => (
-                    <button key={`${result.symbol}:${result.exchange ?? ""}`} type="button" onClick={() => void add(result)} disabled={saving} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/[0.06] disabled:opacity-50">
-                      <BrandIcon symbol={result.symbol} name={result.name} exchange={result.exchange} currency={result.currency} size={36} />
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-white">{result.name}</span><span className="block truncate text-xs text-zinc-400">{result.symbol}{result.exchange ? ` · ${result.exchange}` : ""}{result.type ? ` · ${result.type}` : ""}</span></span>
-                      {result.price != null && <span className="text-sm tabular-nums text-zinc-300">{fmtPrice(result.price, result.currency)}</span>}
-                      <Plus className="size-4 text-zinc-400" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </SearchField>
-            <Button type="submit" size="icon" disabled={saving || !symbol.trim()} aria-label="Add symbol"><Plus className="size-4" /></Button>
-          </form>
-
-          {error && <p role="alert" className="mt-3 border-l-2 border-amber-500/50 pl-3 py-0.5 text-xs text-amber-300">{error}</p>}
-
-          {loading ? (
-            <div className="mt-4 border-t border-white/[0.06]" aria-label="Loading watchlist">
-              {[1, 2, 3].map((row) => (
-                <div key={row} className="flex items-center gap-3 border-b border-white/[0.05] px-1 py-3">
-                  <Skeleton className="h-9 w-9 shrink-0 rounded-full bg-white/[0.04]" />
-                  <div className="min-w-0 flex-1">
-                    <Skeleton className="h-3.5 w-32 bg-white/[0.05]" />
-                    <Skeleton className="mt-1 h-2.5 w-20 bg-white/[0.04]" />
-                  </div>
-                  <Skeleton className="h-3.5 w-16 bg-white/[0.05]" />
-                </div>
-              ))}
-            </div>
-          ) : items.length === 0 ? (
-            <EmptyState
-              bordered="top"
-              className="mt-4"
-              title="Nothing on your watchlist yet"
-              description="Search above to follow a company’s market price."
-            />
-          ) : (
-            <div className="mt-4">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_24px] gap-3 border-y border-white/[0.06] px-1 py-2 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-400">
-                <span>Company</span><span className="text-right">Price</span><span />
+      {loading ? null : loadFailed ? (
+        <EmptyState
+          bordered="top"
+          title="Watchlist unavailable"
+          description={storeError || "Could not load your watchlist."}
+          action={<Button variant="ghost" size="sm" onClick={() => { void loadWatchlist(true); }}>Try again</Button>}
+        />
+      ) : items.length === 0 ? (
+        <EmptyState
+          bordered="top"
+          title="Nothing on your watchlist yet"
+          description="Add a symbol from the Watchlist panel to start tracking it."
+        />
+      ) : (
+        <section aria-label="Watchlist chart">
+          <Card className="panel [--card-spacing:--spacing(5)]">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <CardTitle className="text-[15px] font-medium text-white">Performance</CardTitle>
+                <p className="mt-1 text-[11px] text-zinc-500">
+                  {chartsLoading ? "Loading price history…" : `${range} · Percent change from period start · ${visibleCount} of ${items.length} shown`}
+                </p>
               </div>
-              <div className="divide-y divide-white/[0.05]">
-                {items.map((item) => {
-                  const quote = quotes[`${item.symbol.toUpperCase()}:${(item.exchange ?? "").toUpperCase()}`] ?? quotes[item.symbol.toUpperCase()] ?? quotes[item.symbol];
-                  const isActive = activeItem?.id === item.id;
-                  return (
-                    <div key={item.id} className={`group grid grid-cols-[minmax(0,1fr)_auto_24px] items-center gap-3 px-1 py-3 transition-colors ${isActive ? "bg-white/[0.045]" : "hover:bg-white/[0.025]"}`}>
-                      <button type="button" onClick={() => setSelectedId(item.id)} className="flex min-w-0 items-center gap-3 text-left" aria-pressed={isActive}>
-                        <BrandIcon symbol={item.symbol} name={item.name} exchange={item.exchange} currency={item.currency ?? quote?.currency} size={36} />
-                        <span className="min-w-0"><span className="block truncate text-sm font-medium text-white">{item.name || item.symbol}</span><span className="mt-0.5 block truncate text-[11px] text-zinc-400">{item.symbol}{item.exchange ? ` · ${item.exchange}` : ""}</span></span>
-                      </button>
-                      <span className="text-right text-sm tabular-nums text-zinc-200">{quote?.price != null ? fmtPrice(quote.price, quote.currency ?? item.currency) : <span className="text-zinc-400">—</span>}</span>
-                      <Button type="button" variant="ghost" size="icon-xs" className="text-zinc-400 opacity-70 hover:text-red-400 sm:opacity-0 sm:group-hover:opacity-100" onClick={() => void remove(item.id)} disabled={removingId === item.id} aria-label={`Remove ${item.symbol}`}><Trash2 className="size-3.5" /></Button>
-                    </div>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                <ChartRangeSelector range={range} onRangeChange={setWatchlistRange} segmented />
+                <button
+                  type="button"
+                  onClick={() => void handleRefresh()}
+                  disabled={refreshing}
+                  className="flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.06] px-3 text-[11px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("size-3", refreshing && "animate-spin")} />
+                  Refresh
+                </button>
+                <button type="button" onClick={() => setExpanded(true)} aria-label="Expand chart" className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white">
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
               </div>
-            </div>
-          )}
+            </CardHeader>
+            <CardContent>
+              <WatchlistChart
+                data={chartModel.rows}
+                series={visibleSeries}
+                loading={chartsLoading && visibleCount > 0}
+                emptyMessage={chartEmptyMessage}
+                heightClassName="h-[360px] sm:h-[440px] xl:h-[480px]"
+              />
+            </CardContent>
+          </Card>
         </section>
+      )}
 
-        {activeItem && (
-          <section className="min-w-0 xl:border-l xl:border-white/[0.06] xl:pl-8">
-            <Card className="panel">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <CardTitle className="truncate text-sm font-medium text-white">{activeItem.name || activeItem.symbol}</CardTitle>
-                  <p className="mt-1 truncate text-[11px] text-zinc-400">{activeItem.symbol}{activeItem.exchange ? ` · ${activeItem.exchange}` : ""}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <ChartRangeSelector range={range} onRangeChange={setRange} segmented />
-                  <button type="button" onClick={() => setExpanded(true)} aria-label="Expand chart" className="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white">
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <PriceChart
-                  data={chartData}
-                  loading={chartLoading}
-                  symbol={activeItem.symbol}
-                  currency={activeQuote?.currency ?? activeItem.currency}
-                  change={chartChange}
-                  heightClassName="h-[280px] sm:h-[340px] xl:h-[360px]"
-                />
-              </CardContent>
-            </Card>
-          </section>
-        )}
-      </div>
-
-      {activeItem && (
+      {!loading && items.length > 0 && (
         <Dialog open={expanded} onOpenChange={setExpanded}>
           {/* Same focus treatment as the dashboard chart: a pointer-opened
               dialog skips focus so the plot does not show a focus ring. */}
@@ -455,18 +342,19 @@ export function WatchlistPanel() {
           >
             <DialogHeader className="flex-row items-center justify-between gap-3 pr-10">
               <div className="min-w-0">
-                <DialogTitle className="truncate">{activeItem.name || activeItem.symbol}</DialogTitle>
-                <p className="mt-1 truncate text-[11px] text-zinc-400">{activeItem.symbol}{activeItem.exchange ? ` · ${activeItem.exchange}` : ""}</p>
+                <DialogTitle>Watchlist performance</DialogTitle>
+                <p className="mt-1 truncate text-[11px] text-zinc-400">
+                  {range} · Percent change · {visibleCount} of {items.length} shown
+                </p>
               </div>
-              <ChartRangeSelector range={range} onRangeChange={setRange} segmented />
+              <ChartRangeSelector range={range} onRangeChange={setWatchlistRange} segmented />
             </DialogHeader>
-            <PriceChart
-              data={chartData}
-              loading={chartLoading}
-              symbol={activeItem.symbol}
-              currency={activeQuote?.currency ?? activeItem.currency}
-              change={chartChange}
-              heightClassName="h-[70vh]"
+            <WatchlistChart
+              data={chartModel.rows}
+              series={visibleSeries}
+              loading={chartsLoading && visibleCount > 0}
+              emptyMessage={chartEmptyMessage}
+              heightClassName="h-[64vh]"
             />
           </DialogContent>
         </Dialog>

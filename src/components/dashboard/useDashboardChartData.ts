@@ -2,9 +2,9 @@
 
 import { useDeferredValue, useMemo } from "react";
 import { resolvePortfolioColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { chartDateLabel, filterByRange, holdingValueGBP, todayISODate, valueByDate, type FxRates } from "@/lib/format";
+import { chartDateLabel, filterByRange, holdingsValueGBP, todayISODate, valueByDate, type FxRates } from "@/lib/format";
 import type { Account, Portfolio, Provider, Snapshot, Transaction } from "@/lib/store";
-import type { PerformanceSeries } from "@/components/dashboard/PerformanceChart";
+import type { PerformanceSeries } from "@/lib/performance";
 import type { ValueTimeChartDot, ValueTimeChartRow, ValueTimeChartSeries } from "@/components/dashboard/ValueTimeChart";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 
@@ -24,6 +24,8 @@ type UseDashboardChartDataProps = {
   totalValue: number;
   fxRates: FxRates;
   range: ChartRange;
+  /** True while the deferred byPortfolio/byHolding history is still loading. */
+  historyLoading?: boolean;
   /**
    * True before first paint (see useAfterFirstPaint): the series toggle
    * metadata stays empty until a low-priority render, while the chart itself
@@ -49,6 +51,7 @@ export function useDashboardChartData({
   totalValue,
   fxRates,
   range,
+  historyLoading = false,
   deferSeries = false,
   palette = PALETTE,
 }: UseDashboardChartDataProps) {
@@ -58,6 +61,9 @@ export function useDashboardChartData({
     if (activeProvider) {
       const history = filterByRange(providerHistory, range);
       if (!history.length) {
+        // The deferred series is still in flight: return no rows so the chart
+        // shows a loading frame instead of pretending today is the only point.
+        if (historyLoading) return [];
         const dateISO = todayISODate();
         return [{ date: chartDateLabel(dateISO), dateISO, total: providerValue }];
       }
@@ -67,14 +73,16 @@ export function useDashboardChartData({
     if (activePortfolio) {
       const history = filterByRange(byPortfolio[activePortfolio.id]?.data ?? [], range);
       if (!history.length) {
+        if (historyLoading) return [];
         const dateISO = todayISODate();
-        const value = activePortfolio.holdings.reduce((sum, holding) => sum + holdingValueGBP(holding, fxRates), 0);
+        const value = holdingsValueGBP(activePortfolio.holdings, fxRates);
         return [{ date: chartDateLabel(dateISO), dateISO, total: value }];
       }
       return history.map((snapshot) => ({ date: chartDateLabel(snapshot.date), dateISO: snapshot.date, total: snapshot.value }));
     }
 
     if (!filteredSnapshots.length) {
+      if (historyLoading) return [];
       const dateISO = todayISODate();
       return [{ date: chartDateLabel(dateISO), dateISO, total: totalValue }];
     }
@@ -93,7 +101,7 @@ export function useDashboardChartData({
       }
       return row;
     });
-  }, [activePortfolio, activeProvider, byPortfolio, filteredSnapshots, fxRates, providerHistory, providerValue, range, totalValue]);
+  }, [activePortfolio, activeProvider, byPortfolio, filteredSnapshots, fxRates, historyLoading, providerHistory, providerValue, range, totalValue]);
 
   const chartDots = useMemo<ValueTimeChartDot[]>(() => {
     if (!chartData.length) return [];
@@ -128,7 +136,19 @@ export function useDashboardChartData({
     });
   }, [deferSeries, deferredAccounts, deferredByPortfolio, deferredPortfolios, deferredProviders, palette]);
 
-  const performanceSeries = useMemo<PerformanceSeries[]>(() => overviewSeries.map(({ key, name, color }) => ({ key, name, color })), [overviewSeries]);
+  const performanceSeries = useMemo<PerformanceSeries[]>(
+    () => overviewSeries.map(({ key, name, color }) => {
+      const portfolio = deferredPortfolios.find((item) => item.id === key);
+      const provider = portfolio?.providerId ? deferredProviders.find((item) => item.id === portfolio.providerId) : undefined;
+      return {
+        key,
+        name,
+        color,
+        provider: provider ? { name: provider.name, icon: provider.icon } : null,
+      };
+    }),
+    [deferredPortfolios, deferredProviders, overviewSeries],
+  );
 
   return { chartData, chartDots, overviewSeries, performanceSeries };
 }

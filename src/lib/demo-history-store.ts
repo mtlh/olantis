@@ -1,16 +1,25 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { holdingSnapshots, portfolioSnapshots, snapshots } from "@/lib/db/schema";
+import { holdings, holdingSnapshots, portfolioSnapshots, snapshots } from "@/lib/db/schema";
 import { readBenchmarkSeries } from "@/lib/benchmark";
 import {
   buildDemoHistory,
+  buildDemoHistoryFromSeries,
+  dailyDates,
+  demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsRebuild,
-  weeklyDates,
   DEMO_HISTORY_YEARS,
   type DemoHistoryHolding,
+  type DemoHistoryRows,
   type DemoMarketPoint,
+  type DemoPricePoint,
 } from "@/lib/demo-history";
+import { demoSeedLegacyCostFor } from "@/lib/demo-seed";
+import { fetchDailyHistory } from "@/lib/yahoo";
+import { buildConstantValueSeries, buildMarketValueSeries, isoDay, type DatedValue } from "@/lib/backfill-series";
+import { getLatestFxRates } from "@/lib/fx";
+import { holdingCurrency, holdingValueGBP, isListedSymbol, withDefaultFxRates } from "@/lib/format";
 
 /**
  * Market closes that shape the demo portfolio's history.
@@ -25,10 +34,10 @@ let marketPathCache: { at: number; points: DemoMarketPoint[] } | null = null;
 let marketPathInFlight: Promise<DemoMarketPoint[]> | null = null;
 
 /**
- * First date the demo history can ask for (the oldest weekly point, minus a
- * buffer so the resampler always has a close at or before it). The benchmark
- * table holds daily closes back to 2020; reading all of them on every cold
- * seed was most of the demo's setup time for points the chart never draws.
+ * First date the demo history can ask for (the oldest point, minus a buffer so
+ * the resampler always has a close at or before it). The benchmark table holds
+ * daily closes back to 2020; reading all of them on every cold seed was most of
+ * the demo's setup time for points the chart never draws.
  */
 function marketPathFrom(): string {
   const from = new Date();
@@ -61,6 +70,158 @@ export function loadDemoMarketPath(): Promise<DemoMarketPoint[]> {
   return marketPathInFlight;
 }
 
+export type DemoMarketHolding = DemoHistoryHolding & {
+  purchaseDate?: string | null;
+  exchange?: string | null;
+  avgPrice?: number;
+  historyBackfilledAt?: number | null;
+};
+
+export type DemoMarketHistoryPatch = {
+  avgPrice?: number;
+  historyBackfilledAt: number;
+};
+
+/** Bound the wait for per-symbol daily history before falling back to seed data. */
+const MARKET_HISTORY_TIMEOUT_MS = 5_000;
+
+/**
+ * Fetch real daily closes for every holding from its purchase date to today,
+ * ending at the current price so the chart's last point equals the headline
+ * value. Returns null when any listed history is unavailable so migration can
+ * retry on the next visit instead of permanently writing a fallback.
+ */
+export async function loadDemoMarketSeries(
+  rows: readonly DemoMarketHolding[],
+  rates: Record<string, number>,
+  now: Date = new Date(),
+): Promise<{ seriesByHolding: Map<string, DatedValue[]>; entryPrices: Map<string, number> } | null> {
+  if (!rows.length) return { seriesByHolding: new Map(), entryPrices: new Map() };
+  const today = now.toISOString().slice(0, 10);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), MARKET_HISTORY_TIMEOUT_MS);
+  });
+  try {
+    const run = (async () => {
+      type FetchedHolding = { holding: DemoMarketHolding; prices: DemoPricePoint[] | null };
+      const fetched = await Promise.all(
+        rows.map(async (holding): Promise<FetchedHolding> => {
+          if (!isListedSymbol(holding.symbol)) return { holding, prices: [] };
+          const start = isoDay(holding.purchaseDate) ?? today;
+          const points = await fetchDailyHistory(holding.symbol, holding.exchange, start, today).catch(() => []);
+          if (!points.length && start < today) return { holding, prices: null };
+          const byDate = new Map<string, number>();
+          for (const point of points) {
+            const date = isoDay(point.date);
+            if (date && Number.isFinite(point.price) && point.price > 0) byDate.set(date, point.price);
+          }
+          if (Number.isFinite(holding.currentPrice) && holding.currentPrice > 0) byDate.set(today, holding.currentPrice);
+          const prices = [...byDate.entries()]
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([date, price]) => ({ date, price }));
+          return { holding, prices };
+        }),
+      );
+      const seriesByHolding = new Map<string, DatedValue[]>();
+      const entryPrices = new Map<string, number>();
+      for (const { holding, prices } of fetched) {
+        const start = isoDay(holding.purchaseDate) ?? today;
+        let series: DatedValue[];
+        if (isListedSymbol(holding.symbol)) {
+          if (!prices?.length) return null;
+          const currency = holdingCurrency(holding);
+          const code = currency.toUpperCase();
+          const fallbackRate = code === "GBP" ? 1 : rates[code] ?? 1;
+          series = buildMarketValueSeries({
+            sharesTimeline: [{ date: start, shares: holding.shares }],
+            prices,
+            currency,
+            rates: [],
+            fallbackRate,
+            endDate: today,
+          });
+          const entry = demoEntryPrice(prices, start);
+          if (entry != null) entryPrices.set(holding.id, entry);
+        } else {
+          const perShare = holding.shares > 0 ? holdingValueGBP(holding, rates) / holding.shares : 1;
+          series = buildConstantValueSeries({
+            sharesTimeline: [{ date: start, shares: holding.shares }],
+            gbpPerShare: perShare,
+            endDate: today,
+          });
+        }
+        if (!series.length) return null;
+        seriesByHolding.set(holding.id, series);
+      }
+      return { seriesByHolding, entryPrices };
+    })();
+    return await Promise.race([run, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Migrate demo tenants from synthetic seed curves to real per-symbol history
+ * and align their seed cost basis with the first traded close after purchase.
+ * Runs once per tenant/added holding; a tenant whose holdings all carry
+ * `history_backfilled_at` returns immediately without any network work.
+ */
+export async function ensureDemoMarketHistory(
+  userId: string,
+  rows: readonly DemoMarketHolding[],
+  opts?: { rates?: Record<string, number>; now?: Date; force?: boolean },
+): Promise<{ patches: Map<string, DemoMarketHistoryPatch>; changed: boolean }> {
+  const needsBackfill = rows.some((row) => row.historyBackfilledAt == null);
+  if (!rows.length || (!opts?.force && !needsBackfill)) {
+    return { patches: new Map(), changed: false };
+  }
+  const now = opts?.now ?? new Date();
+  let rates = opts?.rates;
+  if (!rates) {
+    const fx = await getLatestFxRates().catch(() => ({ date: null, rates: {} }));
+    rates = withDefaultFxRates(fx.rates);
+  }
+  const market = await loadDemoMarketSeries(rows, rates, now);
+  if (!market) return { patches: new Map(), changed: false };
+
+  const history = buildDemoHistoryFromSeries(
+    userId,
+    rows.map((holding) => ({ id: holding.id, portfolioId: holding.portfolioId ?? null })),
+    market.seriesByHolding,
+    now,
+  );
+  if (!history.snapshotRows.length) return { patches: new Map(), changed: false };
+  await writeDemoHistory(userId, history);
+
+  const nowUnix = Math.floor(now.getTime() / 1000);
+  const patches = new Map<string, DemoMarketHistoryPatch>();
+  const db = getDb();
+  await Promise.all(
+    rows.map((row) => {
+      const patch: DemoMarketHistoryPatch = { historyBackfilledAt: nowUnix };
+      if (typeof row.avgPrice === "number" && demoSeedLegacyCostFor({
+        symbol: row.symbol,
+        avgPrice: row.avgPrice,
+        purchaseDate: row.purchaseDate,
+      })) {
+        const entry = market.entryPrices.get(row.id);
+        if (entry != null) patch.avgPrice = entry;
+      }
+      patches.set(row.id, patch);
+      return db
+        .update(holdings)
+        .set({
+          historyBackfilledAt: nowUnix,
+          ...(patch.avgPrice != null ? { avgPrice: patch.avgPrice } : {}),
+        })
+        .where(eq(holdings.id, row.id));
+    }),
+  );
+  return { patches, changed: true };
+}
+
 /**
  * Fill in history a demo tenant is missing.
  *
@@ -85,7 +246,7 @@ export async function topUpDemoHistory(
   if (!demoHistoryIncomplete(holdingRows, pointsByHolding)) return false;
 
   const marketPath = await loadDemoMarketPath();
-  const history = buildDemoHistory(userId, holdingRows, weeklyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  const history = buildDemoHistory(userId, holdingRows, dailyDates(DEMO_HISTORY_YEARS), rates, marketPath);
   const db = getDb();
   await Promise.all([
     db.insert(snapshots).values(history.snapshotRows).onConflictDoNothing(),
@@ -94,6 +255,45 @@ export async function topUpDemoHistory(
       : Promise.resolve(),
     db.insert(holdingSnapshots).values(history.holdingRows).onConflictDoNothing(),
   ]);
+  return true;
+}
+
+async function writeDemoHistory(userId: string, history: DemoHistoryRows): Promise<void> {
+  const db = getDb();
+  // One transaction: a tenant must never be left with its old rows deleted and
+  // no replacement series.
+  await db.batch([
+    db.delete(snapshots).where(eq(snapshots.userId, userId)),
+    db.delete(portfolioSnapshots).where(eq(portfolioSnapshots.userId, userId)),
+    db.delete(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
+    db.insert(snapshots).values(history.snapshotRows),
+    db.insert(holdingSnapshots).values(history.holdingRows),
+    ...(history.portfolioRows.length ? [db.insert(portfolioSnapshots).values(history.portfolioRows)] : []),
+  ]);
+}
+
+async function rewriteDemoHistory(
+  userId: string,
+  holdingRows: readonly DemoHistoryHolding[],
+  rates: Record<string, number>,
+): Promise<void> {
+  const marketPath = await loadDemoMarketPath();
+  const history = buildDemoHistory(userId, holdingRows, dailyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  await writeDemoHistory(userId, history);
+}
+
+/**
+ * Rebuild a demo tenant's synthetic series from its current holdings (used
+ * when placeholder prices are repaired before the rebase threshold would
+ * notice a step).
+ */
+export async function replaceDemoHistory(
+  userId: string,
+  holdingRows: readonly DemoHistoryHolding[],
+  rates: Record<string, number> = {},
+): Promise<boolean> {
+  if (!holdingRows.length) return false;
+  await rewriteDemoHistory(userId, holdingRows, rates);
   return true;
 }
 
@@ -117,18 +317,7 @@ export async function rebaseDemoHistory(
   const marketPath = await loadDemoMarketPath();
   if (!demoHistoryNeedsRebuild(totalSnapshots, marketPath)) return false;
 
-  const history = buildDemoHistory(userId, holdingRows, weeklyDates(DEMO_HISTORY_YEARS), rates, marketPath);
-  const db = getDb();
-  // One transaction: a tenant must never be left with its old rows deleted and
-  // no replacement series.
-  await db.batch([
-    db.delete(snapshots).where(eq(snapshots.userId, userId)),
-    db.delete(portfolioSnapshots).where(eq(portfolioSnapshots.userId, userId)),
-    db.delete(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
-    db.insert(snapshots).values(history.snapshotRows),
-    db.insert(holdingSnapshots).values(history.holdingRows),
-    ...(history.portfolioRows.length ? [db.insert(portfolioSnapshots).values(history.portfolioRows)] : []),
-  ]);
+  await rewriteDemoHistory(userId, holdingRows, rates);
   return true;
 }
 

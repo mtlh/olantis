@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, WebContentsView, ipcMain, net, session, shell 
 const { isAllowedNavigation, isSafeExternalUrl, isShellDocument } = require("./url-policy.cjs");
 const { resolveEntryUrl } = require("./entry-url.cjs");
 const telemetry = require("./telemetry.cjs");
+const { applyDevSwitches, devDemoCookie, installDevDemoCookie } = require("./dev-support.cjs");
 const {
   desktopUpdate,
   latestDesktopRelease,
@@ -41,6 +42,14 @@ const CHANGES_PREVIEW = !app.isPackaged && Boolean(Number(process.env.OLANTIS_CH
 // Wait this long after DOM ready before reading the page's paint timings: the
 // first frame of a freshly revealed view is composited after the load event.
 const PAINT_METRICS_DELAY_MS = 500;
+// How long the entry-URL cookie read may hold up the first navigation. On a
+// fresh profile the session store is still initialising and the read takes
+// 100-200ms (see OLANTIS-TRACE entry:resolved gaps) — dead time before the
+// view even starts loading, for an answer that is APP_URL whenever no
+// session cookie exists. Past this bound we navigate to APP_URL and let the
+// server redirect a signed-in session to /dashboard instead; a warm profile
+// (everyday launches) resolves in a few ms and keeps the direct route.
+const ENTRY_RESOLVE_TIMEOUT_MS = 50;
 function trace(event, detail) {
   if (!STARTUP_TRACE) return;
   const ms = performance.now();
@@ -54,6 +63,14 @@ function trace(event, detail) {
   process.stdout.write(line);
 }
 trace("main:module-loaded", { url: APP_URL, packaged: app.isPackaged, timeOrigin: Date.now() - performance.now() });
+// Dev-only CLI switches must be applied before Electron becomes ready. The
+// dev-support helpers are no-ops in a packaged build.
+const DEV_SWITCHES = applyDevSwitches({
+  commandLine: app.commandLine,
+  isPackaged: app.isPackaged,
+  env: process.env,
+});
+
 const startupSpan = telemetry.startSpan("electron.startup", {
   "olantis.component": "electron-main",
   "olantis.operation": "startup",
@@ -122,6 +139,23 @@ if (!app.requestSingleInstanceLock()) {
       trace("entry:resolve-failed", { message: error instanceof Error ? error.message : String(error) });
       return APP_URL;
     }
+  }
+
+  // The cookie read above, bounded: whichever settles first wins. The losing
+  // read is harmless — homeUrl never rejects (it falls back to APP_URL) — so
+  // nothing dangles when the timeout takes the race.
+  function homeUrlWithTimeout() {
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        trace("entry:resolve-timeout", { timeoutMs: ENTRY_RESOLVE_TIMEOUT_MS });
+        resolve(APP_URL);
+      }, ENTRY_RESOLVE_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    return Promise.race([homeUrl(), timeout]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   }
 
   function sameUrl(a, b) {
@@ -369,7 +403,7 @@ if (!app.requestSingleInstanceLock()) {
     });
   }
 
-  function installWindowControls() {
+  function installWindowControls(entryUrl = homeUrlWithTimeout()) {
     const template = path.join(__dirname, "shell-preload.cjs");
     const shellHtml = path.join(__dirname, "shell.html");
     const { buildContextMenuTemplate } = require("./context-menu.cjs");
@@ -378,9 +412,8 @@ if (!app.requestSingleInstanceLock()) {
     // pointed at the app before the shell window exists. The request, the
     // renderer process and the network stack all get going while the window
     // itself is still being constructed. The session cookies are read up front
-    // for the same reason: that read finishes inside the time it takes to bring
-    // a renderer process up, so it never sits on the launch path.
-    const entryUrl = homeUrl();
+    // for the same reason — and homeUrlWithTimeout bounds it regardless, so a
+    // cold session store cannot hold the navigation hostage either.
     trace("view:create");
     appView = new WebContentsView({
       webPreferences: {
@@ -869,8 +902,31 @@ if (!app.requestSingleInstanceLock()) {
     };
   }
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     trace("app:ready");
+    if (DEV_SWITCHES) {
+      trace("dev:switches", DEV_SWITCHES);
+    }
+    // A dev launch with --demo supplies a signed cookie minted by the local
+    // server. Install it before entry resolution so the window opens straight
+    // on /dashboard without going through WorkOS.
+    if (devDemoCookie({ isPackaged: app.isPackaged, env: process.env })) {
+      try {
+        const installed = await installDevDemoCookie({
+          session,
+          appUrl: APP_URL,
+          isPackaged: app.isPackaged,
+          env: process.env,
+        });
+        trace("dev:demo-session", { installed });
+      } catch (error) {
+        console.warn("[main] dev demo session failed:", errorMessage(error));
+      }
+    }
+    // Start the entry resolution before any of the synchronous setup below
+    // (permission handlers, menu build) so the cookie read overlaps it
+    // instead of starting only when the window controls are installed.
+    const entryUrl = homeUrlWithTimeout();
     // Permissions are scoped to the app's origin, and the default is deny: the
     // sign-in chain runs in this session, so a provider page must not be able to
     // reach the camera, the microphone or the clipboard.
@@ -901,7 +957,7 @@ if (!app.requestSingleInstanceLock()) {
       actions: { zoom: applyAppZoom },
     });
     Menu.setApplicationMenu(platformMenu ? Menu.buildFromTemplate(platformMenu) : null);
-    installWindowControls();
+    installWindowControls(entryUrl);
     trace("app:window-installed");
     telemetry.endSpan(startupSpan, { "olantis.outcome": "ready" });
     app.on("activate", () => {

@@ -9,6 +9,13 @@
  *  - aggregates are the sum of each holding's last known value (carry-forward);
  *  - points older than the read window are stored weekly (daily near the end).
  */
+/**
+ * How many days of history stay at daily granularity. Charts draw the last
+ * 1M/3M/1Y (and the demo's three-year window) from daily closes; only history
+ * older than this — including the long tail of the 15-year backfill — is
+ * thinned to one point per ISO week so payloads stay bounded.
+ */
+export const DAILY_HISTORY_DAYS = 1200;
 
 export type DatedValue = { date: string; value: number };
 export type DatedShares = { date: string; shares: number };
@@ -237,9 +244,9 @@ export function aggregateValueSeries(seriesList: ReadonlyArray<readonly DatedVal
 }
 
 /**
- * Storage granularity: keep every point inside the read window (daily) and one
- * point per ISO week before it. Matches `windowSeries`, so nothing the chart can
- * display is lost.
+ * Storage granularity: keep every point inside the read window (daily for the
+ * last `DAILY_HISTORY_DAYS`) and one point per ISO week before it. Matches
+ * `windowSeries`, so nothing the chart can display is lost.
  */
 export function downsampleForStorage(
   series: readonly DatedValue[],
@@ -247,7 +254,7 @@ export function downsampleForStorage(
 ): DatedValue[] {
   if (!series.length) return [];
   const now = opts?.now ?? Date.now();
-  const dailyDays = opts?.dailyDays ?? 100;
+  const dailyDays = opts?.dailyDays ?? DAILY_HISTORY_DAYS;
   const endDate = opts?.endDate ?? new Date(now).toISOString().slice(0, 10);
   const cutoff = new Date(now - dailyDays * 86400000).toISOString().slice(0, 10);
 

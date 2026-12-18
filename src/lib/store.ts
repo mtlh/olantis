@@ -1,8 +1,10 @@
 "use client";
 import { createContext, useContext, useEffect, useEffectEvent, useState, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
-import { DEFAULT_FX_RATES, holdingValueGBP, type FxRates, type ValueChange } from "@/lib/format";
+import { DEFAULT_FX_RATES, holdingValueGBP, holdingsValueGBP, withDefaultFxRates, type FxRates, type ValueChange } from "@/lib/format";
 import type { DashboardWidget } from "@/lib/dashboards";
+import type { RetirementPlanProfile } from "@/lib/retirement";
 import { DEFAULT_SETTINGS, normalizeSettings, type AppSettings } from "@/lib/settings";
+import { bySortOrder } from "@/lib/utils";
 
 export { DEFAULT_SETTINGS, normalizeSettings, type AppSettings };
 
@@ -10,7 +12,6 @@ export type Holding = { id: string; symbol: string; name: string; shares: number
 export type Portfolio = { id: string; name: string; type: "live" | "manual"; accountId: string | null; providerId: string | null; color: string | null; sortOrder?: number | null; holdings: Holding[]; userId?: string; createdAt?: number };
 export type Account = { id: string; name: string; color: string | null; icon: string | null; sortOrder?: number | null; userId?: string; createdAt?: number };
 export type Provider = { id: string; name: string; color: string | null; icon: string | null; accountId: string; sortOrder?: number | null; userId?: string; createdAt?: number };
-export type UserSettings = { userId: string; currency: string; dateFormat: string; defaultRange: string; showTradeMarkers: number; showCustomDashboards: number };
 export type Snapshot = { date: string; value: number };
 /** Per-range move of one holding, precomputed on the server (see lib/bootstrap.ts). */
 export type HoldingMoverChanges = {
@@ -61,6 +62,8 @@ export type WorkspaceBootstrap = {
   transactions?: Transaction[];
   /** Deferred after paint; GoalPanel / DashboardGoalCard fetch via /api/goals when undefined. */
   goals?: Goal[];
+  /** The user's named retirement plan profiles, ordered; empty until the first edit. */
+  retirementPlans: RetirementPlanProfile[];
   settings: Record<string, unknown>;
   fx: { date: string | null; rates: FxRates };
   /**
@@ -473,15 +476,20 @@ function readSaveDataMode(): boolean {
 export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] = [], fxRates: FxRates = DEFAULT_FX_RATES) {
   const boot = useWorkspaceBootstrap();
   const [data, setData] = useState<SnapResponse>(boot?.snapshots ?? { total: [], byPortfolio: {} });
+  const [historyLoading, setHistoryLoading] = useState(!boot || Boolean(boot.snapshotsDeferred));
   const refresh = useCallback(async () => {
     try {
-      const r = await fetch("/api/snapshots");
+      // The trimmed bootstrap payload omits byPortfolio/byHolding; never let a
+      // cached pre-repair response stand in for the full series.
+      const r = await fetch("/api/snapshots", { cache: "no-store" });
       if (!r.ok) return;
       const j: unknown = await r.json();
       if (Array.isArray(j)) setData({ total: j as Snapshot[], byPortfolio: {} });
       else setData(j as SnapResponse);
     } catch {
       /* keep previous data */
+    } finally {
+      setHistoryLoading(false);
     }
   }, []);
   // A trimmed first payload (snapshotsDeferred) carries total + moverChanges
@@ -490,7 +498,7 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
   useVisibilityRefresh(refresh);
 
   const pfVals = useMemo(
-    () => portfolios.map((p) => ({ id: p.id, value: p.holdings.reduce((a, h) => a + holdingValueGBP(h, fxRates), 0) })),
+    () => portfolios.map((p) => ({ id: p.id, value: holdingsValueGBP(p.holdings, fxRates) })),
     [portfolios, fxRates]
   );
   const hVals = useMemo(() => {
@@ -499,7 +507,7 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
     for (const h of directHoldings) out.push({ id: h.id, value: holdingValueGBP(h, fxRates) });
     return out;
   }, [portfolios, directHoldings, fxRates]);
-  const totalValue = useMemo(() => pfVals.reduce((s, p) => s + p.value, 0) + directHoldings.reduce((s, h) => s + holdingValueGBP(h, fxRates), 0), [pfVals, directHoldings, fxRates]);
+  const totalValue = useMemo(() => pfVals.reduce((s, p) => s + p.value, 0) + holdingsValueGBP(directHoldings, fxRates), [pfVals, directHoldings, fxRates]);
 
   const lastPosted = useRef<{ day: string; value: number } | null>(null);
   useEffect(() => {
@@ -616,7 +624,7 @@ export function useSnapshots(portfolios: Portfolio[], directHoldings: Holding[] 
     };
   }, [earliestPurchase, data.total, refresh]);
 
-  return { snapshots: data.total, byPortfolio: data.byPortfolio, byHolding: data.byHolding, moverChanges: data.moverChanges, refresh };
+  return { snapshots: data.total, byPortfolio: data.byPortfolio, byHolding: data.byHolding, moverChanges: data.moverChanges, historyLoading, refresh };
 }
 
 export function useHoldings() {
@@ -705,7 +713,7 @@ export function useSettings() {
   const [loadedSettings, setSettings] = useState<AppSettings>(() => boot
     ? {
         ...normalizeSettings(boot.settings),
-        fxRates: { ...DEFAULT_FX_RATES, ...boot.fx.rates },
+        fxRates: withDefaultFxRates(boot.fx.rates),
         fxDate: boot.fx.date,
       }
     : DEFAULT_SETTINGS);
@@ -718,7 +726,7 @@ export function useSettings() {
       const [rawSettings, rawFx] = await Promise.all([api("/api/settings"), api("/api/fx").catch(() => null)]);
       const normalized = normalizeSettings(rawSettings);
       const fx = rawFx as { rates?: FxRates; date?: string | null } | null;
-      setSettings({ ...normalized, fxRates: { ...DEFAULT_FX_RATES, ...(fx?.rates ?? {}) }, fxDate: fx?.date ?? null });
+      setSettings({ ...normalized, fxRates: withDefaultFxRates(fx?.rates), fxDate: fx?.date ?? null });
     } catch {
       setSettings(DEFAULT_SETTINGS);
     }
@@ -789,7 +797,7 @@ export function useDashboards() {
   useAsyncInit(refresh);
 
   const dashboards = useMemo(
-    () => [...rows].sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999) || (a.createdAt ?? 0) - (b.createdAt ?? 0)),
+    () => [...rows].sort((a, b) => bySortOrder(a, b) || (a.createdAt ?? 0) - (b.createdAt ?? 0)),
     [rows],
   );
 

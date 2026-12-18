@@ -25,6 +25,15 @@
 # local startup benchmarks
 /.bench
 
+# local dev harness scratch: Electron/browser profiles and cached demo session
+/.dev/
+
+# pulse reports are CI artifacts; no baseline is committed (CI stores it as the
+# pulse-baseline workflow artifact from master, local runs write it on demand)
+/.pulse/
+/.pulse-web.json
+/.pulse-electron.json
+
 # local UI proof captures (never commit screenshots; see .agents/skills/ui-proof)
 /.screenshots
 
@@ -51,3 +60,4 @@ next-env.d.ts
 .neon
 
 .vercel
+.env*.local

@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { Move, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { ProviderIcon } from "@/components/BrandIcon";
-import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SummaryHeader } from "@/components/shared/SummaryHeader";
 import { Button } from "@/components/ui/button";
 import type { Account, Portfolio, Provider } from "@/lib/store";
-import { fmtGBP, fmtPct, fmtRelative } from "@/lib/format";
+import { fmtGBP, fmtRelative, fmtSignedGBP, plural } from "@/lib/format";
 
 type PortfolioDashboardProps = {
   portfolio: Portfolio;
@@ -18,7 +18,7 @@ type PortfolioDashboardProps = {
   gain: number;
   gainPct: number;
   staleCount: number;
-  onMove: () => void;
+  onEdit: () => void;
   onAddHolding: () => void;
   onDelete: () => void;
   children: ReactNode;
@@ -34,7 +34,7 @@ export function PortfolioDashboard({
   gain,
   gainPct,
   staleCount,
-  onMove,
+  onEdit,
   onAddHolding,
   onDelete,
   children,
@@ -44,12 +44,11 @@ export function PortfolioDashboard({
     : null;
   const holdingCount = portfolio.holdings.length;
   const latestRefresh = Math.max(...portfolio.holdings.map((holding) => holding.lastRefreshedAt ?? 0), 0) || null;
-  const gainTone = gain >= 0 ? "text-emerald-400" : "text-red-400";
 
   return (
     <DashboardLevel label={`${portfolio.name} portfolio`}>
       <PageHeader
-        icon={provider && <ProviderIcon provider={provider} size={28} />}
+        icon={provider && <ProviderIcon provider={provider} size={24} />}
         title={portfolio.name}
         titleAdornment={portfolio.accountId && (
           <span className="text-[11px] text-zinc-400">
@@ -61,12 +60,12 @@ export function PortfolioDashboard({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Move portfolio"
-              title="Move portfolio"
+              aria-label="Edit portfolio"
+              title="Edit portfolio"
               className="rounded-full text-zinc-400 hover:bg-white/[0.05] hover:text-white"
-              onClick={onMove}
+              onClick={onEdit}
             >
-              <Move className="h-4 w-4" />
+              <Pencil className="h-4 w-4" />
             </Button>
             <Button size="sm" className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200" onClick={onAddHolding}>
               <Plus className="h-3.5 w-3.5" />
@@ -86,36 +85,34 @@ export function PortfolioDashboard({
         }
       />
 
-      <MetricStrip variant="portfolio" className="mt-6">
-        <Metric
-          wide
-          size="hero"
-          position="first"
-          label="Total value"
-          value={fmtGBP(value)}
-          sub={`Cost basis ${fmtGBP(cost)}`}
-        />
-
-        <Metric
-          position="middle"
-          label="Unrealized gain"
-          tone={gainTone}
-          value={<>{gain >= 0 ? "+" : "−"}{fmtGBP(Math.abs(gain))}</>}
-          sub={fmtPct(gainPct)}
-        />
-
-        <Metric
-          position="last"
-          label="Holdings"
-          value={holdingCount}
-          sub={
-            <>
-              Updated {fmtRelative(latestRefresh, dateFormat)}
-              {staleCount > 0 && <span className="text-amber-300/80"> · {staleCount} stale</span>}
-            </>
-          }
-        />
-      </MetricStrip>
+      <SummaryHeader
+        ariaLabel="Portfolio summary"
+        label="Total value"
+        value={fmtGBP(value)}
+        sub={
+          <>
+            Cost basis {fmtGBP(cost)} · {plural(holdingCount, "holding")}
+          </>
+        }
+        bar={{ value, cost }}
+        metrics={[
+          {
+            label: "Unrealized gain",
+            value: fmtSignedGBP(gain),
+            pillPercent: gainPct,
+          },
+          {
+            label: "Holdings",
+            value: holdingCount,
+            sub: (
+              <>
+                Updated {fmtRelative(latestRefresh, dateFormat)}
+                {staleCount > 0 && <span className="text-amber-300/80"> · {staleCount} stale</span>}
+              </>
+            ),
+          },
+        ]}
+      />
 
       {children}
     </DashboardLevel>
