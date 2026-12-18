@@ -2445,7 +2445,7 @@ export function Dashboard({
                         <ValueTimeChart
                           data={chartData}
                           returnData={returnData}
-                          defaultMode="value"
+                          defaultMode="percent"
                           headerAction={
                             <Link
                               href="/performance"
