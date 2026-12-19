@@ -144,6 +144,28 @@ async function doRefresh(body: {
     applied.set(h.id, { price: q.price, currency: q.currency });
     updated++;
   }
+
+  const { staticUpdates, missing } = splitHoldingsForSectorLookup(refreshableHoldings);
+  // Start the throttled Yahoo sector lookups before the price update and
+  // snapshot write so their queue wait overlaps the big Neon upsert instead of
+  // running after it. The sector DB write stays after the snapshot write so
+  // the two UPDATE statements never contend on the same holdings rows.
+  const sectorFetch: Promise<Record<string, string> | null> =
+    missing.length > 0
+      ? withSpan(
+          "cron.sectors",
+          { "olantis.provider": "yahoo", "olantis.operation": "sectors" },
+          async () => {
+            try {
+              return await fetchSectors(missing);
+            } catch {
+              // A failed lookup must not be cached as "Unclassified".
+              return null;
+            }
+          },
+        )
+      : Promise.resolve(null);
+
   if (toUpdate.length) {
     await db.execute(
       sql`UPDATE holdings SET current_price = v.price, currency = v.currency, last_refreshed_at = v.ts FROM (VALUES ${sql.join(
@@ -172,22 +194,15 @@ async function doRefresh(body: {
   // every morning. The WHERE clause only fills blanks, so manual/demo sectors
   // are never rewritten.
   let sectorsFilled = 0;
-  const { staticUpdates, missing } = splitHoldingsForSectorLookup(refreshableHoldings);
   const sectorRows = new Map<string, string>();
   for (const update of staticUpdates) sectorRows.set(update.symbol.toUpperCase(), update.sector);
   if (missing.length) {
-    try {
-      const sectors = await withSpan(
-        "cron.sectors",
-        { "olantis.provider": "yahoo", "olantis.operation": "sectors" },
-        () => fetchSectors(missing),
-      );
+    const sectors = await sectorFetch;
+    if (sectors) {
       for (const item of missing) {
         const symbol = item.symbol.toUpperCase();
         sectorRows.set(symbol, sectors[symbol] ?? UNCLASSIFIED_SECTOR);
       }
-    } catch {
-      /* sector enrichment must never fail the daily refresh */
     }
   }
   if (sectorRows.size) {

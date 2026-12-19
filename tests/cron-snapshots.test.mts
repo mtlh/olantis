@@ -79,6 +79,26 @@ test("cron refresh sends bulk snapshot writes through jsonb_to_recordset", () =>
   );
 });
 
+test("cron starts sector lookups before the snapshot write so the queue wait overlaps", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/cron/refresh/route.ts", import.meta.url),
+    "utf8",
+  );
+  const doRefresh = route.slice(
+    route.indexOf("async function doRefresh"),
+    route.indexOf("async function createSnapshots"),
+  );
+  const sectorsAt = doRefresh.indexOf('"cron.sectors"');
+  const snapshotsAt = doRefresh.indexOf('"cron.snapshots"');
+  const awaitSectorAt = doRefresh.indexOf("await sectorFetch");
+  assert.ok(sectorsAt > 0 && snapshotsAt > 0 && awaitSectorAt > 0);
+  assert.ok(sectorsAt < snapshotsAt, "sector fetch starts before the snapshot write");
+  assert.ok(
+    snapshotsAt < awaitSectorAt,
+    "sector fetch is awaited after the snapshot write to overlap both waits",
+  );
+});
+
 test("scheduled refresh prunes stale demo tenants before refreshing holdings", () => {
   const route = readFileSync(
     new URL("../src/app/api/cron/refresh/route.ts", import.meta.url),
