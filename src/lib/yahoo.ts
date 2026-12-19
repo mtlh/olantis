@@ -6,6 +6,7 @@ import { readQuoteDailyBatch, writeQuoteDailyBatch } from "@/lib/quote-cache";
 import { DAILY_HISTORY_DAYS } from "@/lib/backfill-series";
 import { windowSeries } from "@/lib/snapshot-window";
 import { withSpan } from "@/lib/telemetry";
+import { sectorForSymbol } from "@/lib/sectors";
 
 // lookupQuote/QuoteMap live in the pure format module so client components can
 // share them; re-exported here for the existing server-side importers.
@@ -266,6 +267,11 @@ export async function fetchSectors(
 
   await Promise.allSettled(
     [...unique.values()].map(async ({ symbol, exchange }) => {
+      const staticSector = sectorForSymbol(symbol);
+      if (staticSector) {
+        out[symbol.toUpperCase()] = staticSector;
+        return;
+      }
       const ys = toYahooSymbol(symbol, exchange);
       const sector = await cached("sector", ys.toUpperCase(), async () => {
         return withSpan(
