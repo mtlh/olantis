@@ -102,6 +102,7 @@ export async function loadDemoMarketSeries(
   rows: readonly DemoMarketHolding[],
   rates: Record<string, number>,
   now: Date = new Date(),
+  currentQuotes?: Promise<ReadonlyMap<string, { price: number; currency: string }>>,
 ): Promise<{
   seriesByHolding: Map<string, DatedValue[]>;
   entryPrices: Map<string, number>;
@@ -114,40 +115,54 @@ export async function loadDemoMarketSeries(
   });
   try {
     const run = (async () => {
-      type FetchedHolding = { holding: DemoMarketHolding; prices: DemoPricePoint[] | null };
-      const fetched = await Promise.all(
-        rows.map(async (holding): Promise<FetchedHolding> => {
-          if (!isListedSymbol(holding.symbol)) return { holding, prices: [] };
-          const start = isoDay(holding.purchaseDate) ?? today;
-          const points = await fetchDailyHistory(
-            holding.symbol,
-            holding.exchange,
-            start,
-            today,
-          ).catch(() => []);
-          if (!points.length && start < today) return { holding, prices: null };
-          const byDate = new Map<string, number>();
-          for (const point of points) {
-            const date = isoDay(point.date);
-            if (date && Number.isFinite(point.price) && point.price > 0)
-              byDate.set(date, point.price);
-          }
-          if (Number.isFinite(holding.currentPrice) && holding.currentPrice > 0)
-            byDate.set(today, holding.currentPrice);
-          const prices = [...byDate.entries()]
-            .sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([date, price]) => ({ date, price }));
-          return { holding, prices };
-        }),
-      );
+      type FetchedHolding = { holding: DemoMarketHolding; byDate: Map<string, number> | null };
+      type QuoteOverride = { price: number; currency: string };
+      const quotePromise = currentQuotes
+        ? currentQuotes.catch(() => null)
+        : Promise.resolve<ReadonlyMap<string, QuoteOverride> | null>(null);
+      const [quoteOverrides, fetched] = await Promise.all([
+        quotePromise,
+        Promise.all(
+          rows.map(async (holding): Promise<FetchedHolding> => {
+            if (!isListedSymbol(holding.symbol)) return { holding, byDate: new Map() };
+            const start = isoDay(holding.purchaseDate) ?? today;
+            const points = await fetchDailyHistory(
+              holding.symbol,
+              holding.exchange,
+              start,
+              today,
+            ).catch(() => []);
+            if (!points.length && start < today) return { holding, byDate: null };
+            const byDate = new Map<string, number>();
+            for (const point of points) {
+              const date = isoDay(point.date);
+              if (date && Number.isFinite(point.price) && point.price > 0)
+                byDate.set(date, point.price);
+            }
+            return { holding, byDate };
+          }),
+        ),
+      ]);
       const seriesByHolding = new Map<string, DatedValue[]>();
       const entryPrices = new Map<string, number>();
-      for (const { holding, prices } of fetched) {
+      for (const { holding, byDate } of fetched) {
         const start = isoDay(holding.purchaseDate) ?? today;
+        const override = quoteOverrides?.get(holding.id);
+        const currentPrice = override?.price ?? holding.currentPrice;
+        const effectiveHolding = {
+          ...holding,
+          currentPrice,
+          currency: override?.currency ?? holding.currency,
+        };
         let series: DatedValue[];
         if (isListedSymbol(holding.symbol)) {
-          if (!prices?.length) return null;
-          const currency = holdingCurrency(holding);
+          if (!byDate) return null;
+          if (Number.isFinite(currentPrice) && currentPrice > 0) byDate.set(today, currentPrice);
+          if (!byDate.size) return null;
+          const prices: DemoPricePoint[] = [...byDate.entries()]
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([date, price]) => ({ date, price }));
+          const currency = holdingCurrency(effectiveHolding);
           const code = currency.toUpperCase();
           const fallbackRate = code === "GBP" ? 1 : (rates[code] ?? 1);
           series = buildMarketValueSeries({
@@ -162,7 +177,9 @@ export async function loadDemoMarketSeries(
           if (entry != null) entryPrices.set(holding.id, entry);
         } else {
           const perShare =
-            holding.shares > 0 ? holdingValueGBP(holding, rates) / holding.shares : 1;
+            effectiveHolding.shares > 0
+              ? holdingValueGBP(effectiveHolding, rates) / effectiveHolding.shares
+              : 1;
           series = buildConstantValueSeries({
             sharesTimeline: [{ date: start, shares: holding.shares }],
             gbpPerShare: perShare,

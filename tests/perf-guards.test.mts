@@ -154,6 +154,18 @@ test("workspace routes only fetch the deferred payloads they render", () => {
   );
 });
 
+test("new demo sessions skip the existence query and overlap quotes with history", () => {
+  const route = read("src/app/api/demo/route.ts");
+  assert.match(route, /const isNewTenant = existing === null;/);
+  assert.match(route, /await seedDemo\(userId, \{ deferRepairs: !warm, isNewTenant \}\);/);
+  assert.match(route, /if \(!isNewTenant\) \{/);
+  assert.match(route, /const quotesPromise = fetchDemoQuotes\(demoSeedQuoteRequests\(\)\);/);
+  assert.match(
+    route,
+    /loadDemoMarketSeries\(\s*marketRows,\s*demoRates,\s*nowDate,\s*quoteOverridesPromise,?\s*\)/,
+  );
+});
+
 test("workspace hooks are wired to the route-aware payload flags", () => {
   const dashboard = read("src/components/Dashboard.tsx");
   assert.match(dashboard, /workspaceDataNeeds\(section,/);

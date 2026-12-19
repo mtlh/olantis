@@ -35,7 +35,7 @@ import {
   loadDemoMarketPath,
   loadDemoMarketSeries,
 } from "@/lib/demo-history-store";
-import { applyDemoSeedQuotes, demoSeedQuoteRequests } from "@/lib/demo-seed";
+import { applyDemoSeedQuotes, DEMO_SEED_HOLDINGS, demoSeedQuoteRequests } from "@/lib/demo-seed";
 import { fetchDemoQuotes, hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
 import { getLatestFxRates } from "@/lib/fx";
 import { withDefaultFxRates } from "@/lib/format";
@@ -191,64 +191,83 @@ type ExistingHolding = DemoHistoryHolding & {
   historyBackfilledAt?: number | null;
 };
 
-async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolean }) {
+async function seedDemo(
+  userId: string,
+  { deferRepairs, isNewTenant }: { deferRepairs: boolean; isNewTenant: boolean },
+) {
   const db = getDb();
   const now = Math.floor(Date.now() / 1000);
 
   // Fast path for returning demo visitors: one round trip decides whether the
   // tenant already exists, which sectors/prices/history are stale and whether
-  // goals/watchlist exist — instead of re-checking each table in its own wave
-  // on every click of "Try the demo".
-  const batch = await db.batch([
-    db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.userId, userId)),
-    db
-      .select({
-        id: holdings.id,
-        symbol: holdings.symbol,
-        name: holdings.name,
-        shares: holdings.shares,
-        avgPrice: holdings.avgPrice,
-        currentPrice: holdings.currentPrice,
-        portfolioId: holdings.portfolioId,
-        currency: holdings.currency,
-        sector: holdings.sector,
-        purchaseDate: holdings.purchaseDate,
-        exchange: holdings.exchange,
-        lastRefreshedAt: holdings.lastRefreshedAt,
-        historyBackfilledAt: holdings.historyBackfilledAt,
-      })
-      .from(holdings)
-      .where(eq(holdings.userId, userId)),
-    db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
-    db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
-    db
-      .select({ symbol: watchlistItems.symbol })
-      .from(watchlistItems)
-      .where(eq(watchlistItems.userId, userId)),
-    db
-      .select({ id: retirementPlanProfiles.id })
-      .from(retirementPlanProfiles)
-      .where(eq(retirementPlanProfiles.userId, userId)),
-    db.select({ value: count() }).from(snapshots).where(eq(snapshots.userId, userId)),
-  ]);
-  const [
-    existing,
-    existingHoldings,
-    existingDashboards,
-    existingGoals,
-    existingWatchlist,
-    existingRetirement,
-    snapshotCountRows,
-  ] = batch as unknown as [
-    Array<{ id: string }>,
-    ExistingHolding[],
-    Array<{ id: string }>,
-    Array<{ id: string }>,
-    Array<{ symbol: string }>,
-    Array<{ id: string }>,
-    Array<{ value: number }>,
-  ];
-  const demoSnapshotCount = Number(snapshotCountRows[0]?.value ?? 0);
+  // goals/watchlist exist - instead of re-checking each table in its own wave
+  // on every click of "Try the demo". A freshly minted session id cannot have
+  // a tenant yet, so the first-time path skips this round trip entirely.
+  let existing: Array<{ id: string }> = [];
+  let existingHoldings: ExistingHolding[] = [];
+  let existingDashboards: Array<{ id: string }> = [];
+  let existingGoals: Array<{ id: string }> = [];
+  let existingWatchlist: Array<{ symbol: string }> = [];
+  let existingRetirement: Array<{ id: string }> = [];
+  let demoSnapshotCount = 0;
+  if (!isNewTenant) {
+    const batch = await db.batch([
+      db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.userId, userId)),
+      db
+        .select({
+          id: holdings.id,
+          symbol: holdings.symbol,
+          name: holdings.name,
+          shares: holdings.shares,
+          avgPrice: holdings.avgPrice,
+          currentPrice: holdings.currentPrice,
+          portfolioId: holdings.portfolioId,
+          currency: holdings.currency,
+          sector: holdings.sector,
+          purchaseDate: holdings.purchaseDate,
+          exchange: holdings.exchange,
+          lastRefreshedAt: holdings.lastRefreshedAt,
+          historyBackfilledAt: holdings.historyBackfilledAt,
+        })
+        .from(holdings)
+        .where(eq(holdings.userId, userId)),
+      db.select({ id: dashboards.id }).from(dashboards).where(eq(dashboards.userId, userId)),
+      db.select({ id: goals.id }).from(goals).where(eq(goals.userId, userId)),
+      db
+        .select({ symbol: watchlistItems.symbol })
+        .from(watchlistItems)
+        .where(eq(watchlistItems.userId, userId)),
+      db
+        .select({ id: retirementPlanProfiles.id })
+        .from(retirementPlanProfiles)
+        .where(eq(retirementPlanProfiles.userId, userId)),
+      db.select({ value: count() }).from(snapshots).where(eq(snapshots.userId, userId)),
+    ]);
+    const [
+      existingRows,
+      existingHoldingRows,
+      existingDashboardRows,
+      existingGoalRows,
+      existingWatchlistRows,
+      existingRetirementRows,
+      snapshotCountRows,
+    ] = batch as unknown as [
+      Array<{ id: string }>,
+      ExistingHolding[],
+      Array<{ id: string }>,
+      Array<{ id: string }>,
+      Array<{ symbol: string }>,
+      Array<{ id: string }>,
+      Array<{ value: number }>,
+    ];
+    existing = existingRows;
+    existingHoldings = existingHoldingRows;
+    existingDashboards = existingDashboardRows;
+    existingGoals = existingGoalRows;
+    existingWatchlist = existingWatchlistRows;
+    existingRetirement = existingRetirementRows;
+    demoSnapshotCount = Number(snapshotCountRows[0]?.value ?? 0);
+  }
   if (existing.length > 0) {
     // Repair anything a tenant seeded by an older build is missing: per-holding
     // history (#67), the sector used by the Sectors tab (#68), and daily chart
@@ -318,15 +337,16 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     return;
   }
 
-  const [fx, marketPath, quotes] = await Promise.all([
+  // Start the live quote request immediately: it can overlap the market
+  // history fetch below while the cached FX/market-path reads resolve.
+  const quotesPromise = fetchDemoQuotes(demoSeedQuoteRequests());
+  const [fx, marketPath] = await Promise.all([
     getLatestFxRates().catch(() => ({ date: null, rates: {} })),
     // Shapes the history like the market the chart benchmarks against, so the
     // demo cannot claim +14% over three years while its benchmark gains 50%.
     loadDemoMarketPath(),
-    fetchDemoQuotes(demoSeedQuoteRequests()),
   ]);
   const demoRates = withDefaultFxRates(fx.rates);
-  const seededHoldings = applyDemoSeedQuotes(quotes);
 
   const existingSymbols = new Set(existingWatchlist.map((item) => item.symbol));
   const demoWatchlist = [
@@ -401,25 +421,58 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     createdAt: now,
   };
 
-  const slotFor: Record<string, string> = { [p1.id]: "p1", [p2.id]: "p2", [p3.id]: "p3" };
+  const slotEntries = Object.entries({
+    [p1.id]: "p1",
+    [p2.id]: "p2",
+    [p3.id]: "p3",
+  });
   const hs: Array<typeof holdings.$inferInsert> = [];
   const liveQuoteById = new Map<string, boolean>();
-  for (const [pid, slot] of Object.entries(slotFor)) {
-    for (const { liveQuote, ...holding } of seededHoldings[slot]) {
+  for (const [pid, slot] of slotEntries) {
+    for (const holding of DEMO_SEED_HOLDINGS[slot]) {
       // A fallback row has not actually been refreshed; leave its timestamp
-      // null so the UI marks it stale and the next cron run replaces it.
-      const id = crypto.randomUUID();
-      liveQuoteById.set(id, liveQuote);
+      // null until quotes resolve, so the UI marks it stale and the next cron
+      // run replaces it.
       hs.push({
-        id,
+        id: crypto.randomUUID(),
         userId,
         portfolioId: pid,
-        lastRefreshedAt: liveQuote ? now : null,
+        lastRefreshedAt: null,
         historyBackfilledAt: null,
         ...holding,
       });
     }
   }
+
+  // Map the overlapping quote request onto the provisional holding ids so the
+  // market-history fetch can run in parallel while still ending at live prices
+  // and currencies when the quote promise settles first.
+  const quoteStatePromise = quotesPromise.then((quotes) => {
+    const seededHoldings = applyDemoSeedQuotes(quotes);
+    const state = new Map<string, { currentPrice: number; currency: string; liveQuote: boolean }>();
+    let index = 0;
+    for (const [, slot] of slotEntries) {
+      for (const seeded of seededHoldings[slot]) {
+        const id = hs[index].id;
+        index += 1;
+        state.set(id, {
+          currentPrice: seeded.currentPrice,
+          currency: seeded.currency,
+          liveQuote: seeded.liveQuote,
+        });
+      }
+    }
+    return state;
+  });
+  const quoteOverridesPromise = quoteStatePromise.then(
+    (state) =>
+      new Map(
+        [...state.entries()].map(([id, value]) => [
+          id,
+          { price: value.currentPrice, currency: value.currency },
+        ]),
+      ),
+  );
 
   // Real daily closes per symbol, ending at today's current price. The cost
   // basis is the first close on/after the purchase date so the chart starts
@@ -436,7 +489,21 @@ async function seedDemo(userId: string, { deferRepairs }: { deferRepairs: boolea
     exchange: holding.exchange ?? null,
     avgPrice: holding.avgPrice,
   }));
-  const market = await loadDemoMarketSeries(marketRows, demoRates, nowDate).catch(() => null);
+  const market = await loadDemoMarketSeries(
+    marketRows,
+    demoRates,
+    nowDate,
+    quoteOverridesPromise,
+  ).catch(() => null);
+  const quoteState = await quoteStatePromise;
+  for (const holding of hs) {
+    const state = quoteState.get(holding.id);
+    if (!state) continue;
+    holding.currentPrice = state.currentPrice;
+    holding.currency = state.currency;
+    holding.lastRefreshedAt = state.liveQuote ? now : null;
+    liveQuoteById.set(holding.id, state.liveQuote);
+  }
   if (market) {
     for (const holding of hs) {
       const entry = market.entryPrices.get(holding.id);
@@ -600,6 +667,7 @@ async function GET_unwrapped(req: Request) {
   const limited = rateLimited(req, { scope: "demo", limit: 10, windowMs: 10 * 60_000 });
   if (limited) return limited;
 
+  const isNewTenant = existing === null;
   const sessionId = existing ?? newDemoSessionId();
   const userId = demoUserId(sessionId);
   const token = signDemoSessionToken(sessionId);
@@ -621,7 +689,7 @@ async function GET_unwrapped(req: Request) {
     secure: process.env.NODE_ENV === "production",
   });
 
-  await seedDemo(userId, { deferRepairs: !warm });
+  await seedDemo(userId, { deferRepairs: !warm, isNewTenant });
 
   if (warm) {
     return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
