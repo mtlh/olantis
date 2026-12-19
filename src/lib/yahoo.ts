@@ -1,4 +1,5 @@
 import YahooFinance from "yahoo-finance2";
+import { unstable_cache } from "next/cache";
 import { after } from "next/server";
 import { isoDateOf, lookupQuote, quoteKey, todayISODate, type QuoteMap } from "@/lib/format";
 import { cached, withRetry, getCachedEntry, setCachedEntry, isFresh } from "@/lib/http-cache";
@@ -360,25 +361,33 @@ async function fetchChartWindow(
   }
 }
 
+const getCachedChart = unstable_cache(
+  async (ys: string, range: string, period2: string): Promise<ChartPoint[]> => {
+    const windows = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
+    const parts = await Promise.all(windows.map((window) => fetchChartWindow(ys, period2, window)));
+    if (windows.length === 1) return parts[0] ?? [];
+    // Daily windows lead so the date dedupe inside `windowSeries` prefers the
+    // daily close over an overlapping weekly point.
+    const merged = parts.flat().map((point) => ({ date: point.date, value: point.price }));
+    return windowSeries(merged).map((point) => ({ date: point.date, price: point.value }));
+  },
+  ["yahoo-chart"],
+  { revalidate: 10 * 60 },
+);
+
 export async function fetchChart(
   symbol: string,
   exchange?: string,
   range = "1Y",
 ): Promise<ChartPoint[]> {
   const ys = toYahooSymbol(symbol, exchange);
-  const windows = CHART_RANGES[range] ?? CHART_RANGES["1Y"];
   const period2 = todayISODate();
-  // Bucket the cache key by day so intraday refreshes within a day share the
-  // result, but the series still rolls forward tomorrow.
+  // Bucket the memory cache key by day so intraday refreshes within a day
+  // share the result, while the Next data cache keeps symbols warm across
+  // serverless instances/deployments too (cold lambdas were re-fetching the
+  // same watched symbols on every navigation).
   const cacheKey = `${ys}|${range}|${period2}`;
-  return cached("chart", cacheKey, async () => {
-    const parts = await Promise.all(windows.map((window) => fetchChartWindow(ys, period2, window)));
-    if (windows.length === 1) return parts[0];
-    // Daily windows lead so the date dedupe inside `windowSeries` prefers the
-    // daily close over an overlapping weekly point.
-    const merged = parts.flat().map((point) => ({ date: point.date, value: point.price }));
-    return windowSeries(merged).map((point) => ({ date: point.date, price: point.value }));
-  });
+  return cached("chart", cacheKey, () => getCachedChart(ys, range, period2));
 }
 
 /**
@@ -386,15 +395,13 @@ export async function fetchChart(
  * Shares the same cache/limiter as the rest of the Yahoo access so a backfill
  * burst cannot starve real quote traffic or trip 429s.
  */
-export async function fetchHistory(
-  symbol: string,
-  period1: string,
-  period2: string,
-  interval: "1d" | "1wk" | "1mo" = "1wk",
-  exchange?: string,
-): Promise<Array<{ date: string; close: number }>> {
-  const ys = toYahooSymbol(symbol, exchange);
-  return cached("chart", `${ys}|${interval}|${period1}|${period2}`, async () => {
+const getCachedHistory = unstable_cache(
+  async (
+    ys: string,
+    period1: string,
+    period2: string,
+    interval: "1d" | "1wk" | "1mo",
+  ): Promise<Array<{ date: string; close: number }>> => {
     try {
       const res = await withSpan(
         "yahoo.chart",
@@ -414,7 +421,22 @@ export async function fetchHistory(
     } catch {
       return [];
     }
-  });
+  },
+  ["yahoo-history"],
+  { revalidate: 10 * 60 },
+);
+
+export async function fetchHistory(
+  symbol: string,
+  period1: string,
+  period2: string,
+  interval: "1d" | "1wk" | "1mo" = "1wk",
+  exchange?: string,
+): Promise<Array<{ date: string; close: number }>> {
+  const ys = toYahooSymbol(symbol, exchange);
+  return cached("chart", `${ys}|${interval}|${period1}|${period2}`, () =>
+    getCachedHistory(ys, period1, period2, interval),
+  );
 }
 
 /**

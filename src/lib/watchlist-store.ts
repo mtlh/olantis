@@ -146,6 +146,17 @@ function parsePricePoints(data: unknown): WatchPricePoint[] {
   });
 }
 
+function parseBatchCharts(data: unknown): Partial<Record<string, WatchPricePoint[]>> {
+  if (!data || typeof data !== "object" || !("charts" in data)) return {};
+  const charts = data.charts;
+  if (!charts || typeof charts !== "object") return {};
+  const out: Partial<Record<string, WatchPricePoint[]>> = {};
+  for (const [id, value] of Object.entries(charts)) {
+    out[id] = parsePricePoints(value);
+  }
+  return out;
+}
+
 /** Load the watchlist once (or force a refresh). Safe to call from an existing effect. */
 export function loadWatchlist(force = false): Promise<void> {
   if (!force && snapshot.items !== null) return Promise.resolve();
@@ -220,23 +231,29 @@ export async function loadWatchlistCharts(): Promise<void> {
   }
   const token = ++chartsToken;
   const ids = items.map((item) => item.id).join("|");
-  const entries = await Promise.all(
-    items.map(async (item): Promise<[string, WatchPricePoint[]]> => {
-      try {
-        const response = await fetch(
-          `/api/chart?symbol=${encodeURIComponent(item.symbol)}&exchange=${encodeURIComponent(item.exchange ?? "")}&range=${range}`,
-        );
-        const data: unknown = response.ok ? await response.json() : null;
-        return [item.id, parsePricePoints(data)];
-      } catch {
-        return [item.id, []];
-      }
-    }),
-  );
+  let rows: Partial<Record<string, WatchPricePoint[]>> = {};
+  try {
+    const response = await fetch("/api/charts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        range,
+        items: items.map((item) => ({
+          id: item.id,
+          symbol: item.symbol,
+          exchange: item.exchange ?? undefined,
+        })),
+      }),
+    });
+    const data: unknown = response.ok ? await response.json() : null;
+    rows = parseBatchCharts(data);
+  } catch {
+    rows = {};
+  }
   if (token !== chartsToken) return;
-  const rows: Partial<Record<string, WatchPricePoint[]>> = Object.fromEntries(entries);
   const stats: Partial<Record<string, WatchStat>> = {};
-  for (const [id, points] of entries) {
+  for (const item of items) {
+    const points = rows[item.id] ?? [];
     let first: number | null = null;
     let last: number | null = null;
     for (const point of points) {
@@ -244,7 +261,7 @@ export async function loadWatchlistCharts(): Promise<void> {
       first ??= point.price;
       last = point.price;
     }
-    stats[id] =
+    stats[item.id] =
       first != null && last != null
         ? { change: (last / first - 1) * 100, lastPrice: last }
         : { change: null, lastPrice: null };
