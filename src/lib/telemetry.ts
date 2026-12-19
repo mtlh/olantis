@@ -42,9 +42,14 @@ export interface TelemetryConfig {
   };
 }
 
+export interface FlushOptions {
+  /** Wait briefly for late-ending request root spans instead of skipping them. */
+  waitForRootsMs?: number;
+}
+
 export interface TelemetryHandle {
   enabled: boolean;
-  flush: () => Promise<void>;
+  flush: (options?: FlushOptions) => Promise<void>;
   shutdown: () => Promise<void>;
 }
 
@@ -296,7 +301,7 @@ const TELEMETRY_STATE_KEY = Symbol.for("olantis.telemetry.state.v1");
 
 interface TelemetryState {
   runner: SpanRunner | null;
-  flush: (() => Promise<void>) | null;
+  flush: ((options?: FlushOptions) => Promise<void>) | null;
   shutdown: (() => Promise<void>) | null;
   serviceName: string;
 }
@@ -547,6 +552,14 @@ export function sanitizeReadableSpan(
     parentSpanContext === undefined ||
     knownSpanIds === undefined ||
     knownSpanIds.has(spanKey(spanContext.traceId, parentSpanContext.spanId));
+  const attributes = sanitizeSpanAttributes(span.attributes);
+  const httpStatus = attributeStatus(attributes);
+  // Next leaves server span status unset even for 4xx/5xx responses. Promote
+  // those so error totals and `errors=1` queries include failed routes.
+  const statusCode =
+    span.status.code === SPAN_STATUS_ERROR || (httpStatus !== undefined && httpStatus >= 400)
+      ? SPAN_STATUS_ERROR
+      : span.status.code;
   return {
     name: sanitizeSpanName(span.name),
     kind: span.kind,
@@ -554,8 +567,8 @@ export function sanitizeReadableSpan(
     parentSpanContext: keepParent ? parentSpanContext : undefined,
     startTime: span.startTime,
     endTime: span.endTime,
-    status: { code: span.status.code },
-    attributes: sanitizeSpanAttributes(span.attributes),
+    status: { code: statusCode },
+    attributes,
     // Events can carry exception messages/stack traces; links can carry
     // arbitrary attributes. Neither is needed for hotspot analysis.
     links: [],
@@ -679,7 +692,13 @@ class TraceGroupSpanProcessor implements SpanProcessor {
     return this.shutdownPromise;
   }
 
-  async flushReady(): Promise<void> {
+  async flushReady(waitForRootsMs = 0): Promise<void> {
+    const deadline = Date.now() + Math.max(0, waitForRootsMs);
+    while (Date.now() < deadline) {
+      const hasUnsettledRoot = [...this.groups.values()].some((group) => !group.rootEnded);
+      if (!hasUnsettledRoot) break;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
     for (const [traceId, group] of [...this.groups]) {
       if (group.rootEnded) this.enqueueGroup(traceId);
     }
@@ -911,9 +930,9 @@ async function startWithConfig(config: TelemetryConfig): Promise<TelemetryHandle
   state.serviceName = config.serviceName;
 
   let stopped = false;
-  const flush = async () => {
+  const flush = async (options?: FlushOptions) => {
     if (stopped) return;
-    await processor.flushReady();
+    await processor.flushReady(options?.waitForRootsMs ?? 0);
   };
   const shutdown = async () => {
     if (stopped) return;
@@ -959,11 +978,11 @@ export async function startTelemetry(env: TelemetryEnv = process.env): Promise<T
   return startWithConfig(config);
 }
 
-export async function flushTelemetry(): Promise<void> {
+export async function flushTelemetry(options?: FlushOptions): Promise<void> {
   const flush = getTelemetryState().flush;
   if (!flush) return;
   try {
-    await flush();
+    await flush(options);
   } catch (error) {
     console.warn(
       "[telemetry] flush failed:",
