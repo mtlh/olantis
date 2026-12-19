@@ -156,8 +156,9 @@ export async function loadDemoMarketSeries(
         };
         let series: DatedValue[];
         if (isListedSymbol(holding.symbol)) {
-          if (!byDate?.size) return null;
+          if (!byDate) return null;
           if (Number.isFinite(currentPrice) && currentPrice > 0) byDate.set(today, currentPrice);
+          if (!byDate.size) return null;
           const prices: DemoPricePoint[] = [...byDate.entries()]
             .sort((a, b) => a[0].localeCompare(b[0]))
             .map(([date, price]) => ({ date, price }));
