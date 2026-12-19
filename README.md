@@ -147,17 +147,22 @@ default: with `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` unset, `src/instrumentation.t
 returns before loading any OpenTelemetry package and the Electron main process
 emits nothing.
 
-| Variable                                          | Example / default                                                         | Notes                                                                              |
-| ------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`              | `https://pulse-trace.matthewtlharvey.workers.dev/v1/traces`               | Setting it enables server-side tracing.                                            |
-| `OTEL_EXPORTER_OTLP_PROTOCOL`                     | `http/json`                                                               | Required; pulse-trace rejects protobuf/gRPC with `415`.                            |
-| `OTEL_EXPORTER_OTLP_HEADERS`                      | `Authorization=Bearer ptk_…`                                              | **Secret** ingest key. Server/Vercel env only; never `NEXT_PUBLIC_*` or committed. |
-| `OTEL_SERVICE_NAME`                               | `olantis`                                                                 | Node service name (`olantis-desktop` is the Electron default).                     |
-| `OTEL_RESOURCE_ATTRIBUTES`                        | `deployment.environment=production,service.version=0.1.0`                 | Only `service.*` and `deployment.environment*` keys are kept.                      |
-| `OTEL_EXPORTER_OTLP_COMPRESSION`                  | `gzip`                                                                    | Optional; `none` by default.                                                       |
-| `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` / `1.0`                                        | Standard OTel sampler env.                                                         |
-| `OTEL_BSP_*`                                      | e.g. `OTEL_BSP_MAX_EXPORT_BATCH_SIZE=512`, `OTEL_BSP_SCHEDULE_DELAY=5000` | Batch processor queue, batch size, delay and timeout.                              |
-| `OTEL_SDK_DISABLED`                               | `true`                                                                    | Hard off switch even when the endpoint is set.                                     |
+| Variable                                          | Example / default                                                         | Notes                                                                                                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`              | `https://pulse-trace.matthewtlharvey.workers.dev/v1/traces`               | Setting it enables server-side tracing.                                                                                                        |
+| `OTEL_EXPORTER_OTLP_PROTOCOL`                     | `http/json`                                                               | Required; pulse-trace rejects protobuf/gRPC with `415`.                                                                                        |
+| `OTEL_EXPORTER_OTLP_HEADERS`                      | `Authorization=Bearer ptk_…`                                              | **Secret** ingest key. Server/Vercel env only; never `NEXT_PUBLIC_*` or committed.                                                             |
+| `OTEL_SERVICE_NAME`                               | `olantis`                                                                 | Node service name (`olantis-desktop` is the Electron default).                                                                                 |
+| `OTEL_RESOURCE_ATTRIBUTES`                        | `deployment.environment=development,service.version=0.1.0`                | Only `service.*` and `deployment.environment*` keys are kept. Use `development` locally and `production` with a real deploy version on Vercel. |
+| `OTEL_EXPORTER_OTLP_COMPRESSION`                  | `gzip`                                                                    | Optional; `none` by default.                                                                                                                   |
+| `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` / `1.0`                                        | Standard OTel sampler env.                                                                                                                     |
+| `OTEL_BSP_*`                                      | e.g. `OTEL_BSP_MAX_EXPORT_BATCH_SIZE=128`, `OTEL_BSP_SCHEDULE_DELAY=5000` | Batch processor queue, batch size, delay and timeout. Keep export batches at 128 or lower for Workers Free.                                    |
+| `OTEL_SDK_DISABLED`                               | `true`                                                                    | Hard off switch even when the endpoint is set.                                                                                                 |
+
+Optional logo/profile probe misses (403/404, aborted parallel logo losers and
+probe timeouts) are filtered from exported trace errors, and traces are not
+exported until their root span settles (with a 60-second fallback for genuinely
+rootless spans).
 
 Traces cover Next.js server spans (routes, renders, `fetch` calls to Yahoo
 Finance, Neon and WorkOS), manual Yahoo Finance operation spans, and Electron

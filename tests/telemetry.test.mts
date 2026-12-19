@@ -328,6 +328,42 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
   ];
   assert.deepEqual(filterTraceSpans(optionalMisses), []);
 
+  // Logo sources are fetched in parallel and slower losers are aborted once a
+  // winner resolves; source timeouts are expected too and must stay quiet.
+  const optionalAborts = [
+    span(
+      "fetch GET https://financialmodelingprep.com/image-stock/AAPL.png",
+      {
+        "error.type": "AbortError",
+        "http.method": "GET",
+        "http.url": "https://financialmodelingprep.com/image-stock/AAPL.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://assets.parqet.com/logos/symbol/AAPL",
+      {
+        "error.type": "AbortError",
+        "http.method": "GET",
+        "http.url": "https://assets.parqet.com/logos/symbol/AAPL",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/VGVA.L",
+      {
+        "error.type": "TimeoutError",
+        "http.method": "GET",
+        "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/VGVA.L",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+  ];
+  assert.deepEqual(filterTraceSpans(optionalAborts), []);
+
   // Real failures (5xx, other hosts, or non-fetch spans) still stay visible.
   const realFailures = [
     span(
@@ -372,20 +408,33 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
       },
       SpanStatusCode.ERROR,
     ),
-    // A genuine timeout/abort while resolving a fund profile is still a real
-    // failure; only optional logo-host cancellations are dropped.
+  ];
+  const unexpectedProbeErrors = [
     span(
-      "fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+      "fetch GET https://financialmodelingprep.com/image-stock/VWRP.png",
+      {
+        "error.type": "TypeError",
+        "http.method": "GET",
+        "http.url": "https://financialmodelingprep.com/image-stock/VWRP.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://api.example.test/logo.png",
       {
         "error.type": "AbortError",
         "http.method": "GET",
-        "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+        "http.url": "https://api.example.test/logo.png",
         "next.span_type": "AppRender.fetch",
       },
       SpanStatusCode.ERROR,
     ),
   ];
-  assert.deepEqual(filterTraceSpans(realFailures), realFailures);
+  assert.deepEqual(filterTraceSpans([...realFailures, ...unexpectedProbeErrors]), [
+    ...realFailures,
+    ...unexpectedProbeErrors,
+  ]);
 });
 
 test("drops noise-only traces and filters bootstrap/proxy spans before export", async () => {
@@ -539,6 +588,7 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
         scopeSpans: Array<{
           spans: Array<{
             name: string;
+            parentSpanId?: string;
             status: { code: number };
             attributes: Array<{ key: string; value: Record<string, unknown> }>;
           }>;
@@ -558,6 +608,13 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
     assert.equal(unauthorized.status.code, 2, "HTTP 401 route spans are exported as errors");
     const failed = spans.find((span) => span.name.includes("api.c-2.eu-west-2"));
     assert.ok(failed);
+    const routeSpan = spans.find((span) => span.name === "GET /api/search");
+    assert.ok(routeSpan);
+    assert.equal(
+      routeSpan.parentSpanId,
+      undefined,
+      "filtered-out parent spans must not leave dangling parent ids",
+    );
     assert.equal(failed.status.code, 2);
     const failedAttrs = new Map(failed.attributes.map((entry) => [entry.key, entry.value]));
     assert.deepEqual(failedAttrs.get("error.type"), { stringValue: "500" });
@@ -625,6 +682,81 @@ test("flush waits briefly for a late-ending root span instead of deferring the t
     assert.ok(resourceSpan);
     const spans = resourceSpan.scopeSpans.flatMap((scope) => scope.spans);
     assert.deepEqual(spans.map((span) => span.name).sort(), ["GET /api/late", "yahoo.search"]);
+  } finally {
+    await handle.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("does not export a partial trace before its root span settles", async () => {
+  const requests: Buffer[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push(Buffer.concat(chunks));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  const handle = await startTelemetry({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `http://127.0.0.1:${address.port}/v1/traces`,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_SERVICE_NAME: "olantis-test",
+    OTEL_TRACES_SAMPLER: "always_on",
+    OTEL_BSP_SCHEDULE_DELAY: "20",
+    OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "64",
+  });
+
+  try {
+    const tracer = trace.getTracer("telemetry-partial-test");
+    const root = tracer.startSpan("GET /api/slow", {
+      kind: SpanKind.SERVER,
+      attributes: {
+        "http.method": "GET",
+        "http.route": "/api/slow",
+        "http.status_code": 200,
+        "next.route": "/api/slow",
+        "next.span_type": "BaseServer.handleRequest",
+      },
+    });
+    const child = tracer.startSpan(
+      "fetch GET https://query2.finance.yahoo.com/v1/finance/search",
+      {
+        kind: SpanKind.CLIENT,
+        attributes: {
+          "http.method": "GET",
+          "http.status_code": 200,
+          "http.url": "https://query2.finance.yahoo.com/v1/finance/search",
+          "next.span_type": "AppRender.fetch",
+        },
+      },
+      trace.setSpan(context.active(), root),
+    );
+    child.end();
+
+    // The scheduled delay expires while the root is still running. That must
+    // not write a partial trace that later gets lost or replaced.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(requests.length, 0, "partial trace exported before root ended");
+
+    root.end();
+    await handle.flush();
+    assert.equal(requests.length, 1, "complete trace exported after root ended");
+    const payload = JSON.parse(requests[0]?.toString("utf8") ?? "{}") as {
+      resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ name: string }> }> }>;
+    };
+    const resource = payload.resourceSpans[0];
+    assert.ok(resource);
+    const names = resource.scopeSpans.flatMap((scope) => scope.spans.map((span) => span.name));
+    assert.deepEqual(names.sort(), [
+      "GET /api/slow",
+      "fetch GET https://query2.finance.yahoo.com/v1/finance/search",
+    ]);
   } finally {
     await handle.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));
