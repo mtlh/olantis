@@ -15,6 +15,8 @@ import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
 import { backfillPending } from "@/lib/backfill";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { withSpan } from "@/lib/telemetry";
+import { splitHoldingsForSectorLookup, UNCLASSIFIED_SECTOR } from "@/lib/sectors";
 
 /** The daily refresh now also runs a bounded history-backfill sweep. */
 export const maxDuration = 60;
@@ -46,7 +48,11 @@ async function doRefresh(body: {
 }) {
   const db = getDb();
   try {
-    await refreshFxRates();
+    await withSpan(
+      "cron.fx",
+      { "olantis.provider": "frankfurter", "olantis.operation": "fx" },
+      () => refreshFxRates(),
+    );
   } catch {
     /* retain the most recent stored rates */
   }
@@ -60,10 +66,11 @@ async function doRefresh(body: {
   // frozen made the sidebar's "Tickers updated …" label drift for a day or
   // more. Demo tenants share a small symbol set, which the dedupe below
   // collapses into a handful of Yahoo calls, so the extra work is negligible.
-  const [targetHoldings, allPortfolios] = await db.batch([
-    db.select().from(holdings),
-    db.select().from(portfolios),
-  ]);
+  const [targetHoldings, allPortfolios] = await withSpan(
+    "cron.load",
+    { "olantis.operation": "load" },
+    () => db.batch([db.select().from(holdings), db.select().from(portfolios)]),
+  );
   const manualPortfolioIds = new Set(
     allPortfolios.filter((p) => p.type === "manual").map((p) => p.id),
   );
@@ -86,7 +93,9 @@ async function doRefresh(body: {
   if (symbols.length === 0) {
     let backfill: Awaited<ReturnType<typeof backfillPending>> | null = null;
     try {
-      backfill = await backfillPending({ limit: 5 });
+      backfill = await withSpan("cron.backfill", { "olantis.operation": "backfill" }, () =>
+        backfillPending({ limit: 5 }),
+      );
     } catch {
       /* keep the refresh success response */
     }
@@ -103,7 +112,11 @@ async function doRefresh(body: {
 
   let quotes: Record<string, { price: number; currency: string } | undefined> = {};
   try {
-    quotes = await fetchQuotes(symbols, { disambiguate: true });
+    quotes = await withSpan(
+      "cron.quotes",
+      { "olantis.provider": "yahoo", "olantis.operation": "quotes" },
+      () => fetchQuotes(symbols, { disambiguate: true }),
+    );
   } catch {}
 
   const unixNow = Math.floor(Date.now() / 1000);
@@ -146,35 +159,47 @@ async function doRefresh(body: {
     const a = applied.get(h.id);
     return a ? { ...h, currentPrice: a.price, currency: a.currency, lastRefreshedAt: unixNow } : h;
   });
-  await createSnapshots(refreshedHoldings, allPortfolios, fxRates);
+  await withSpan("cron.snapshots", { "olantis.operation": "snapshots" }, () =>
+    createSnapshots(refreshedHoldings, allPortfolios, fxRates),
+  );
 
   // Positions still missing a sector get one here, so the allocation view can
-  // group them without the user typing a value. Each lookup is a separate
-  // (cached) Yahoo profile request, so cap the work per run — leftovers are
-  // picked up by the next refresh. The WHERE clause only fills blanks, so the
-  // sectors seeded for a demo tenant are never rewritten.
+  // group them without the user typing a value. Symbols with a static
+  // classification are written straight away without a Yahoo call; the rest
+  // are capped per run so a large tenant cannot fan out unbounded profile
+  // requests. A successful lookup that returns no profile is stored as
+  // "Unclassified" (a negative cache) so the same funds are not re-queried
+  // every morning. The WHERE clause only fills blanks, so manual/demo sectors
+  // are never rewritten.
   let sectorsFilled = 0;
-  const missingSector = new Map<string, { symbol: string; exchange?: string }>();
-  for (const h of refreshableHoldings) {
-    if (h.sector?.trim()) continue;
-    if (isCashSymbol(h.symbol)) continue;
-    const key = quoteKey(h.symbol, h.exchange);
-    if (!missingSector.has(key) && missingSector.size >= 20) continue;
-    missingSector.set(key, { symbol: h.symbol, exchange: h.exchange ?? undefined });
-  }
-  if (missingSector.size) {
+  const { staticUpdates, missing } = splitHoldingsForSectorLookup(refreshableHoldings);
+  const sectorRows = new Map<string, string>();
+  for (const update of staticUpdates) sectorRows.set(update.symbol.toUpperCase(), update.sector);
+  if (missing.length) {
     try {
-      const sectors = await fetchSectors([...missingSector.values()]);
-      const rows = Object.entries(sectors).filter(([, sector]) => Boolean(sector));
-      if (rows.length) {
-        await db.execute(
-          sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(
-            rows.map(([symbol, sector]) => sql`(${symbol}::text, ${sector}::text)`),
-            sql`, `,
-          )}) AS v(symbol, sector) WHERE upper(holdings.symbol) = v.symbol AND (holdings.sector IS NULL OR btrim(holdings.sector) = '')`,
-        );
-        sectorsFilled = rows.length;
+      const sectors = await withSpan(
+        "cron.sectors",
+        { "olantis.provider": "yahoo", "olantis.operation": "sectors" },
+        () => fetchSectors(missing),
+      );
+      for (const item of missing) {
+        const symbol = item.symbol.toUpperCase();
+        sectorRows.set(symbol, sectors[symbol] ?? UNCLASSIFIED_SECTOR);
       }
+    } catch {
+      /* sector enrichment must never fail the daily refresh */
+    }
+  }
+  if (sectorRows.size) {
+    try {
+      const rows = [...sectorRows.entries()];
+      await db.execute(
+        sql`UPDATE holdings SET sector = v.sector FROM (VALUES ${sql.join(
+          rows.map(([symbol, sector]) => sql`(${symbol}::text, ${sector}::text)`),
+          sql`, `,
+        )}) AS v(symbol, sector) WHERE upper(holdings.symbol) = v.symbol AND (holdings.sector IS NULL OR btrim(holdings.sector) = '')`,
+      );
+      sectorsFilled = rows.length;
     } catch {
       /* sector enrichment must never fail the daily refresh */
     }
@@ -185,7 +210,9 @@ async function doRefresh(body: {
   // a platform timeout and Yahoo calls are rate-limited.
   let backfill: Awaited<ReturnType<typeof backfillPending>> | null = null;
   try {
-    backfill = await backfillPending({ limit: 5 });
+    backfill = await withSpan("cron.backfill", { "olantis.operation": "backfill" }, () =>
+      backfillPending({ limit: 5 }),
+    );
   } catch {
     /* history backfill must never fail the daily refresh */
   }
@@ -263,7 +290,7 @@ async function GET_unwrapped(req: Request) {
   }
   // Reclaim expired demo tenants before the refresh reads holdings, so a
   // tenant about to be deleted is not quoted and snapshotted first.
-  await pruneDemoSessions();
+  await withSpan("cron.prune", { "olantis.operation": "prune" }, () => pruneDemoSessions());
   const result = await doRefresh({});
   return Response.json(result);
 }
