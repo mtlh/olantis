@@ -11,6 +11,7 @@ import {
 } from "@/lib/brands";
 import { normalizeLogo } from "@/lib/logo-image";
 import { isCashSymbol, isListedSymbol } from "@/lib/format";
+import { createIconCache, iconSourceKey } from "@/lib/icon-cache";
 import { rateLimited } from "@/lib/rate-limit";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
 
@@ -52,11 +53,16 @@ const MAX_CACHE_ENTRIES = 250;
  */
 const RESOLVED_ICON_TTL_SECONDS = 60 * 60 * 24 * 7;
 
+/** Retry negative/in-flight failures after a short window instead of forever. */
+const NEGATIVE_ICON_TTL_MS = 60_000;
+
 /** One remote source may not hold up the whole request for longer than this. */
 const SOURCE_TIMEOUT_MS = 4000;
 
-type CacheEntry = { promise: Promise<Buffer | null>; touched: number };
-const cache = new Map<string, CacheEntry>();
+const iconCache = createIconCache<Buffer>({
+  maxEntries: MAX_CACHE_ENTRIES,
+  negativeTtlMs: NEGATIVE_ICON_TTL_MS,
+});
 
 function clean(value: string | null, maxLength: number): string | null {
   const trimmed = value?.trim();
@@ -155,29 +161,6 @@ const resolveCachedMark = unstable_cache(
   { revalidate: RESOLVED_ICON_TTL_SECONDS },
 );
 
-/** De-duplicate concurrent requests for the same mark inside one instance. */
-function cached(key: string, load: () => Promise<Buffer | null>): Promise<Buffer | null> {
-  const hit = cache.get(key);
-  if (hit) {
-    hit.touched = Date.now();
-    return hit.promise;
-  }
-  const entry: CacheEntry = { promise: load().catch(() => null), touched: Date.now() };
-  cache.set(key, entry);
-  if (cache.size > MAX_CACHE_ENTRIES) {
-    let oldestKey: string | null = null;
-    let oldest = Number.POSITIVE_INFINITY;
-    for (const [candidate, value] of cache) {
-      if (value.touched < oldest) {
-        oldest = value.touched;
-        oldestKey = candidate;
-      }
-    }
-    if (oldestKey) cache.delete(oldestKey);
-  }
-  return entry.promise;
-}
-
 async function GET_unwrapped(request: Request) {
   const limited = rateLimited(request, { scope: "brand-icon", limit: 300, windowMs: 60_000 });
   if (limited) return limited;
@@ -193,7 +176,6 @@ async function GET_unwrapped(request: Request) {
   // key space must stay limited to real ticker shapes: an arbitrary string used
   // to mint an unbounded number of cache entries and upstream requests.
   const name = clean(params.get("name"), 80)?.replace(/\s+/g, " ") ?? null;
-  const version = clean(params.get("v"), 8) ?? "0";
 
   if (!provider && !symbol) return new Response(null, { status: 404 });
   if (!provider && rawSymbol && !symbol) {
@@ -206,16 +188,16 @@ async function GET_unwrapped(request: Request) {
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
-  const key = provider
-    ? `${version}:provider:${provider.toLowerCase()}`
-    : `${version}:holding:${symbol}:${exchange?.toUpperCase() ?? ""}:${name?.toLowerCase() ?? ""}`;
-
   const sources = provider
     ? providerLogoSources(provider)
     : holdingLogoSources({ symbol, exchange, name });
   const brand = provider ? providerBrandForName(provider) : issuerBrandForHolding(name);
 
-  const logo = await cached(key, async () => {
+  // Key by what actually determines the rendered mark (ordered sources, tint,
+  // renderer version), so different display names/symbol aliases that resolve
+  // the same sources share one cache entry.
+  const key = iconSourceKey(sources, brand?.markColor, BRAND_ICON_VERSION);
+  const logo = await iconCache.get(key, async () => {
     const { data } = await resolveCachedMark({ sources, tint: brand?.markColor });
     return data ? Buffer.from(data, "base64") : null;
   });
