@@ -26,11 +26,12 @@ function scheduleFlush(): void {
   if (!isTelemetryActive()) return;
   try {
     after(async () => {
-      // Let the server's root span finish before exporting the complete trace.
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await flushTelemetry();
+      // Give Next's request root span a short window to settle. Without this
+      // the group is skipped and can sit buffered until the frozen function is
+      // invoked again (traces arrived minutes late in production otherwise).
+      await flushTelemetry({ waitForRootsMs: 500 });
     });
   } catch {
-    void flushTelemetry();
+    void flushTelemetry({ waitForRootsMs: 500 });
   }
 }

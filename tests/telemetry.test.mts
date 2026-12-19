@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test, { mock } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { SpanKind, SpanStatusCode, trace, type Attributes } from "@opentelemetry/api";
+import { context, SpanKind, SpanStatusCode, trace, type Attributes } from "@opentelemetry/api";
 import {
   buildTelemetryConfig,
   filterTraceSpans,
@@ -303,6 +303,28 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
       },
       SpanStatusCode.ERROR,
     ),
+    // Brand-icon resolves candidates in parallel and aborts the losers once a
+    // winner is normalised; that cancellation is expected, not a real error.
+    span(
+      "fetch GET https://financialmodelingprep.com/image-stock/AAPL.png",
+      {
+        "error.type": "AbortError",
+        "http.method": "GET",
+        "http.url": "https://financialmodelingprep.com/image-stock/AAPL.png",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    span(
+      "fetch GET https://assets.parqet.com/logos/symbol/AAPL",
+      {
+        "error.type": "AbortError",
+        "http.method": "GET",
+        "http.url": "https://assets.parqet.com/logos/symbol/AAPL",
+        "next.span_type": "AppRender.fetch",
+      },
+      SpanStatusCode.ERROR,
+    ),
   ];
   assert.deepEqual(filterTraceSpans(optionalMisses), []);
 
@@ -347,6 +369,18 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
         "error.type": "404",
         "olantis.operation": "quoteSummary",
         "olantis.provider": "yahoo",
+      },
+      SpanStatusCode.ERROR,
+    ),
+    // A genuine timeout/abort while resolving a fund profile is still a real
+    // failure; only optional logo-host cancellations are dropped.
+    span(
+      "fetch GET https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+      {
+        "error.type": "AbortError",
+        "http.method": "GET",
+        "http.url": "https://query2.finance.yahoo.com/v10/finance/quoteSummary/FCIT.L",
+        "next.span_type": "AppRender.fetch",
       },
       SpanStatusCode.ERROR,
     ),
@@ -473,6 +507,22 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
               { "olantis.provider": "yahoo", "olantis.operation": "search" },
               () => "ok",
             );
+            await tracer.startActiveSpan(
+              "GET /api/fx",
+              {
+                kind: SpanKind.SERVER,
+                attributes: {
+                  "http.method": "GET",
+                  "http.route": "/api/fx",
+                  "http.status_code": 401,
+                  "next.route": "/api/fx",
+                  "next.span_type": "BaseServer.handleRequest",
+                },
+              },
+              (unauthorized) => {
+                unauthorized.end();
+              },
+            );
             route.end();
           },
         );
@@ -497,17 +547,84 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
     };
     const spans = payload.resourceSpans[0].scopeSpans.flatMap((scope) => scope.spans);
     assert.deepEqual(spans.map((span) => span.name).sort(), [
+      "GET /api/fx",
       "GET /api/search",
       "fetch GET https://query2.finance.yahoo.com/v1/finance/search",
       "fetch POST https://api.c-2.eu-west-2.aws.neon.tech/sql",
       "yahoo.search",
     ]);
+    const unauthorized = spans.find((span) => span.name === "GET /api/fx");
+    assert.ok(unauthorized);
+    assert.equal(unauthorized.status.code, 2, "HTTP 401 route spans are exported as errors");
     const failed = spans.find((span) => span.name.includes("api.c-2.eu-west-2"));
     assert.ok(failed);
     assert.equal(failed.status.code, 2);
     const failedAttrs = new Map(failed.attributes.map((entry) => [entry.key, entry.value]));
     assert.deepEqual(failedAttrs.get("error.type"), { stringValue: "500" });
     assert.deepEqual(failedAttrs.get("http.status_code"), { intValue: 500 });
+  } finally {
+    await handle.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("flush waits briefly for a late-ending root span instead of deferring the trace", async () => {
+  const requests: Buffer[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push(Buffer.concat(chunks));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  const handle = await startTelemetry({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `http://127.0.0.1:${address.port}/v1/traces`,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_SERVICE_NAME: "olantis-test",
+    OTEL_TRACES_SAMPLER: "always_on",
+    OTEL_BSP_SCHEDULE_DELAY: "60000",
+    OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "16",
+  });
+
+  try {
+    const tracer = trace.getTracer("late-root-test");
+    const root = tracer.startSpan("GET /api/late", {
+      kind: SpanKind.SERVER,
+      attributes: {
+        "http.method": "GET",
+        "http.route": "/api/late",
+        "http.status_code": 200,
+        "next.route": "/api/late",
+        "next.span_type": "BaseServer.handleRequest",
+      },
+    });
+    context.with(trace.setSpan(context.active(), root), () => {
+      const child = tracer.startSpan("yahoo.search", {
+        attributes: { "olantis.provider": "yahoo", "olantis.operation": "search" },
+      });
+      child.end();
+    });
+
+    const flush = handle.flush({ waitForRootsMs: 500 });
+    setTimeout(() => root.end(), 80);
+    await flush;
+
+    assert.equal(requests.length, 1, "late root should still export in the same flush");
+    const first = requests[0];
+    assert.ok(first);
+    const payload = JSON.parse(first.toString("utf8")) as {
+      resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ name: string }> }> }>;
+    };
+    const resourceSpan = payload.resourceSpans[0];
+    assert.ok(resourceSpan);
+    const spans = resourceSpan.scopeSpans.flatMap((scope) => scope.spans);
+    assert.deepEqual(spans.map((span) => span.name).sort(), ["GET /api/late", "yahoo.search"]);
   } finally {
     await handle.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));
