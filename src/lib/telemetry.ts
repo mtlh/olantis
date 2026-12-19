@@ -208,24 +208,34 @@ const OPTIONAL_PROBE_HOSTS = new Set([
   "companieslogo.com",
 ]);
 const OPTIONAL_YAHOO_PROFILE_PREFIX = "/v10/finance/quoteSummary/";
+const OPTIONAL_PROBE_CLIENT_ERRORS = new Set(["AbortError", "TimeoutError"]);
 
 function isOptionalProbeFailure(span: SpanQualityInput): boolean {
   if (!isFailureSpan(span)) return false;
   const attributes = span.attributes;
   if (attributeString(attributes, "next.span_type") !== "AppRender.fetch") return false;
   const status = attributeStatus(attributes);
-  if (status !== 403 && status !== 404) return false;
+  // 5xx responses still indicate an unhealthy upstream and stay visible.
+  if (status !== undefined && status !== 403 && status !== 404) return false;
   const rawUrl = attributeString(attributes, "http.url") ?? attributeString(attributes, "url.full");
   if (!rawUrl) return false;
+  let optionalProbe = false;
   try {
     const url = new URL(rawUrl);
     if (url.hostname === "query2.finance.yahoo.com") {
-      return url.pathname.startsWith(OPTIONAL_YAHOO_PROFILE_PREFIX);
+      optionalProbe = url.pathname.startsWith(OPTIONAL_YAHOO_PROFILE_PREFIX);
+    } else {
+      optionalProbe = OPTIONAL_PROBE_HOSTS.has(url.hostname);
     }
-    return OPTIONAL_PROBE_HOSTS.has(url.hostname);
   } catch {
     return false;
   }
+  if (!optionalProbe) return false;
+  if (status === 403 || status === 404) return true;
+  // Logo probes run in parallel and the route aborts the slower losers once a
+  // winner resolves; source timeouts are equally non-fatal.
+  const errorType = attributeString(attributes, "error.type");
+  return errorType !== undefined && OPTIONAL_PROBE_CLIENT_ERRORS.has(errorType);
 }
 
 /**
@@ -260,6 +270,24 @@ export function isLowValueSpan(span: SpanQualityInput): boolean {
  */
 export function filterTraceSpans<T extends SpanQualityInput>(spans: T[]): T[] {
   return spans.filter((span) => !isLowValueSpan(span));
+}
+
+/**
+ * Drop parent links to spans that were filtered out of the trace. Pulse-trace
+ * promotes orphaned spans to roots, but keeping dangling parent ids makes the
+ * stored JSON and waterfall views claim a parent that no longer exists.
+ */
+function spanKey(traceId: string, spanId: string): string {
+  return `${traceId}:${spanId}`;
+}
+
+function keptSpanIds(spans: ReadableSpan[]): Set<string> {
+  const ids = new Set<string>();
+  for (const span of spans) {
+    const { traceId, spanId } = span.spanContext();
+    ids.add(spanKey(traceId, spanId));
+  }
+  return ids;
 }
 
 // Next.js can load instrumentation and route modules in separate bundles, so
@@ -509,12 +537,21 @@ export function sanitizeSpanStatus(status: { code?: number; message?: string } |
   return { code: status?.code ?? 0 };
 }
 
-export function sanitizeReadableSpan(span: ReadableSpan): ReadableSpan {
+export function sanitizeReadableSpan(
+  span: ReadableSpan,
+  knownSpanIds?: ReadonlySet<string>,
+): ReadableSpan {
+  const spanContext = span.spanContext();
+  const parentSpanContext = span.parentSpanContext;
+  const keepParent =
+    parentSpanContext === undefined ||
+    knownSpanIds === undefined ||
+    knownSpanIds.has(spanKey(spanContext.traceId, parentSpanContext.spanId));
   return {
     name: sanitizeSpanName(span.name),
     kind: span.kind,
-    spanContext: () => span.spanContext(),
-    parentSpanContext: span.parentSpanContext,
+    spanContext: () => spanContext,
+    parentSpanContext: keepParent ? parentSpanContext : undefined,
     startTime: span.startTime,
     endTime: span.endTime,
     status: { code: span.status.code },
@@ -541,7 +578,11 @@ export class PrivacySpanExporter implements SpanExporter {
   }
 
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
-    this.inner.export(spans.map(sanitizeReadableSpan), resultCallback);
+    const known = keptSpanIds(spans);
+    this.inner.export(
+      spans.map((span) => sanitizeReadableSpan(span, known)),
+      resultCallback,
+    );
   }
 
   shutdown(): Promise<void> {
@@ -573,6 +614,7 @@ class TraceGroupSpanProcessor implements SpanProcessor {
   private readonly exporter: SpanExporter;
   private readonly maxExportBatchSize: number;
   private readonly scheduledDelayMillis: number;
+  private readonly orphanFallbackMillis: number;
   private readonly rootSettleMillis = 25;
   private readonly batchDelayMillis = 25;
   private readonly recentSpans = new Map<string, ReadableSpan[]>();
@@ -589,6 +631,7 @@ class TraceGroupSpanProcessor implements SpanProcessor {
     this.exporter = exporter;
     this.maxExportBatchSize = Math.max(1, maxExportBatchSize);
     this.scheduledDelayMillis = Math.max(0, scheduledDelayMillis);
+    this.orphanFallbackMillis = Math.max(60_000, this.scheduledDelayMillis);
   }
 
   onStart(): void {
@@ -648,9 +691,22 @@ class TraceGroupSpanProcessor implements SpanProcessor {
 
   private armGroupTimer(traceId: string, group: TraceGroup, delay: number): void {
     if (group.timer) clearTimeout(group.timer);
-    const timer = setTimeout(() => this.enqueueGroup(traceId), delay);
+    const timer = setTimeout(() => this.handleGroupTimer(traceId), delay);
     timer.unref();
     group.timer = timer;
+  }
+
+  private handleGroupTimer(traceId: string): void {
+    const group = this.groups.get(traceId);
+    if (!group) return;
+    if (group.rootEnded) {
+      this.enqueueGroup(traceId);
+      return;
+    }
+    // Exporting a group whose root is still running writes a partial trace;
+    // pulse-trace ingest replaces it only if the full export also arrives.
+    // Keep only a generous fallback for genuinely rootless/remote-parent spans.
+    this.armGroupTimer(traceId, group, this.orphanFallbackMillis);
   }
 
   private remember(traceId: string, spans: ReadableSpan[]): void {

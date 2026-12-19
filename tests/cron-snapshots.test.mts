@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildCronSnapshotRows, missingSectorLookups } from "../src/lib/cron-snapshots.ts";
+import { buildCronSnapshotRows } from "../src/lib/cron-snapshots.ts";
 
 const TODAY = "2026-12-18";
 
@@ -79,24 +79,24 @@ test("cron refresh sends bulk snapshot writes through jsonb_to_recordset", () =>
   );
 });
 
-test("missingSectorLookups skips static, explicit and cash symbols and caps the batch", () => {
-  const holdings = [
-    { symbol: "AAPL", sector: null },
-    { symbol: "VWRP.L", sector: null },
-    { symbol: "CASH", sector: null },
-    { symbol: "XYZ", sector: "Technology" },
-    { symbol: "ZZZ", exchange: "LSE", sector: null },
-    { symbol: "ZZZ", exchange: "LSE", sector: null },
-    { symbol: "AAA", sector: "" },
-    { symbol: "BBB", sector: "   " },
-  ];
-  assert.deepEqual(missingSectorLookups(holdings), [
-    { symbol: "ZZZ", exchange: "LSE" },
-    { symbol: "AAA", exchange: undefined },
-    { symbol: "BBB", exchange: undefined },
-  ]);
-  assert.deepEqual(missingSectorLookups(holdings, 1), [{ symbol: "ZZZ", exchange: "LSE" }]);
-  assert.deepEqual(missingSectorLookups(holdings, 0), []);
+test("cron starts sector lookups before the snapshot write so the queue wait overlaps", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/cron/refresh/route.ts", import.meta.url),
+    "utf8",
+  );
+  const doRefresh = route.slice(
+    route.indexOf("async function doRefresh"),
+    route.indexOf("async function createSnapshots"),
+  );
+  const sectorsAt = doRefresh.indexOf('"cron.sectors"');
+  const snapshotsAt = doRefresh.indexOf('"cron.snapshots"');
+  const awaitSectorAt = doRefresh.indexOf("await sectorFetch");
+  assert.ok(sectorsAt > 0 && snapshotsAt > 0 && awaitSectorAt > 0);
+  assert.ok(sectorsAt < snapshotsAt, "sector fetch starts before the snapshot write");
+  assert.ok(
+    snapshotsAt < awaitSectorAt,
+    "sector fetch is awaited after the snapshot write to overlap both waits",
+  );
 });
 
 test("scheduled refresh prunes stale demo tenants before refreshing holdings", () => {
@@ -105,9 +105,10 @@ test("scheduled refresh prunes stale demo tenants before refreshing holdings", (
     "utf8",
   );
   const getHandler = route.slice(route.indexOf("async function GET_unwrapped"));
-  const pruneAt = getHandler.indexOf("await pruneDemoSessions()");
+  const pruneAt = getHandler.indexOf("pruneDemoSessions()");
   const refreshAt = getHandler.indexOf("await doRefresh({})");
   assert.ok(pruneAt > 0 && refreshAt > 0, "GET runs prune and refresh");
+  assert.match(getHandler.slice(0, pruneAt + 40), /withSpan\("cron\.prune"/);
   assert.ok(
     pruneAt < refreshAt,
     "prune runs before doRefresh so expired tenants are not refreshed",

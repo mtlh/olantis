@@ -12,6 +12,8 @@
  * should show for a broad index fund.
  */
 
+import { isCashSymbol } from "./format.ts";
+
 export const UNCLASSIFIED_SECTOR = "Unclassified";
 
 const SYMBOL_SECTORS: Record<string, string> = {
@@ -102,11 +104,60 @@ export function sectorForSymbol(symbol: string): string | null {
   return SYMBOL_SECTORS[symbolWithoutExchangeSuffix(symbol)] ?? null;
 }
 
+export type SectorCandidateHolding = {
+  symbol: string;
+  exchange?: string | null;
+  sector?: string | null;
+};
+
 /**
- * The label a holding should appear under in the sector allocation:
- * explicit sector first, then the static map, then "Unclassified".
+ * Split holdings that still need a sector into:
+ *  - static classifications we can write immediately without an upstream call
+ *  - at most `limit` remaining symbols to ask Yahoo about
+ *
+ * Cash and holdings already carrying a real sector are ignored. Deduplicating
+ * by symbol keeps a large tenant from exceeding the per-run Yahoo cap with the
+ * same ticker repeated across portfolios.
+ */
+export function splitHoldingsForSectorLookup(
+  holdings: readonly SectorCandidateHolding[],
+  limit = 20,
+): {
+  staticUpdates: Array<{ symbol: string; sector: string }>;
+  missing: Array<{ symbol: string; exchange?: string }>;
+} {
+  const staticUpdates = new Map<string, string>();
+  const missing = new Map<string, { symbol: string; exchange?: string }>();
+  for (const holding of holdings) {
+    const existing = holding.sector?.trim() ?? "";
+    if (existing) continue;
+    if (isCashSymbol(holding.symbol)) continue;
+    const symbol = holding.symbol.trim();
+    if (!symbol) continue;
+    const key = symbol.toUpperCase();
+    const known = sectorForSymbol(symbol);
+    if (known) {
+      if (!staticUpdates.has(key)) staticUpdates.set(key, known);
+      continue;
+    }
+    if (!missing.has(key) && missing.size < limit) {
+      missing.set(key, { symbol, exchange: holding.exchange ?? undefined });
+    }
+  }
+  return {
+    staticUpdates: [...staticUpdates.entries()].map(([symbol, sector]) => ({ symbol, sector })),
+    missing: [...missing.values()],
+  };
+}
+
+/**
+ * The label a holding should appear under in the sector allocation: explicit
+ * sector first (ignoring a stored "Unclassified" negative cache so a later
+ * static-map addition still takes effect), then the static map, then
+ * "Unclassified".
  */
 export function holdingSector(holding: { symbol: string; sector?: string | null }): string {
   const sector = holding.sector?.trim() ?? "";
-  return sector || (sectorForSymbol(holding.symbol) ?? UNCLASSIFIED_SECTOR);
+  if (sector && sector !== UNCLASSIFIED_SECTOR) return sector;
+  return sectorForSymbol(holding.symbol) ?? UNCLASSIFIED_SECTOR;
 }
