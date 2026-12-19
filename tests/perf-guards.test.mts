@@ -154,6 +154,15 @@ test("workspace routes only fetch the deferred payloads they render", () => {
   );
 });
 
+test("workspace bootstrap and snapshots read FX in the same DB batch", () => {
+  const bootstrap = read("src/lib/bootstrap.ts");
+  assert.match(bootstrap, /latestFxRatesQuery\(\)/);
+  assert.doesNotMatch(bootstrap, /getLatestFxRates\(/);
+  const snapshots = read("src/app/api/snapshots/route.ts");
+  assert.match(snapshots, /latestFxRatesQuery\(\)/);
+  assert.doesNotMatch(snapshots, /getLatestFxRates\(/);
+});
+
 test("workspace hooks are wired to the route-aware payload flags", () => {
   const dashboard = read("src/components/Dashboard.tsx");
   assert.match(dashboard, /workspaceDataNeeds\(section,/);

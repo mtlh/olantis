@@ -14,7 +14,12 @@ import {
   transactions as transactionsTable,
   userSettings,
 } from "@/lib/db/schema";
-import { getLatestFxRates } from "@/lib/fx";
+import {
+  latestFxRatesFromRows,
+  latestFxRatesQuery,
+  rememberLatestFxRates,
+  type LatestFxRateRow,
+} from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import { isDemoUserId } from "@/lib/auth";
 import { hasDemoSeedPlaceholders, refreshDemoSeedPrices } from "@/lib/demo-prices";
@@ -78,53 +83,51 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
   // - byPortfolio full series -> /api/snapshots (useSnapshots refresh)
   // - byHolding full series -> /api/snapshots or ?holdingId= (on demand)
   // - transactions -> /api/transactions (useTransactions refresh)
-  const [batchRes, fx] = await Promise.all([
-    db.batch([
-      db.select().from(accounts).where(eq(accounts.userId, userId)),
-      db.select().from(providersTable).where(eq(providersTable.userId, userId)),
-      db.select().from(portfoliosTable).where(eq(portfoliosTable.userId, userId)),
-      db
-        .select({ date: snapshotsTable.date, value: snapshotsTable.value })
-        .from(snapshotsTable)
-        .where(eq(snapshotsTable.userId, userId)),
-      db
-        .select({
-          holdingId: holdingSnapshots.holdingId,
-          date: holdingSnapshots.date,
-          value: holdingSnapshots.value,
-        })
-        .from(holdingSnapshots)
-        .where(eq(holdingSnapshots.userId, userId)),
-      db.select().from(userSettings).where(eq(userSettings.userId, userId)),
-      db
-        .select()
-        .from(retirementPlanProfiles)
-        .where(eq(retirementPlanProfiles.userId, userId))
-        .orderBy(asc(retirementPlanProfiles.sortOrder), asc(retirementPlanProfiles.createdAt)),
-      ownedHoldingsQuery(db, userId),
-      db
-        .select({
-          id: goalsTable.id,
-          name: goalsTable.name,
-          targetValue: goalsTable.targetValue,
-          targetDate: goalsTable.targetDate,
-        })
-        .from(goalsTable)
-        .where(eq(goalsTable.userId, userId)),
-      db
-        .select({
-          holdingId: transactionsTable.holdingId,
-          portfolioId: transactionsTable.portfolioId,
-          symbol: transactionsTable.symbol,
-          type: transactionsTable.type,
-          shares: transactionsTable.shares,
-          date: transactionsTable.date,
-          createdAt: transactionsTable.createdAt,
-        })
-        .from(transactionsTable)
-        .where(eq(transactionsTable.userId, userId)),
-    ]),
-    getLatestFxRates().catch(() => ({ date: null, rates: {} })),
+  const batchRes = await db.batch([
+    db.select().from(accounts).where(eq(accounts.userId, userId)),
+    db.select().from(providersTable).where(eq(providersTable.userId, userId)),
+    db.select().from(portfoliosTable).where(eq(portfoliosTable.userId, userId)),
+    db
+      .select({ date: snapshotsTable.date, value: snapshotsTable.value })
+      .from(snapshotsTable)
+      .where(eq(snapshotsTable.userId, userId)),
+    db
+      .select({
+        holdingId: holdingSnapshots.holdingId,
+        date: holdingSnapshots.date,
+        value: holdingSnapshots.value,
+      })
+      .from(holdingSnapshots)
+      .where(eq(holdingSnapshots.userId, userId)),
+    db.select().from(userSettings).where(eq(userSettings.userId, userId)),
+    db
+      .select()
+      .from(retirementPlanProfiles)
+      .where(eq(retirementPlanProfiles.userId, userId))
+      .orderBy(asc(retirementPlanProfiles.sortOrder), asc(retirementPlanProfiles.createdAt)),
+    ownedHoldingsQuery(db, userId),
+    db
+      .select({
+        id: goalsTable.id,
+        name: goalsTable.name,
+        targetValue: goalsTable.targetValue,
+        targetDate: goalsTable.targetDate,
+      })
+      .from(goalsTable)
+      .where(eq(goalsTable.userId, userId)),
+    db
+      .select({
+        holdingId: transactionsTable.holdingId,
+        portfolioId: transactionsTable.portfolioId,
+        symbol: transactionsTable.symbol,
+        type: transactionsTable.type,
+        shares: transactionsTable.shares,
+        date: transactionsTable.date,
+        createdAt: transactionsTable.createdAt,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.userId, userId)),
+    latestFxRatesQuery(),
   ]);
   const typed = batchRes as unknown as [
     AccountRow[],
@@ -137,7 +140,9 @@ export async function loadWorkspaceBootstrap(userId: string): Promise<WorkspaceB
     HoldingRow[],
     Array<{ id: string; name: string; targetValue: string | number; targetDate: string }>,
     ReturnTransaction[],
+    LatestFxRateRow[],
   ];
+  const fx = rememberLatestFxRates(latestFxRatesFromRows(typed[10]));
   const accountRows = typed[0];
   const providerRows = typed[1];
   const portfolioRows = typed[2];

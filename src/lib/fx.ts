@@ -128,12 +128,41 @@ export async function refreshFxRates() {
  * than a few minutes.
  */
 const LATEST_TTL_MS = 5 * 60_000;
-type LatestFx = { date: string | null; rates: FxRates };
+export type LatestFx = { date: string | null; rates: FxRates };
+export type LatestFxRateRow = { currency: string; date: string; rateToGbp: number };
 let latestCache: { at: number; value: LatestFx } | null = null;
 let latestInflight: Promise<LatestFx> | null = null;
 
 function invalidateLatestFxRates() {
   latestCache = null;
+}
+
+/**
+ * Query for one row per currency ordered newest-first. Exposed so workspace
+ * routes can include it in their existing `db.batch()` instead of paying a
+ * second Neon round trip on a cold instance.
+ */
+export function latestFxRatesQuery() {
+  const db = getDb();
+  return db
+    .selectDistinctOn([fxRates.currency])
+    .from(fxRates)
+    .orderBy(fxRates.currency, desc(fxRates.date));
+}
+
+export function latestFxRatesFromRows(rows: readonly LatestFxRateRow[]): LatestFx {
+  const rates: FxRates = { GBP: 1 };
+  let date: string | null = null;
+  for (const row of rows) {
+    rates[row.currency] = row.rateToGbp;
+    if (!date || row.date < date) date = row.date;
+  }
+  return { date, rates };
+}
+
+export function rememberLatestFxRates(value: LatestFx): LatestFx {
+  latestCache = { at: Date.now(), value };
+  return value;
 }
 
 export async function getLatestFxRates(): Promise<LatestFx> {
@@ -142,20 +171,8 @@ export async function getLatestFxRates(): Promise<LatestFx> {
   // together on a cold instance; share one query instead of stampeding Neon.
   if (latestInflight) return latestInflight;
   const run = (async () => {
-    const db = getDb();
-    const rows = await db
-      .selectDistinctOn([fxRates.currency])
-      .from(fxRates)
-      .orderBy(fxRates.currency, desc(fxRates.date));
-    const rates: FxRates = { GBP: 1 };
-    let date: string | null = null;
-    for (const row of rows) {
-      rates[row.currency] = row.rateToGbp;
-      if (!date || row.date < date) date = row.date;
-    }
-    const value = { date, rates };
-    latestCache = { at: Date.now(), value };
-    return value;
+    const rows = await latestFxRatesQuery();
+    return rememberLatestFxRates(latestFxRatesFromRows(rows));
   })().finally(() => {
     latestInflight = null;
   });

@@ -26,7 +26,7 @@ import {
   type ReturnSeriesMap,
   type ReturnTransaction,
 } from "@/lib/returns";
-import { getLatestFxRates } from "@/lib/fx";
+import { latestFxRatesFromRows, latestFxRatesQuery, rememberLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
 import { isIsoDate } from "@/lib/validation";
@@ -177,75 +177,74 @@ async function GET_unwrapped(req: Request) {
   const holdConds = [eq(holdingSnapshots.userId, userId)];
   if (cutoff) holdConds.push(gte(holdingSnapshots.date, cutoff));
 
-  const [[totalRows, perPort, portfolioRows, perHolding, hs, providerRows, txRows], fx] =
-    await Promise.all([
-      db.batch([
-        db
-          .select({ date: snapshots.date, value: snapshots.value })
-          .from(snapshots)
-          .where(and(...totalConds))
-          .orderBy(snapshots.date),
-        db
-          .select({
-            portfolioId: portfolioSnapshots.portfolioId,
-            date: portfolioSnapshots.date,
-            value: portfolioSnapshots.value,
-          })
-          .from(portfolioSnapshots)
-          .where(and(...portConds))
-          .orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
-        db
-          .select({
-            id: portfolios.id,
-            name: portfolios.name,
-            accountId: portfolios.accountId,
-            providerId: portfolios.providerId,
-          })
-          .from(portfolios)
-          .where(eq(portfolios.userId, userId)),
-        db
-          .select({
-            holdingId: holdingSnapshots.holdingId,
-            date: holdingSnapshots.date,
-            value: holdingSnapshots.value,
-          })
-          .from(holdingSnapshots)
-          .where(and(...holdConds))
-          .orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
-        db
-          .select({
-            id: holdings.id,
-            symbol: holdings.symbol,
-            name: holdings.name,
-            shares: holdings.shares,
-            currentPrice: holdings.currentPrice,
-            currency: holdings.currency,
-            portfolioId: holdings.portfolioId,
-            providerId: holdings.providerId,
-            accountId: holdings.accountId,
-            purchaseDate: holdings.purchaseDate,
-          })
-          .from(holdings)
-          .where(eq(holdings.userId, userId)),
-        db
-          .select({ id: providers.id, accountId: providers.accountId })
-          .from(providers)
-          .where(eq(providers.userId, userId)),
-        db
-          .select({
-            holdingId: transactionsTable.holdingId,
-            portfolioId: transactionsTable.portfolioId,
-            symbol: transactionsTable.symbol,
-            type: transactionsTable.type,
-            shares: transactionsTable.shares,
-            date: transactionsTable.date,
-            createdAt: transactionsTable.createdAt,
-          })
-          .from(transactionsTable)
-          .where(eq(transactionsTable.userId, userId)),
-      ]),
-      getLatestFxRates().catch(() => ({ date: null, rates: {} })),
+  const [totalRows, perPort, portfolioRows, perHolding, hs, providerRows, txRows, fxRows] =
+    await db.batch([
+      db
+        .select({ date: snapshots.date, value: snapshots.value })
+        .from(snapshots)
+        .where(and(...totalConds))
+        .orderBy(snapshots.date),
+      db
+        .select({
+          portfolioId: portfolioSnapshots.portfolioId,
+          date: portfolioSnapshots.date,
+          value: portfolioSnapshots.value,
+        })
+        .from(portfolioSnapshots)
+        .where(and(...portConds))
+        .orderBy(portfolioSnapshots.portfolioId, portfolioSnapshots.date),
+      db
+        .select({
+          id: portfolios.id,
+          name: portfolios.name,
+          accountId: portfolios.accountId,
+          providerId: portfolios.providerId,
+        })
+        .from(portfolios)
+        .where(eq(portfolios.userId, userId)),
+      db
+        .select({
+          holdingId: holdingSnapshots.holdingId,
+          date: holdingSnapshots.date,
+          value: holdingSnapshots.value,
+        })
+        .from(holdingSnapshots)
+        .where(and(...holdConds))
+        .orderBy(holdingSnapshots.holdingId, holdingSnapshots.date),
+      db
+        .select({
+          id: holdings.id,
+          symbol: holdings.symbol,
+          name: holdings.name,
+          shares: holdings.shares,
+          currentPrice: holdings.currentPrice,
+          currency: holdings.currency,
+          portfolioId: holdings.portfolioId,
+          providerId: holdings.providerId,
+          accountId: holdings.accountId,
+          purchaseDate: holdings.purchaseDate,
+        })
+        .from(holdings)
+        .where(eq(holdings.userId, userId)),
+      db
+        .select({ id: providers.id, accountId: providers.accountId })
+        .from(providers)
+        .where(eq(providers.userId, userId)),
+      db
+        .select({
+          holdingId: transactionsTable.holdingId,
+          portfolioId: transactionsTable.portfolioId,
+          symbol: transactionsTable.symbol,
+          type: transactionsTable.type,
+          shares: transactionsTable.shares,
+          date: transactionsTable.date,
+          createdAt: transactionsTable.createdAt,
+        })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.userId, userId)),
+      latestFxRatesQuery(),
     ]);
+  const fx = rememberLatestFxRates(latestFxRatesFromRows(fxRows));
 
   type PortfolioMetaRow = {
     id: string;
