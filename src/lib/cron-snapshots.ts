@@ -1,4 +1,11 @@
-import { holdingValueGBP, holdingsValueGBP, type FxRates } from "./format.ts";
+import {
+  holdingValueGBP,
+  holdingsValueGBP,
+  isCashSymbol,
+  quoteKey,
+  type FxRates,
+} from "./format.ts";
+import { sectorForSymbol } from "./sectors.ts";
 
 export type CronSnapshotHolding = {
   id: string;
@@ -88,4 +95,34 @@ export function buildCronSnapshotRows(
   }
 
   return { snapshotRows, portfolioSnapshotRows, holdingSnapshotRows };
+}
+
+export type SectorLookupHolding = {
+  symbol: string;
+  exchange?: string | null;
+  sector?: string | null;
+};
+
+/**
+ * Holdings whose sector should be requested from Yahoo during the daily
+ * refresh. Holdings already covered by the static symbol map (e.g. AAPL,
+ * VWRP.L) or with an explicit sector need no upstream lookup — the allocation
+ * view already resolves their label locally. Capped so one refresh cannot fan
+ * out unbounded profile requests.
+ */
+export function missingSectorLookups(
+  holdings: readonly SectorLookupHolding[],
+  limit = 20,
+): Array<{ symbol: string; exchange?: string }> {
+  const out = new Map<string, { symbol: string; exchange?: string }>();
+  if (limit <= 0) return [];
+  for (const holding of holdings) {
+    if (holding.sector?.trim()) continue;
+    if (isCashSymbol(holding.symbol)) continue;
+    if (sectorForSymbol(holding.symbol)) continue;
+    const key = quoteKey(holding.symbol, holding.exchange);
+    if (out.has(key) || out.size >= limit) continue;
+    out.set(key, { symbol: holding.symbol, exchange: holding.exchange ?? undefined });
+  }
+  return [...out.values()];
 }

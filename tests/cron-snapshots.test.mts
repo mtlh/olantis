@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildCronSnapshotRows } from "../src/lib/cron-snapshots.ts";
+import { buildCronSnapshotRows, missingSectorLookups } from "../src/lib/cron-snapshots.ts";
 
 const TODAY = "2026-12-18";
 
@@ -77,6 +77,26 @@ test("cron refresh sends bulk snapshot writes through jsonb_to_recordset", () =>
     3,
     "all three snapshot tables use the bulk jsonb path",
   );
+});
+
+test("missingSectorLookups skips static, explicit and cash symbols and caps the batch", () => {
+  const holdings = [
+    { symbol: "AAPL", sector: null },
+    { symbol: "VWRP.L", sector: null },
+    { symbol: "CASH", sector: null },
+    { symbol: "XYZ", sector: "Technology" },
+    { symbol: "ZZZ", exchange: "LSE", sector: null },
+    { symbol: "ZZZ", exchange: "LSE", sector: null },
+    { symbol: "AAA", sector: "" },
+    { symbol: "BBB", sector: "   " },
+  ];
+  assert.deepEqual(missingSectorLookups(holdings), [
+    { symbol: "ZZZ", exchange: "LSE" },
+    { symbol: "AAA", exchange: undefined },
+    { symbol: "BBB", exchange: undefined },
+  ]);
+  assert.deepEqual(missingSectorLookups(holdings, 1), [{ symbol: "ZZZ", exchange: "LSE" }]);
+  assert.deepEqual(missingSectorLookups(holdings, 0), []);
 });
 
 test("scheduled refresh prunes stale demo tenants before refreshing holdings", () => {

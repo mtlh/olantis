@@ -10,10 +10,11 @@ import {
   withDefaultFxRates,
   DEFAULT_FX_RATES,
 } from "@/lib/format";
-import { buildCronSnapshotRows } from "@/lib/cron-snapshots";
+import { buildCronSnapshotRows, missingSectorLookups } from "@/lib/cron-snapshots";
 import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
 import { backfillPending } from "@/lib/backfill";
+import { withSpan } from "@/lib/telemetry";
 import { withTelemetryFlush } from "@/lib/telemetry-route";
 
 /** The daily refresh now also runs a bounded history-backfill sweep. */
@@ -131,6 +132,25 @@ async function doRefresh(body: {
     applied.set(h.id, { price: q.price, currency: q.currency });
     updated++;
   }
+  // Start sector lookups before the price update and snapshot write so their
+  // throttled Yahoo waits overlap the big Neon upsert instead of running after
+  // it. The DB write for sectors stays after the snapshot write so two UPDATE
+  // statements never contend on the same holdings rows.
+  const missingSector = missingSectorLookups(refreshableHoldings);
+  const sectorFetch: Promise<Record<string, string>> = missingSector.length
+    ? withSpan(
+        "cron.sector-enrichment",
+        { "olantis.operation": "cron.sector-enrichment", "olantis.component": "cron" },
+        async () => {
+          try {
+            return await fetchSectors(missingSector);
+          } catch {
+            return {};
+          }
+        },
+      )
+    : Promise.resolve({});
+
   if (toUpdate.length) {
     await db.execute(
       sql`UPDATE holdings SET current_price = v.price, currency = v.currency, last_refreshed_at = v.ts FROM (VALUES ${sql.join(
@@ -146,7 +166,11 @@ async function doRefresh(body: {
     const a = applied.get(h.id);
     return a ? { ...h, currentPrice: a.price, currency: a.currency, lastRefreshedAt: unixNow } : h;
   });
-  await createSnapshots(refreshedHoldings, allPortfolios, fxRates);
+  await withSpan(
+    "cron.snapshots",
+    { "olantis.operation": "cron.snapshots", "olantis.component": "cron" },
+    () => createSnapshots(refreshedHoldings, allPortfolios, fxRates),
+  );
 
   // Positions still missing a sector get one here, so the allocation view can
   // group them without the user typing a value. Each lookup is a separate
@@ -154,17 +178,9 @@ async function doRefresh(body: {
   // picked up by the next refresh. The WHERE clause only fills blanks, so the
   // sectors seeded for a demo tenant are never rewritten.
   let sectorsFilled = 0;
-  const missingSector = new Map<string, { symbol: string; exchange?: string }>();
-  for (const h of refreshableHoldings) {
-    if (h.sector?.trim()) continue;
-    if (isCashSymbol(h.symbol)) continue;
-    const key = quoteKey(h.symbol, h.exchange);
-    if (!missingSector.has(key) && missingSector.size >= 20) continue;
-    missingSector.set(key, { symbol: h.symbol, exchange: h.exchange ?? undefined });
-  }
-  if (missingSector.size) {
+  if (missingSector.length) {
     try {
-      const sectors = await fetchSectors([...missingSector.values()]);
+      const sectors = await sectorFetch;
       const rows = Object.entries(sectors).filter(([, sector]) => Boolean(sector));
       if (rows.length) {
         await db.execute(
