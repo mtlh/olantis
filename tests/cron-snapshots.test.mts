@@ -85,9 +85,10 @@ test("scheduled refresh prunes stale demo tenants before refreshing holdings", (
     "utf8",
   );
   const getHandler = route.slice(route.indexOf("async function GET_unwrapped"));
-  const pruneAt = getHandler.indexOf("await pruneDemoSessions()");
+  const pruneAt = getHandler.indexOf("pruneDemoSessions()");
   const refreshAt = getHandler.indexOf("await doRefresh({})");
   assert.ok(pruneAt > 0 && refreshAt > 0, "GET runs prune and refresh");
+  assert.match(getHandler.slice(0, pruneAt + 40), /withSpan\("cron\.prune"/);
   assert.ok(
     pruneAt < refreshAt,
     "prune runs before doRefresh so expired tenants are not refreshed",
