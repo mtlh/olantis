@@ -192,9 +192,7 @@ export function WatchlistPanel() {
   }, [items, itemsKey, range]);
 
   const charts =
-    chartsState !== null && chartsState.range === range && chartsState.ids === itemsKey
-      ? chartsState.rows
-      : EMPTY_CHARTS;
+    chartsState?.range === range && chartsState.ids === itemsKey ? chartsState.rows : EMPTY_CHARTS;
   const stats = charts === EMPTY_CHARTS ? EMPTY_STATS : statsState;
   const chartsLoading = items.length > 0 && charts === EMPTY_CHARTS;
 

@@ -85,7 +85,7 @@ export function WatchlistSidebarPanel({
   const alert = formError || error;
   const itemsKey = items.map((item) => item.id).join("|");
   // Stats are only valid for the same items and chart range they were fetched for.
-  const statsCurrent = charts !== null && charts.range === range && charts.ids === itemsKey;
+  const statsCurrent = charts?.range === range && charts.ids === itemsKey;
   // Only confirm an add while the symbol is still in the list, so removing
   // it from the page clears the panel's success note too.
   const message =
