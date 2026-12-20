@@ -91,6 +91,7 @@ export function HoldingDialog({
   const [symbolResults, setSymbolResults] = useState<SymbolResult[]>([]);
   const [symbolSearching, setSymbolSearching] = useState(false);
   const [showSymbolMenu, setShowSymbolMenu] = useState(false);
+  const [symbolIndex, setSymbolIndex] = useState(-1);
 
   const effectiveIsManual = portfolio?.type === "manual" || isManual;
   const updateForm = useCallback(<K extends keyof HoldingForm>(key: K, value: HoldingForm[K]) => {
@@ -136,10 +137,14 @@ export function HoldingDialog({
         if (!cancelled) {
           const results = Array.isArray(data) ? (data as SymbolResult[]) : [];
           setSymbolResults(results);
+          setSymbolIndex(-1);
           setShowSymbolMenu(results.length > 0);
         }
       } catch {
-        if (!cancelled) setSymbolResults([]);
+        if (!cancelled) {
+          setSymbolResults([]);
+          setSymbolIndex(-1);
+        }
       } finally {
         if (!cancelled) setSymbolSearching(false);
       }
@@ -197,6 +202,7 @@ export function HoldingDialog({
     if (result.currency) updateForm("currency", result.currency);
     setShowSymbolMenu(false);
     setSymbolResults([]);
+    setSymbolIndex(-1);
 
     if (result.price != null) {
       setQuoteInfo(
@@ -207,9 +213,25 @@ export function HoldingDialog({
     }
   };
 
+  const inputIdForField = (field: string) => {
+    if (field === "symbol") return effectiveIsManual ? "holding-name" : "holding-symbol";
+    if (field === "shares") return "holding-shares";
+    if (field === "avgPrice") return "holding-avg-price";
+    if (field === "currentPrice") return "holding-current-price";
+    if (field === "purchaseDate") return "holding-purchase-date";
+    return null;
+  };
+  const focusFirstError = (errors: Record<string, string>) => {
+    const firstField = Object.keys(errors)[0];
+    if (!firstField) return;
+    document.getElementById(inputIdForField(firstField) ?? "")?.focus();
+  };
+  const fieldErrorId = (field: string) => `holding-error-${field.toLowerCase()}`;
+
   const submit = async () => {
     if (Object.keys(validationErrors).length > 0) {
       setFormErrors(validationErrors);
+      focusFirstError(validationErrors);
       return;
     }
     // A direct holding (no portfolio) can still be edited in place; only
@@ -221,7 +243,9 @@ export function HoldingDialog({
       !holding &&
       (portfolio?.holdings.some((item) => item.symbol.toUpperCase() === symbol) ?? false);
     if (isDuplicate) {
-      setFormErrors({ symbol: "Already in this portfolio" });
+      const duplicateErrors = { symbol: "Already in this portfolio" };
+      setFormErrors(duplicateErrors);
+      focusFirstError(duplicateErrors);
       return;
     }
 
@@ -254,7 +278,11 @@ export function HoldingDialog({
   };
 
   const fieldError = (field: string) =>
-    formErrors[field] ? <p className="text-xs text-red-400">{formErrors[field]}</p> : null;
+    formErrors[field] ? (
+      <p id={fieldErrorId(field)} role="alert" className="text-xs text-red-400">
+        {formErrors[field]}
+      </p>
+    ) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -268,11 +296,16 @@ export function HoldingDialog({
 
         <div className="space-y-4">
           {portfolio?.type === "live" && (
-            <div className="flex gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
+            <div
+              role="group"
+              aria-label="Holding type"
+              className="flex gap-1 p-1 rounded-lg bg-white/5 border border-white/10"
+            >
               <Button
                 type="button"
                 variant={!effectiveIsManual ? "secondary" : "ghost"}
                 size="sm"
+                aria-pressed={!effectiveIsManual}
                 className="flex-1 h-7 text-xs"
                 onClick={() => setIsManual(false)}
               >
@@ -282,10 +315,12 @@ export function HoldingDialog({
                 type="button"
                 variant={effectiveIsManual ? "secondary" : "ghost"}
                 size="sm"
+                aria-pressed={effectiveIsManual}
                 className="flex-1 h-7 text-xs"
                 onClick={() => {
                   setIsManual(true);
                   setSymbolResults([]);
+                  setSymbolIndex(-1);
                   setShowSymbolMenu(false);
                   setSymbolSearching(false);
                 }}
@@ -304,6 +339,8 @@ export function HoldingDialog({
                   placeholder="e.g. Cash, Workplace Pension, Property"
                   value={form.symbol}
                   onChange={(event) => updateForm("symbol", event.target.value)}
+                  aria-invalid={Boolean(formErrors.symbol)}
+                  aria-describedby={formErrors.symbol ? fieldErrorId("symbol") : undefined}
                   className={formErrors.symbol ? "border-red-500/50" : ""}
                 />
                 {fieldError("symbol")}
@@ -335,6 +372,7 @@ export function HoldingDialog({
                         onChange={(event) => {
                           updateForm("symbol", event.target.value.toUpperCase());
                           setSymbolResults([]);
+                          setSymbolIndex(-1);
                           setShowSymbolMenu(false);
                           setSymbolSearching(false);
                         }}
@@ -342,20 +380,73 @@ export function HoldingDialog({
                           if (symbolResults.length) setShowSymbolMenu(true);
                         }}
                         onBlur={() => window.setTimeout(() => setShowSymbolMenu(false), 180)}
+                        onKeyDown={(event) => {
+                          if (symbolResults.length === 0) return;
+                          if (event.key === "ArrowDown") {
+                            event.preventDefault();
+                            if (!showSymbolMenu) {
+                              setShowSymbolMenu(true);
+                              setSymbolIndex(0);
+                              return;
+                            }
+                            setSymbolIndex((index) => (index + 1) % symbolResults.length);
+                          } else if (event.key === "ArrowUp") {
+                            if (!showSymbolMenu) return;
+                            event.preventDefault();
+                            setSymbolIndex((index) =>
+                              index <= 0 ? symbolResults.length - 1 : index - 1,
+                            );
+                          } else if (event.key === "Enter" && showSymbolMenu && symbolIndex >= 0) {
+                            const chosen = symbolResults.at(symbolIndex);
+                            if (chosen) {
+                              event.preventDefault();
+                              selectSearchResult(chosen);
+                            }
+                          } else if (event.key === "Escape" && showSymbolMenu) {
+                            event.preventDefault();
+                            setShowSymbolMenu(false);
+                            setSymbolIndex(-1);
+                          }
+                        }}
+                        role="combobox"
+                        aria-expanded={showSymbolMenu && symbolResults.length > 0}
+                        aria-autocomplete="list"
+                        aria-controls={
+                          showSymbolMenu && symbolResults.length > 0
+                            ? "holding-symbol-suggestions"
+                            : undefined
+                        }
+                        aria-activedescendant={
+                          showSymbolMenu && symbolIndex >= 0 && symbolIndex < symbolResults.length
+                            ? `holding-symbol-option-${symbolIndex}`
+                            : undefined
+                        }
+                        aria-invalid={Boolean(formErrors.symbol)}
+                        aria-describedby={formErrors.symbol ? fieldErrorId("symbol") : undefined}
                         className={formErrors.symbol ? "border-red-500/50" : ""}
                         autoComplete="off"
                       />
                       {showSymbolMenu && symbolResults.length > 0 && (
-                        <div className="absolute z-50 mt-1 w-full rounded-xl border border-white/10 bg-zinc-900 shadow-xl overflow-hidden max-h-64 overflow-auto">
-                          {symbolResults.map((result) => (
+                        <div
+                          id="holding-symbol-suggestions"
+                          role="listbox"
+                          aria-label="Symbol suggestions"
+                          className="absolute z-50 mt-1 w-[min(25rem,calc(100vw-4rem))] rounded-xl border border-white/10 bg-zinc-900 shadow-xl overflow-hidden max-h-64 overflow-auto"
+                        >
+                          {symbolResults.map((result, index) => (
                             <button
                               key={`${result.symbol}:${result.exchange}`}
+                              id={`holding-symbol-option-${index}`}
                               type="button"
+                              role="option"
+                              aria-selected={index === symbolIndex}
+                              tabIndex={-1}
+                              onMouseEnter={() => setSymbolIndex(index)}
                               onMouseDown={(event) => {
                                 event.preventDefault();
                                 selectSearchResult(result);
                               }}
-                              className="w-full text-left px-3 py-2.5 hover:bg-white/5 flex items-center justify-between gap-2 border-b border-white/[0.04] last:border-0"
+                              className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.04] last:border-0 ${index === symbolIndex ? "bg-white/[0.07]" : "hover:bg-white/5"}`}
                             >
                               <BrandIcon
                                 symbol={result.symbol}
@@ -489,6 +580,8 @@ export function HoldingDialog({
                 placeholder={effectiveIsManual ? "5000" : "10"}
                 value={form.shares}
                 onChange={(event) => updateForm("shares", event.target.value)}
+                aria-invalid={Boolean(formErrors.shares)}
+                aria-describedby={formErrors.shares ? fieldErrorId("shares") : undefined}
                 className={formErrors.shares ? "border-red-500/50" : ""}
               />
               {fieldError("shares")}
@@ -508,6 +601,8 @@ export function HoldingDialog({
                 placeholder={effectiveIsManual ? "1.00" : "150.00"}
                 value={form.avgPrice}
                 onChange={(event) => updateForm("avgPrice", event.target.value)}
+                aria-invalid={Boolean(formErrors.avgPrice)}
+                aria-describedby={formErrors.avgPrice ? fieldErrorId("avgPrice") : undefined}
                 className={formErrors.avgPrice ? "border-red-500/50" : ""}
               />
               {fieldError("avgPrice")}
@@ -532,6 +627,10 @@ export function HoldingDialog({
                   placeholder="1.00"
                   value={form.currentPrice}
                   onChange={(event) => updateForm("currentPrice", event.target.value)}
+                  aria-invalid={Boolean(formErrors.currentPrice)}
+                  aria-describedby={
+                    formErrors.currentPrice ? fieldErrorId("currentPrice") : undefined
+                  }
                   className={formErrors.currentPrice ? "border-red-500/50" : ""}
                 />
               ) : (
@@ -555,6 +654,10 @@ export function HoldingDialog({
                 value={form.purchaseDate}
                 max={todayISODate()}
                 onChange={(event) => updateForm("purchaseDate", event.target.value)}
+                aria-invalid={Boolean(formErrors.purchaseDate)}
+                aria-describedby={
+                  formErrors.purchaseDate ? fieldErrorId("purchaseDate") : undefined
+                }
                 className={formErrors.purchaseDate ? "border-red-500/50" : ""}
               />
               {fieldError("purchaseDate")}
