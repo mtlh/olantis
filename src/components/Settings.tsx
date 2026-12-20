@@ -205,16 +205,18 @@ function CsvFormatBlock({
 function SegmentedToggle<T extends string | number>({
   value,
   options,
+  ariaLabel,
   onChange,
 }: {
   value: T;
   options: Array<{ value: T; label: string }>;
+  ariaLabel: string;
   onChange: (value: T) => void;
 }) {
   return (
     <SegmentedControl
       value={value}
-      ariaLabel="Toggle"
+      ariaLabel={ariaLabel}
       onChange={onChange}
       options={options}
       className="md:justify-self-end"
@@ -224,7 +226,7 @@ function SegmentedToggle<T extends string | number>({
 
 function PaletteEditor() {
   const palette = usePalette();
-  const [draftHex, setDraftHex] = useState("#a78bfa");
+  const [draftHex, setDraftHex] = useState("");
   const [pickerHex, setPickerHex] = useState("#a78bfa");
   const [draftLabel, setDraftLabel] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -233,16 +235,20 @@ function PaletteEditor() {
   const validDraft = HEX_COLOR.test(draftHex);
   const duplicate = validDraft && palette.some((color) => color.value === draftHex.toLowerCase());
   const full = palette.length >= MAX_PALETTE_COLORS;
+  const neutralHint =
+    "Click the swatch for a colour wheel, or type the hex. The name is optional — we will name it for you.";
 
   const hint =
     notice ??
     (full
       ? `Palette is full — ${MAX_PALETTE_COLORS} colours is the maximum.`
-      : duplicate
-        ? "That colour is already in your palette."
-        : !validDraft
-          ? "Hex colours look like #60a5fa."
-          : "Click the swatch for a colour wheel, or type the hex. The name is optional — we will name it for you.");
+      : draftHex.trim() === ""
+        ? neutralHint
+        : duplicate
+          ? "That colour is already in your palette."
+          : !validDraft
+            ? "Hex colours look like #60a5fa."
+            : neutralHint);
 
   const addDraft = () => {
     if (full) {
@@ -644,6 +650,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
               </div>
               <SegmentedToggle
                 value={settings.showTradeMarkers}
+                ariaLabel="Trade markers"
                 options={[
                   { value: 1, label: "On" },
                   { value: 0, label: "Off" },
@@ -659,6 +666,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
               </div>
               <SegmentedToggle
                 value={settings.showCustomDashboards}
+                ariaLabel="Custom dashboards"
                 options={[
                   { value: 1, label: "On" },
                   { value: 0, label: "Off" },
