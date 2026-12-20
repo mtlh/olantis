@@ -109,8 +109,99 @@ test("defaults service name to olantis and parses helpers safely", () => {
     }),
     {
       "service.name": "from-attrs",
+      "service.version": "0.1.0",
     },
   );
+});
+
+test("derives deployment-aware service.version from Vercel commit sha", () => {
+  const endpoint = "https://pulse.example.test/v1/traces";
+  const sha = "41FEE56abcdef0123456789abcdef0123456789a";
+
+  const fromConfiguredBase = buildTelemetryConfig({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint,
+    OTEL_RESOURCE_ATTRIBUTES:
+      "deployment.environment=production,service.version=1.2.3,user.email=leak%40example.test,host.name=secret-host",
+    VERCEL_GIT_COMMIT_SHA: sha,
+    SECRET_TOKEN: "must-not-leave-process",
+  });
+  assert.ok(fromConfiguredBase);
+  assert.equal(fromConfiguredBase.serviceVersion, "1.2.3+41fee56");
+  assert.deepEqual(fromConfiguredBase.resourceAttributes, {
+    "deployment.environment": "production",
+    "service.version": "1.2.3+41fee56",
+    "service.name": "olantis",
+  });
+  assert.doesNotMatch(
+    JSON.stringify(fromConfiguredBase.resourceAttributes),
+    /must-not-leave|secret-host|leak/,
+  );
+
+  const withDefaultBase = buildTelemetryConfig({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint,
+    VERCEL_GIT_COMMIT_SHA: sha,
+  });
+  assert.ok(withDefaultBase);
+  assert.equal(withDefaultBase.serviceVersion, "0.1.0+41fee56");
+  assert.equal(withDefaultBase.resourceAttributes["service.version"], "0.1.0+41fee56");
+
+  const existingMetadata = parseResourceAttributes({
+    OTEL_RESOURCE_ATTRIBUTES: "service.version=2.0.0+local.7",
+    VERCEL_GIT_COMMIT_SHA: sha.slice(0, 7),
+  });
+  assert.equal(existingMetadata["service.version"], "2.0.0+local.7.41fee56");
+});
+
+test("keeps explicit/local service.version unchanged without Vercel deployment metadata", () => {
+  const config = buildTelemetryConfig({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://pulse.example.test/v1/traces",
+    OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=development,service.version=0.1.0-local",
+  });
+  assert.ok(config);
+  assert.equal(config.serviceVersion, "0.1.0-local");
+  assert.deepEqual(config.resourceAttributes, {
+    "deployment.environment": "development",
+    "service.version": "0.1.0-local",
+    "service.name": "olantis",
+  });
+  assert.equal(parseResourceAttributes({})["service.version"], "0.1.0");
+});
+
+test("ignores invalid Vercel metadata and falls back to a safe deployment id", () => {
+  for (const invalidSha of [
+    "not-a-sha",
+    "abc123",
+    "abcdef0123456789abcdef0123456789abcdef012", // 41 hex chars
+    "41fee5g",
+  ]) {
+    assert.equal(
+      parseResourceAttributes({
+        OTEL_RESOURCE_ATTRIBUTES: "service.version=1.2.3",
+        VERCEL_GIT_COMMIT_SHA: invalidSha,
+      })["service.version"],
+      "1.2.3",
+      `${invalidSha} must not become part of service.version`,
+    );
+  }
+
+  assert.equal(
+    parseResourceAttributes({
+      OTEL_RESOURCE_ATTRIBUTES: "service.version=1.2.3",
+      VERCEL_GIT_COMMIT_SHA: "not-a-sha",
+      VERCEL_DEPLOYMENT_ID: "dpl_AbC12345",
+    })["service.version"],
+    "1.2.3+dpl-AbC12345",
+  );
+  for (const unsafeDeploymentId of ["dpl_sh", "../secret", "dpl_bad/chars", ""]) {
+    assert.equal(
+      parseResourceAttributes({
+        OTEL_RESOURCE_ATTRIBUTES: "service.version=1.2.3",
+        VERCEL_DEPLOYMENT_ID: unsafeDeploymentId,
+      })["service.version"],
+      "1.2.3",
+      `unsafe deployment id ${JSON.stringify(unsafeDeploymentId)} must be ignored`,
+    );
+  }
 });
 
 test("redacts sensitive attributes, URLs, span names and status messages", () => {
