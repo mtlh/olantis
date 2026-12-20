@@ -1,6 +1,7 @@
 import type { Attributes, Span } from "@opentelemetry/api";
 import type { ReadableSpan, SpanExporter, SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { ExportResult } from "@opentelemetry/core";
+import { readCommitSha } from "./deployment.ts";
 
 /**
  * Opt-in OpenTelemetry tracing for the Node.js server runtime.
@@ -56,6 +57,10 @@ export interface TelemetryHandle {
 type SpanRunner = <T>(name: string, attributes: Attributes, fn: () => T | Promise<T>) => Promise<T>;
 
 const DEFAULT_SERVICE_NAME = "olantis";
+// Keep in sync with package.json "version"; used only as the base when
+// OTEL_RESOURCE_ATTRIBUTES does not configure service.version.
+const DEFAULT_SERVICE_VERSION = "0.1.0";
+const VERCEL_DEPLOYMENT_ID_PATTERN = /^dpl_([A-Za-z0-9]{4,40})$/;
 const MAX_ATTRIBUTE_LENGTH = 512;
 const MAX_ATTRIBUTES = 32;
 const MAX_SPAN_NAME_LENGTH = 256;
@@ -187,9 +192,31 @@ function hasRoute(attributes: Attributes): boolean {
   );
 }
 
+// /api/brand-icon deliberately answers 404 when no logo resolves (invalid or
+// cash symbols, upstream images normalizeLogo rejects); the UI falls back to a
+// monogram. That route+status is an expected outcome, not a route failure, so
+// it must neither be promoted to an error span nor dropped as noise. 5xx on
+// the route and 4xx on every other route still record failures.
+const EXPECTED_NOT_FOUND_ROUTES = new Set(["/api/brand-icon"]);
+
+function normalizedRoute(attributes: Attributes): string | undefined {
+  const route =
+    attributeString(attributes, "http.route") ?? attributeString(attributes, "next.route");
+  if (!route) return undefined;
+  const path = stripQueryAndFragment(route.trim());
+  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
+
+export function isExpectedNotFoundResponse(attributes: Attributes): boolean {
+  if (attributeStatus(attributes) !== 404) return false;
+  const route = normalizedRoute(attributes);
+  return route !== undefined && EXPECTED_NOT_FOUND_ROUTES.has(route);
+}
+
 function isFailureSpan(span: SpanQualityInput): boolean {
   if (span.status.code === SPAN_STATUS_ERROR) return true;
   if (span.attributes["error.type"] !== undefined) return true;
+  if (isExpectedNotFoundResponse(span.attributes)) return false;
   const status = attributeStatus(span.attributes);
   return status !== undefined && status >= 400;
 }
@@ -252,6 +279,9 @@ function isOptionalProbeFailure(span: SpanQualityInput): boolean {
  */
 export function isLowValueSpan(span: SpanQualityInput): boolean {
   if (isOptionalProbeFailure(span)) return true;
+  // Keep the brand-icon 404 root span (route/status evidence) even though its
+  // HTTP status is no longer classified as a failure.
+  if (isExpectedNotFoundResponse(span.attributes)) return false;
   if (isFailureSpan(span)) return false;
   const attributes = span.attributes;
   const spanType = attributeString(attributes, "next.span_type");
@@ -268,13 +298,44 @@ export function isLowValueSpan(span: SpanQualityInput): boolean {
   return normalizedName.startsWith("middleware ");
 }
 
+const SERVER_WRAPPER_SPAN_TYPES = new Set(["BaseServer.handleRequest", "Next.request"]);
+
+function isServerWrapperSpan(span: SpanQualityInput): boolean {
+  const spanType = attributeString(span.attributes, "next.span_type");
+  return spanType !== undefined && SERVER_WRAPPER_SPAN_TYPES.has(spanType);
+}
+
+function isRouteLessBaseServerSpan(span: SpanQualityInput): boolean {
+  return (
+    attributeString(span.attributes, "next.span_type") === "BaseServer.handleRequest" &&
+    !hasRoute(span.attributes)
+  );
+}
+
 /**
  * Filter one complete trace's spans. A trace whose spans are all low-value
  * proxy/bootstrap noise becomes empty and is not exported; useful spans keep
  * their original order and parent ids (pulse-trace promotes orphans to roots).
+ *
+ * A route-less BaseServer.handleRequest is normally a noisy outer wrapper, but
+ * Next occasionally loses the active root context before it can tag that span
+ * with `next.route`/`http.route`. When that route-less wrapper is the only
+ * server wrapper around otherwise useful app work (e.g. an
+ * AppRouteRouteHandlers.runHandler child), keep it so the trace still has a
+ * root with HTTP method/status. It is still dropped when another server wrapper
+ * carries the route, and ordinary noise-only traces remain empty.
  */
 export function filterTraceSpans<T extends SpanQualityInput>(spans: T[]): T[] {
-  return spans.filter((span) => !isLowValueSpan(span));
+  const kept = spans.filter((span) => !isLowValueSpan(span));
+  if (kept.length === 0) return kept;
+  const hasRouteCarryingServer = spans.some(
+    (span) => isServerWrapperSpan(span) && hasRoute(span.attributes),
+  );
+  return spans.filter((span) => {
+    if (!isLowValueSpan(span)) return true;
+    if (!isRouteLessBaseServerSpan(span)) return false;
+    return !hasRouteCarryingServer;
+  });
 }
 
 /**
@@ -375,6 +436,29 @@ export function parseOtlpHeaders(env: TelemetryEnv): Record<string, string> {
   return headers;
 }
 
+function deploymentVersionSuffix(env: TelemetryEnv): string | null {
+  // Vercel exposes the deployed commit SHA (7-40 hex chars); the short SHA
+  // makes every git-backed deployment distinguishable in pulse-trace.
+  const sha = readCommitSha(env.VERCEL_GIT_COMMIT_SHA);
+  if (sha) return sha.slice(0, 7).toLowerCase();
+  // CLI/non-git deployments have no commit SHA; fall back to a validated
+  // deployment id instead of trusting arbitrary env text.
+  const deploymentId = env.VERCEL_DEPLOYMENT_ID?.trim();
+  if (!deploymentId) return null;
+  const match = VERCEL_DEPLOYMENT_ID_PATTERN.exec(deploymentId);
+  return match?.[1] ? `dpl-${match[1]}` : null;
+}
+
+function withDeploymentVersion(baseVersion: string, env: TelemetryEnv): string {
+  const suffix = deploymentVersionSuffix(env);
+  if (!suffix) return baseVersion;
+  const plus = baseVersion.indexOf("+");
+  if (plus === -1) return `${baseVersion}+${suffix}`;
+  const core = baseVersion.slice(0, plus);
+  const metadata = baseVersion.slice(plus + 1);
+  return metadata.length > 0 ? `${core}+${metadata}.${suffix}` : `${core}+${suffix}`;
+}
+
 export function parseResourceAttributes(env: TelemetryEnv): Record<string, string> {
   const parsed = parseKeyValueList(env.OTEL_RESOURCE_ATTRIBUTES);
   const attributes: Record<string, string> = {};
@@ -390,6 +474,10 @@ export function parseResourceAttributes(env: TelemetryEnv): Record<string, strin
         ? resourceName
         : DEFAULT_SERVICE_NAME;
   attributes["service.name"] = serviceName;
+  const configuredVersion = attributes["service.version"];
+  const trimmedVersion = configuredVersion ? configuredVersion.trim() : "";
+  const baseVersion = trimmedVersion.length > 0 ? trimmedVersion : DEFAULT_SERVICE_VERSION;
+  attributes["service.version"] = withDeploymentVersion(baseVersion, env);
   return attributes;
 }
 
@@ -542,9 +630,64 @@ export function sanitizeSpanStatus(status: { code?: number; message?: string } |
   return { code: status?.code ?? 0 };
 }
 
+const ROUTE_HANDLER_SPAN_TYPES = new Set([
+  "BaseServer.handleRequest",
+  "Next.request",
+  "Node.runHandler",
+  "AppRouteRouteHandlers.runHandler",
+]);
+
+function sanitizeRouteValue(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const sanitized = sanitizeAttributeValue("http.route", value);
+  return typeof sanitized === "string" && sanitized.trim().length > 0 ? sanitized : undefined;
+}
+
+/**
+ * Pick the route for a trace from its spans. A route-carrying
+ * BaseServer.handleRequest is authoritative; otherwise fall back to the route
+ * handler span (the usual survivor when Next failed to tag the root).
+ */
+function traceRouteFor(spans: ReadableSpan[]): string | undefined {
+  let routeHandlerRoute: string | undefined;
+  let fallback: string | undefined;
+  for (const span of spans) {
+    const rawRoute =
+      attributeString(span.attributes, "http.route") ??
+      attributeString(span.attributes, "next.route");
+    const route = sanitizeRouteValue(rawRoute);
+    if (route === undefined) continue;
+    const spanType = attributeString(span.attributes, "next.span_type");
+    if (spanType === "BaseServer.handleRequest") return route;
+    if (routeHandlerRoute === undefined && spanType === "AppRouteRouteHandlers.runHandler") {
+      routeHandlerRoute = route;
+    }
+    fallback ??= route;
+  }
+  return routeHandlerRoute ?? fallback;
+}
+
+function propagateRouteAttributes(attributes: Attributes, routeFallback?: string): void {
+  const nextRoute = attributeString(attributes, "next.route");
+  const httpRoute = attributeString(attributes, "http.route");
+  if (httpRoute === undefined && nextRoute !== undefined) {
+    attributes["http.route"] = nextRoute;
+    return;
+  }
+  if (httpRoute !== undefined || nextRoute !== undefined || routeFallback === undefined) return;
+  // Keep a route-less server/root wrapper useful to pulse-trace by copying the
+  // child route onto it, while preserving its name, method and status.
+  const spanType = attributeString(attributes, "next.span_type");
+  if (spanType !== undefined && ROUTE_HANDLER_SPAN_TYPES.has(spanType)) {
+    attributes["next.route"] = routeFallback;
+    attributes["http.route"] = routeFallback;
+  }
+}
+
 export function sanitizeReadableSpan(
   span: ReadableSpan,
   knownSpanIds?: ReadonlySet<string>,
+  routeFallback?: string,
 ): ReadableSpan {
   const spanContext = span.spanContext();
   const parentSpanContext = span.parentSpanContext;
@@ -553,11 +696,15 @@ export function sanitizeReadableSpan(
     knownSpanIds === undefined ||
     knownSpanIds.has(spanKey(spanContext.traceId, parentSpanContext.spanId));
   const attributes = sanitizeSpanAttributes(span.attributes);
+  propagateRouteAttributes(attributes, routeFallback);
   const httpStatus = attributeStatus(attributes);
   // Next leaves server span status unset even for 4xx/5xx responses. Promote
-  // those so error totals and `errors=1` queries include failed routes.
+  // those so error totals and `errors=1` queries include failed routes, except
+  // the brand-icon route's designed 404 fallback (an explicit ERROR status or
+  // error.type on the span is still preserved).
   const statusCode =
-    span.status.code === SPAN_STATUS_ERROR || (httpStatus !== undefined && httpStatus >= 400)
+    span.status.code === SPAN_STATUS_ERROR ||
+    (httpStatus !== undefined && httpStatus >= 400 && !isExpectedNotFoundResponse(attributes))
       ? SPAN_STATUS_ERROR
       : span.status.code;
   return {
@@ -592,8 +739,22 @@ export class PrivacySpanExporter implements SpanExporter {
 
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
     const known = keptSpanIds(spans);
+    const spansByTrace = new Map<string, ReadableSpan[]>();
+    for (const span of spans) {
+      const traceId = span.spanContext().traceId;
+      const traceSpans = spansByTrace.get(traceId);
+      if (traceSpans) traceSpans.push(span);
+      else spansByTrace.set(traceId, [span]);
+    }
+    const routesByTrace = new Map<string, string>();
+    for (const [traceId, traceSpans] of spansByTrace) {
+      const route = traceRouteFor(traceSpans);
+      if (route !== undefined) routesByTrace.set(traceId, route);
+    }
     this.inner.export(
-      spans.map((span) => sanitizeReadableSpan(span, known)),
+      spans.map((span) =>
+        sanitizeReadableSpan(span, known, routesByTrace.get(span.spanContext().traceId)),
+      ),
       resultCallback,
     );
   }
