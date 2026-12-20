@@ -83,69 +83,98 @@ function WatchlistChart({
   }, [data, series]);
   const axis = useMemo(() => evenAxisTicks(axisValues), [axisValues]);
 
+  const seriesLabel = series.map((item) => item.symbol).join(", ");
+  const hasChart = !loading && series.length > 0 && data.length > 0;
+
   return (
-    <div
-      className={cn(heightClassName, "w-full select-none")}
-      role="img"
-      aria-label="Watchlist performance chart"
-    >
-      {loading ? (
-        <div className="grid h-full place-items-center text-xs text-zinc-400">
-          Loading price history…
-        </div>
-      ) : series.length === 0 || data.length === 0 ? (
-        <div className="grid h-full place-items-center px-6 text-center text-xs text-zinc-400">
-          {emptyMessage}
-        </div>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} syncWithTicks />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 11, fill: "#8b8b94" }}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={32}
-            />
-            <YAxis
-              domain={axis?.domain ?? ["auto", "auto"]}
-              ticks={axis?.ticks}
-              tick={{ fontSize: 11, fill: "#8b8b94" }}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={percentAxisTick}
-              width={58}
-            />
-            <ReferenceLine y={0} stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
-            <Tooltip
-              cursor={{ stroke: "rgba(255,255,255,0.14)", strokeWidth: 1 }}
-              contentStyle={{
-                background: "#18181b",
-                border: "1px solid rgba(255,255,255,0.1)",
-                borderRadius: 12,
-                color: "#fff",
-                fontSize: 12,
-              }}
-              labelStyle={{ color: "#a1a1aa", marginBottom: 4 }}
-              formatter={(value) => fmtPct(Number(value))}
-            />
-            {series.map((item) => (
-              <Line
-                key={item.id}
-                type="monotone"
-                dataKey={item.id}
-                name={item.symbol}
-                stroke={item.color}
-                strokeWidth={2}
-                dot={false}
-                activeDot={{ r: 4, strokeWidth: 0 }}
-                connectNulls
-                isAnimationActive={animateSeries}
+    <div className="w-full">
+      <div
+        className={cn(heightClassName, "w-full select-none")}
+        role="img"
+        aria-label={
+          seriesLabel
+            ? `Watchlist performance chart: ${seriesLabel}`
+            : "Watchlist performance chart"
+        }
+      >
+        {loading ? (
+          <div className="grid h-full place-items-center text-xs text-zinc-400">
+            Loading price history…
+          </div>
+        ) : !hasChart ? (
+          <div className="grid h-full place-items-center px-6 text-center text-xs text-zinc-400">
+            {emptyMessage}
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} syncWithTicks />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 11, fill: "#8b8b94" }}
+                axisLine={false}
+                tickLine={false}
+                minTickGap={32}
               />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
+              <YAxis
+                domain={axis?.domain ?? ["auto", "auto"]}
+                ticks={axis?.ticks}
+                tick={{ fontSize: 11, fill: "#8b8b94" }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={percentAxisTick}
+                width={58}
+              />
+              <ReferenceLine y={0} stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
+              <Tooltip
+                cursor={{ stroke: "rgba(255,255,255,0.14)", strokeWidth: 1 }}
+                contentStyle={{
+                  background: "#18181b",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  borderRadius: 12,
+                  color: "#fff",
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: "#a1a1aa", marginBottom: 4 }}
+                formatter={(value) => fmtPct(Number(value))}
+              />
+              {series.map((item) => (
+                <Line
+                  key={item.id}
+                  type="monotone"
+                  dataKey={item.id}
+                  name={item.symbol}
+                  stroke={item.color}
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                  connectNulls
+                  isAnimationActive={animateSeries}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+      {hasChart && (
+        <ul
+          aria-label="Chart legend"
+          className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]"
+        >
+          {series.map((item) => (
+            <li key={item.id} className="flex min-w-0 items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ background: item.color }}
+              />
+              <span className="font-medium text-zinc-300">{item.symbol}</span>
+              <span className="truncate text-zinc-500" title={item.name}>
+                {item.name}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -324,8 +353,8 @@ export function WatchlistPanel() {
             label="Live prices"
             value={
               <>
-                {pricedCount}
-                <span className="ml-1 text-sm font-normal text-zinc-400">of {items.length}</span>
+                {pricedCount}{" "}
+                <span className="text-sm font-normal text-zinc-400">of {items.length}</span>
               </>
             }
             sub={pricedCount === items.length ? "All up to date" : "Awaiting quotes"}
@@ -404,12 +433,7 @@ export function WatchlistPanel() {
 
       {!loading && items.length > 0 && (
         <Dialog open={expanded} onOpenChange={setExpanded}>
-          {/* Same focus treatment as the dashboard chart: a pointer-opened
-              dialog skips focus so the plot does not show a focus ring. */}
-          <DialogContent
-            className="max-w-[95vw] sm:max-w-[95vw]"
-            initialFocus={(openType) => openType === "keyboard"}
-          >
+          <DialogContent className="max-w-[95vw] sm:max-w-[95vw]">
             <DialogHeader className="flex-row items-center justify-between gap-3 pr-10">
               <div className="min-w-0">
                 <DialogTitle>Watchlist performance</DialogTitle>
