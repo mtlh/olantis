@@ -148,7 +148,7 @@ export function HoldingsTable({
               placeholder="Search symbol or name"
               value={query}
               onChange={setQuery}
-              className="w-full sm:w-44"
+              className="w-full sm:w-56"
               inputClassName="bg-white/[0.04]"
             />
             <Select value={sort} onValueChange={(value) => setSort(value ?? "value")}>
