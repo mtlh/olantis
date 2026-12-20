@@ -187,9 +187,31 @@ function hasRoute(attributes: Attributes): boolean {
   );
 }
 
+// /api/brand-icon deliberately answers 404 when no logo resolves (invalid or
+// cash symbols, upstream images normalizeLogo rejects); the UI falls back to a
+// monogram. That route+status is an expected outcome, not a route failure, so
+// it must neither be promoted to an error span nor dropped as noise. 5xx on
+// the route and 4xx on every other route still record failures.
+const EXPECTED_NOT_FOUND_ROUTES = new Set(["/api/brand-icon"]);
+
+function normalizedRoute(attributes: Attributes): string | undefined {
+  const route =
+    attributeString(attributes, "http.route") ?? attributeString(attributes, "next.route");
+  if (!route) return undefined;
+  const path = stripQueryAndFragment(route.trim());
+  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
+
+export function isExpectedNotFoundResponse(attributes: Attributes): boolean {
+  if (attributeStatus(attributes) !== 404) return false;
+  const route = normalizedRoute(attributes);
+  return route !== undefined && EXPECTED_NOT_FOUND_ROUTES.has(route);
+}
+
 function isFailureSpan(span: SpanQualityInput): boolean {
   if (span.status.code === SPAN_STATUS_ERROR) return true;
   if (span.attributes["error.type"] !== undefined) return true;
+  if (isExpectedNotFoundResponse(span.attributes)) return false;
   const status = attributeStatus(span.attributes);
   return status !== undefined && status >= 400;
 }
@@ -252,6 +274,9 @@ function isOptionalProbeFailure(span: SpanQualityInput): boolean {
  */
 export function isLowValueSpan(span: SpanQualityInput): boolean {
   if (isOptionalProbeFailure(span)) return true;
+  // Keep the brand-icon 404 root span (route/status evidence) even though its
+  // HTTP status is no longer classified as a failure.
+  if (isExpectedNotFoundResponse(span.attributes)) return false;
   if (isFailureSpan(span)) return false;
   const attributes = span.attributes;
   const spanType = attributeString(attributes, "next.span_type");
@@ -555,9 +580,12 @@ export function sanitizeReadableSpan(
   const attributes = sanitizeSpanAttributes(span.attributes);
   const httpStatus = attributeStatus(attributes);
   // Next leaves server span status unset even for 4xx/5xx responses. Promote
-  // those so error totals and `errors=1` queries include failed routes.
+  // those so error totals and `errors=1` queries include failed routes, except
+  // the brand-icon route's designed 404 fallback (an explicit ERROR status or
+  // error.type on the span is still preserved).
   const statusCode =
-    span.status.code === SPAN_STATUS_ERROR || (httpStatus !== undefined && httpStatus >= 400)
+    span.status.code === SPAN_STATUS_ERROR ||
+    (httpStatus !== undefined && httpStatus >= 400 && !isExpectedNotFoundResponse(attributes))
       ? SPAN_STATUS_ERROR
       : span.status.code;
   return {

@@ -6,6 +6,7 @@ import { context, SpanKind, SpanStatusCode, trace, type Attributes } from "@open
 import {
   buildTelemetryConfig,
   filterTraceSpans,
+  isExpectedNotFoundResponse,
   isLowValueSpan,
   isTelemetryActive,
   isTelemetryConfigured,
@@ -435,6 +436,216 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
     ...realFailures,
     ...unexpectedProbeErrors,
   ]);
+});
+
+test("brand-icon 404 root spans are expected outcomes and stay out of low-value filtering", () => {
+  const span = (name: string, attributes: Attributes, statusCode = 0): SpanQualityInput => ({
+    name,
+    attributes,
+    status: { code: statusCode },
+  });
+  const brandIcon404 = span("GET /api/brand-icon", {
+    "http.method": "GET",
+    "http.route": "/api/brand-icon",
+    "http.status_code": 404,
+    "next.route": "/api/brand-icon",
+    "next.span_type": "BaseServer.handleRequest",
+  });
+  assert.equal(isExpectedNotFoundResponse(brandIcon404.attributes), true);
+  assert.equal(isLowValueSpan(brandIcon404), false);
+  assert.deepEqual(filterTraceSpans([brandIcon404]), [brandIcon404]);
+
+  // next.route alone is enough to identify the route.
+  const nextRouteOnly = span("GET /api/brand-icon", {
+    "http.response.status_code": 404,
+    "next.route": "/api/brand-icon/",
+    "next.span_type": "BaseServer.handleRequest",
+  });
+  assert.equal(isExpectedNotFoundResponse(nextRouteOnly.attributes), true);
+
+  // Real failures remain failures and are never low-value.
+  const otherRoute404 = span(
+    "GET /api/holdings",
+    {
+      "http.route": "/api/holdings",
+      "http.status_code": 404,
+      "next.span_type": "BaseServer.handleRequest",
+    },
+    SpanStatusCode.ERROR,
+  );
+  const brandIcon500 = span(
+    "GET /api/brand-icon",
+    {
+      "http.route": "/api/brand-icon",
+      "http.status_code": 500,
+      "next.span_type": "BaseServer.handleRequest",
+    },
+    SpanStatusCode.ERROR,
+  );
+  assert.equal(isExpectedNotFoundResponse(otherRoute404.attributes), false);
+  assert.equal(isExpectedNotFoundResponse(brandIcon500.attributes), false);
+  assert.equal(isLowValueSpan(otherRoute404), false);
+  assert.equal(isLowValueSpan(brandIcon500), false);
+});
+
+test("exports brand-icon 404 spans as non-errors while real route failures stay errors", async () => {
+  const requests: Buffer[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push(Buffer.concat(chunks));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  const handle = await startTelemetry({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `http://127.0.0.1:${address.port}/v1/traces`,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_SERVICE_NAME: "olantis-test",
+    OTEL_TRACES_SAMPLER: "always_on",
+    OTEL_BSP_SCHEDULE_DELAY: "60000",
+    OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "64",
+  });
+
+  type ExportedSpan = {
+    name: string;
+    status?: { code: number };
+    attributes: Array<{ key: string; value: Record<string, unknown> }>;
+  };
+  type ExportedPayload = {
+    resourceSpans: Array<{ scopeSpans: Array<{ spans: ExportedSpan[] }> }>;
+  };
+  const tracer = trace.getTracer("brand-icon-404-test");
+  const lastExportSpans = (): ExportedSpan[] => {
+    const buffer = requests.at(-1);
+    assert.ok(buffer, "expected an OTLP export");
+    const payload = JSON.parse(buffer.toString("utf8")) as ExportedPayload;
+    const resourceSpan = payload.resourceSpans[0];
+    assert.ok(resourceSpan);
+    return resourceSpan.scopeSpans.flatMap((scope) => scope.spans);
+  };
+  const exportRouteSpan = async (
+    name: string,
+    attributes: Attributes,
+    statusCode = 0,
+  ): Promise<ExportedSpan> => {
+    const before = requests.length;
+    await tracer.startActiveSpan(name, { kind: SpanKind.SERVER, attributes }, (root) => {
+      if (statusCode !== 0) root.setStatus({ code: statusCode });
+      root.end();
+    });
+    await handle.flush();
+    assert.equal(requests.length, before + 1, "expected one OTLP export for the route trace");
+    const spans = lastExportSpans();
+    assert.deepEqual(
+      spans.map((span) => span.name),
+      [name],
+    );
+    const exported = spans[0];
+    assert.ok(exported);
+    return exported;
+  };
+
+  try {
+    // The designed brand-icon 404 keeps its root with route/status and drops
+    // the nested optional logo-probe miss as before.
+    await tracer.startActiveSpan(
+      "GET /api/brand-icon",
+      {
+        kind: SpanKind.SERVER,
+        attributes: {
+          "http.method": "GET",
+          "http.route": "/api/brand-icon",
+          "http.status_code": 404,
+          "next.route": "/api/brand-icon",
+          "next.span_type": "BaseServer.handleRequest",
+        },
+      },
+      async (root) => {
+        await tracer.startActiveSpan(
+          "fetch GET https://financialmodelingprep.com/image-stock/AAPL.png",
+          {
+            kind: SpanKind.CLIENT,
+            attributes: {
+              "error.type": "404",
+              "http.method": "GET",
+              "http.response.status_code": 404,
+              "http.url": "https://financialmodelingprep.com/image-stock/AAPL.png",
+              "next.span_type": "AppRender.fetch",
+            },
+          },
+          (probe) => {
+            probe.setStatus({ code: SpanStatusCode.ERROR });
+            probe.end();
+          },
+        );
+        root.end();
+      },
+    );
+    await handle.flush();
+    assert.equal(requests.length, 1, "expected one OTLP export");
+    const brandIconSpans = lastExportSpans();
+    assert.deepEqual(
+      brandIconSpans.map((span) => span.name),
+      ["GET /api/brand-icon"],
+      "root kept, optional probe miss filtered",
+    );
+    const brandIconRoot = brandIconSpans[0];
+    assert.ok(brandIconRoot);
+    assert.equal(
+      brandIconRoot.status?.code ?? 0,
+      0,
+      "brand-icon 404 must not be promoted to an error span",
+    );
+    const brandIconAttributes = new Map(
+      brandIconRoot.attributes.map((entry) => [entry.key, entry.value]),
+    );
+    assert.deepEqual(brandIconAttributes.get("http.route"), { stringValue: "/api/brand-icon" });
+    assert.deepEqual(brandIconAttributes.get("http.status_code"), { intValue: 404 });
+
+    const otherRoute404 = await exportRouteSpan("GET /api/holdings", {
+      "http.method": "GET",
+      "http.route": "/api/holdings",
+      "http.status_code": 404,
+      "next.route": "/api/holdings",
+      "next.span_type": "BaseServer.handleRequest",
+    });
+    assert.equal(otherRoute404.status?.code, 2, "other routes' 404s remain error spans");
+
+    const brandIcon500 = await exportRouteSpan("GET /api/brand-icon", {
+      "http.method": "GET",
+      "http.route": "/api/brand-icon",
+      "http.status_code": 500,
+      "next.route": "/api/brand-icon",
+      "next.span_type": "BaseServer.handleRequest",
+    });
+    assert.equal(brandIcon500.status?.code, 2, "brand-icon 5xx remains an error span");
+
+    const brandIconExplicitError = await exportRouteSpan(
+      "GET /api/brand-icon",
+      {
+        "http.method": "GET",
+        "http.route": "/api/brand-icon",
+        "http.status_code": 404,
+        "next.route": "/api/brand-icon",
+        "next.span_type": "BaseServer.handleRequest",
+      },
+      SpanStatusCode.ERROR,
+    );
+    assert.equal(
+      brandIconExplicitError.status?.code,
+      2,
+      "an explicitly failed brand-icon span stays an error",
+    );
+  } finally {
+    await handle.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 test("drops noise-only traces and filters bootstrap/proxy spans before export", async () => {
