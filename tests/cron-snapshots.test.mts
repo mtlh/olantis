@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildCronSnapshotRows } from "../src/lib/cron-snapshots.ts";
+import {
+  buildCronSnapshotRows,
+  chunkCronSnapshotRows,
+  CRON_SNAPSHOT_CHUNK_SIZE,
+} from "../src/lib/cron-snapshots.ts";
 
 const TODAY = "2026-12-18";
 
@@ -58,25 +62,80 @@ test("buildCronSnapshotRows returns empty batches without users or holdings", ()
   });
 });
 
-test("cron refresh sends bulk snapshot writes through jsonb_to_recordset", () => {
+test("buildCronSnapshotRows computes each holding's value once", () => {
+  let priceReads = 0;
+  const rows = buildCronSnapshotRows(
+    [
+      {
+        id: "h1",
+        userId: "u1",
+        portfolioId: "p1",
+        shares: 2,
+        get currentPrice() {
+          priceReads += 1;
+          return 50;
+        },
+        currency: "GBP",
+      },
+    ],
+    [{ id: "p1", userId: "u1" }],
+    {},
+    TODAY,
+  );
+  assert.equal(priceReads, 1);
+  assert.deepEqual(rows.snapshotRows, [{ userId: "u1", date: TODAY, value: 100 }]);
+  assert.deepEqual(rows.portfolioSnapshotRows, [
+    { userId: "u1", portfolioId: "p1", date: TODAY, value: 100 },
+  ]);
+  assert.deepEqual(rows.holdingSnapshotRows, [
+    { userId: "u1", holdingId: "h1", date: TODAY, value: 100 },
+  ]);
+});
+
+test("chunkCronSnapshotRows keeps order and bounds each write", () => {
+  assert.deepEqual(chunkCronSnapshotRows([], 2), []);
+  assert.deepEqual(chunkCronSnapshotRows([1, 2, 3, 4], 2), [
+    [1, 2],
+    [3, 4],
+  ]);
+  assert.deepEqual(chunkCronSnapshotRows([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.deepEqual(chunkCronSnapshotRows([1, 2, 3], 10), [[1, 2, 3]]);
+
+  const rows = Array.from({ length: 1201 }, (_, index) => index);
+  const chunks = chunkCronSnapshotRows(rows);
+  assert.equal(CRON_SNAPSHOT_CHUNK_SIZE, 500);
+  assert.deepEqual(
+    chunks.map((chunk) => chunk.length),
+    [500, 500, 201],
+  );
+  assert.deepEqual(chunks.flat(), rows);
+  assert.throws(() => chunkCronSnapshotRows([1], 0), RangeError);
+});
+
+test("cron refresh writes bounded parallel jsonb upserts that skip unchanged rows", () => {
   const route = readFileSync(
     new URL("../src/app/api/cron/refresh/route.ts", import.meta.url),
     "utf8",
   );
-  assert.match(route, /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(snapshotRows\)\}::jsonb\)/);
-  assert.match(
-    route,
-    /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(portfolioSnapshotRows\)\}::jsonb\)/,
-  );
-  assert.match(
-    route,
-    /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(holdingSnapshotRows\)\}::jsonb\)/,
-  );
+  assert.match(route, /chunkCronSnapshotRows\(snapshotRows\)/);
+  assert.match(route, /chunkCronSnapshotRows\(portfolioSnapshotRows\)/);
+  assert.match(route, /chunkCronSnapshotRows\(holdingSnapshotRows\)/);
+  assert.match(route, /FROM jsonb_to_recordset\(\$\{JSON\.stringify\(chunk\)\}::jsonb\)/);
   assert.equal(
     (route.match(/jsonb_to_recordset\(/g) ?? []).length,
     3,
     "all three snapshot tables use the bulk jsonb path",
   );
+  assert.match(route, /await Promise\.all\(writes\)/);
+  for (const table of ["snapshots", "portfolio_snapshots", "holding_snapshots"]) {
+    assert.ok(
+      route.includes(
+        `WHERE (${table}.value, ${table}.origin) IS DISTINCT FROM (EXCLUDED.value, EXCLUDED.origin)`,
+      ),
+      `${table} skips rewriting unchanged same-day rows`,
+    );
+  }
+  assert.doesNotMatch(route, /WITH total_rows AS/, "the single multi-table statement is gone");
 });
 
 test("cron starts sector lookups before the snapshot write so the queue wait overlaps", () => {
