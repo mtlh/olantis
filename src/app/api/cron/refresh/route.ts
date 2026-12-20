@@ -11,6 +11,7 @@ import {
   DEFAULT_FX_RATES,
 } from "@/lib/format";
 import { buildCronSnapshotRows } from "@/lib/cron-snapshots";
+import { writeCronSnapshotRows } from "@/lib/cron-snapshot-writes";
 import { getLatestFxRates, refreshFxRates } from "@/lib/fx";
 import { pruneDemoSessions } from "@/lib/demo-cleanup";
 import { backfillPending } from "@/lib/backfill";
@@ -250,38 +251,8 @@ async function createSnapshots(
 ) {
   const db = getDb();
   const today = todayISODate();
-  const { snapshotRows, portfolioSnapshotRows, holdingSnapshotRows } = buildCronSnapshotRows(
-    allHoldings,
-    allPortfolios,
-    fxRates,
-    today,
-  );
-  if (!snapshotRows.length && !portfolioSnapshotRows.length && !holdingSnapshotRows.length) return;
-
-  // One jsonb-backed statement for all three tables. Drizzle's row-by-row
-  // `.values([...])` built ~8,500 bind parameters for the ~1,700 holding rows,
-  // which made the Neon HTTP upsert take ~2s; jsonb_to_recordset carries the
-  // same rows as three payloads and keeps all three writes in one round trip
-  // (and one atomic statement) without dropping demo tenants from the refresh.
-  await db.execute(sql`
-    WITH total_rows AS (
-      INSERT INTO snapshots (user_id, date, value, origin)
-      SELECT v."userId", v."date", v."value", 'recorded'
-      FROM jsonb_to_recordset(${JSON.stringify(snapshotRows)}::jsonb) AS v("userId" text, "date" text, "value" numeric)
-      ON CONFLICT (user_id, date) DO UPDATE SET value = EXCLUDED.value, origin = EXCLUDED.origin
-      RETURNING 1
-    ), portfolio_rows AS (
-      INSERT INTO portfolio_snapshots (user_id, portfolio_id, date, value, origin)
-      SELECT v."userId", v."portfolioId", v."date", v."value", 'recorded'
-      FROM jsonb_to_recordset(${JSON.stringify(portfolioSnapshotRows)}::jsonb) AS v("userId" text, "portfolioId" text, "date" text, "value" numeric)
-      ON CONFLICT (user_id, portfolio_id, date) DO UPDATE SET value = EXCLUDED.value, origin = EXCLUDED.origin
-      RETURNING 1
-    )
-    INSERT INTO holding_snapshots (user_id, holding_id, date, value, origin)
-    SELECT v."userId", v."holdingId", v."date", v."value", 'recorded'
-    FROM jsonb_to_recordset(${JSON.stringify(holdingSnapshotRows)}::jsonb) AS v("userId" text, "holdingId" text, "date" text, "value" numeric)
-    ON CONFLICT (user_id, holding_id, date) DO UPDATE SET value = EXCLUDED.value, origin = EXCLUDED.origin
-  `);
+  const rows = buildCronSnapshotRows(allHoldings, allPortfolios, fxRates, today);
+  await writeCronSnapshotRows(db, rows);
 }
 
 async function POST_unwrapped(req: Request) {
