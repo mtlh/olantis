@@ -9,6 +9,7 @@ import {
   demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsRebuild,
+  partitionDemoHistorySeries,
   DEMO_HISTORY_YEARS,
   type DemoHistoryHolding,
   type DemoHistoryRows,
@@ -17,7 +18,12 @@ import {
 } from "@/lib/demo-history";
 import { demoSeedLegacyCostFor } from "@/lib/demo-seed";
 import { fetchDailyHistory } from "@/lib/yahoo";
-import { buildConstantValueSeries, buildMarketValueSeries, isoDay, type DatedValue } from "@/lib/backfill-series";
+import {
+  buildConstantValueSeries,
+  buildMarketValueSeries,
+  isoDay,
+  type DatedValue,
+} from "@/lib/backfill-series";
 import { getLatestFxRates } from "@/lib/fx";
 import { holdingCurrency, holdingValueGBP, isListedSymbol, withDefaultFxRates } from "@/lib/format";
 
@@ -47,7 +53,8 @@ function marketPathFrom(): string {
 }
 
 export function loadDemoMarketPath(): Promise<DemoMarketPoint[]> {
-  if (marketPathCache && Date.now() - marketPathCache.at < MARKET_PATH_TTL_MS) return Promise.resolve(marketPathCache.points);
+  if (marketPathCache && Date.now() - marketPathCache.at < MARKET_PATH_TTL_MS)
+    return Promise.resolve(marketPathCache.points);
   // Concurrent cold seeds share one read instead of stampeding the table.
   marketPathInFlight ??= (async () => {
     try {
@@ -95,7 +102,11 @@ export async function loadDemoMarketSeries(
   rows: readonly DemoMarketHolding[],
   rates: Record<string, number>,
   now: Date = new Date(),
-): Promise<{ seriesByHolding: Map<string, DatedValue[]>; entryPrices: Map<string, number> } | null> {
+  currentQuotes?: Promise<ReadonlyMap<string, { price: number; currency: string }>>,
+): Promise<{
+  seriesByHolding: Map<string, DatedValue[]>;
+  entryPrices: Map<string, number>;
+} | null> {
   if (!rows.length) return { seriesByHolding: new Map(), entryPrices: new Map() };
   const today = now.toISOString().slice(0, 10);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -104,35 +115,56 @@ export async function loadDemoMarketSeries(
   });
   try {
     const run = (async () => {
-      type FetchedHolding = { holding: DemoMarketHolding; prices: DemoPricePoint[] | null };
-      const fetched = await Promise.all(
-        rows.map(async (holding): Promise<FetchedHolding> => {
-          if (!isListedSymbol(holding.symbol)) return { holding, prices: [] };
-          const start = isoDay(holding.purchaseDate) ?? today;
-          const points = await fetchDailyHistory(holding.symbol, holding.exchange, start, today).catch(() => []);
-          if (!points.length && start < today) return { holding, prices: null };
-          const byDate = new Map<string, number>();
-          for (const point of points) {
-            const date = isoDay(point.date);
-            if (date && Number.isFinite(point.price) && point.price > 0) byDate.set(date, point.price);
-          }
-          if (Number.isFinite(holding.currentPrice) && holding.currentPrice > 0) byDate.set(today, holding.currentPrice);
-          const prices = [...byDate.entries()]
-            .sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([date, price]) => ({ date, price }));
-          return { holding, prices };
-        }),
-      );
+      type FetchedHolding = { holding: DemoMarketHolding; byDate: Map<string, number> | null };
+      type QuoteOverride = { price: number; currency: string };
+      const quotePromise = currentQuotes
+        ? currentQuotes.catch(() => null)
+        : Promise.resolve<ReadonlyMap<string, QuoteOverride> | null>(null);
+      const [quoteOverrides, fetched] = await Promise.all([
+        quotePromise,
+        Promise.all(
+          rows.map(async (holding): Promise<FetchedHolding> => {
+            if (!isListedSymbol(holding.symbol)) return { holding, byDate: new Map() };
+            const start = isoDay(holding.purchaseDate) ?? today;
+            const points = await fetchDailyHistory(
+              holding.symbol,
+              holding.exchange,
+              start,
+              today,
+            ).catch(() => []);
+            if (!points.length && start < today) return { holding, byDate: null };
+            const byDate = new Map<string, number>();
+            for (const point of points) {
+              const date = isoDay(point.date);
+              if (date && Number.isFinite(point.price) && point.price > 0)
+                byDate.set(date, point.price);
+            }
+            return { holding, byDate };
+          }),
+        ),
+      ]);
       const seriesByHolding = new Map<string, DatedValue[]>();
       const entryPrices = new Map<string, number>();
-      for (const { holding, prices } of fetched) {
+      for (const { holding, byDate } of fetched) {
         const start = isoDay(holding.purchaseDate) ?? today;
+        const override = quoteOverrides?.get(holding.id);
+        const currentPrice = override?.price ?? holding.currentPrice;
+        const effectiveHolding = {
+          ...holding,
+          currentPrice,
+          currency: override?.currency ?? holding.currency,
+        };
         let series: DatedValue[];
         if (isListedSymbol(holding.symbol)) {
-          if (!prices?.length) return null;
-          const currency = holdingCurrency(holding);
+          if (!byDate) return null;
+          if (Number.isFinite(currentPrice) && currentPrice > 0) byDate.set(today, currentPrice);
+          if (!byDate.size) return null;
+          const prices: DemoPricePoint[] = [...byDate.entries()]
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([date, price]) => ({ date, price }));
+          const currency = holdingCurrency(effectiveHolding);
           const code = currency.toUpperCase();
-          const fallbackRate = code === "GBP" ? 1 : rates[code] ?? 1;
+          const fallbackRate = code === "GBP" ? 1 : (rates[code] ?? 1);
           series = buildMarketValueSeries({
             sharesTimeline: [{ date: start, shares: holding.shares }],
             prices,
@@ -144,7 +176,10 @@ export async function loadDemoMarketSeries(
           const entry = demoEntryPrice(prices, start);
           if (entry != null) entryPrices.set(holding.id, entry);
         } else {
-          const perShare = holding.shares > 0 ? holdingValueGBP(holding, rates) / holding.shares : 1;
+          const perShare =
+            effectiveHolding.shares > 0
+              ? holdingValueGBP(effectiveHolding, rates) / effectiveHolding.shares
+              : 1;
           series = buildConstantValueSeries({
             sharesTimeline: [{ date: start, shares: holding.shares }],
             gbpPerShare: perShare,
@@ -171,25 +206,38 @@ export async function loadDemoMarketSeries(
 export async function ensureDemoMarketHistory(
   userId: string,
   rows: readonly DemoMarketHolding[],
-  opts?: { rates?: Record<string, number>; now?: Date; force?: boolean },
+  opts?: {
+    rates?: Record<string, number>;
+    now?: Date;
+    force?: boolean;
+    previousSeries?: ReadonlyMap<string, readonly DatedValue[]>;
+  },
 ): Promise<{ patches: Map<string, DemoMarketHistoryPatch>; changed: boolean }> {
   const needsBackfill = rows.some((row) => row.historyBackfilledAt == null);
-  if (!rows.length || (!opts?.force && !needsBackfill)) {
+  const force = opts?.force === true;
+  if (!rows.length || (!force && !needsBackfill)) {
     return { patches: new Map(), changed: false };
   }
   const now = opts?.now ?? new Date();
+  const { reusable, toFetch } = partitionDemoHistorySeries(rows, opts?.previousSeries, force);
   let rates = opts?.rates;
-  if (!rates) {
-    const fx = await getLatestFxRates().catch(() => ({ date: null, rates: {} }));
-    rates = withDefaultFxRates(fx.rates);
+  let seriesByHolding = reusable;
+  let entryPrices = new Map<string, number>();
+  if (toFetch.length) {
+    if (!rates) {
+      const fx = await getLatestFxRates().catch(() => ({ date: null, rates: {} }));
+      rates = withDefaultFxRates(fx.rates);
+    }
+    const market = await loadDemoMarketSeries(toFetch, rates, now);
+    if (!market) return { patches: new Map(), changed: false };
+    seriesByHolding = new Map([...reusable, ...market.seriesByHolding]);
+    entryPrices = market.entryPrices;
   }
-  const market = await loadDemoMarketSeries(rows, rates, now);
-  if (!market) return { patches: new Map(), changed: false };
 
   const history = buildDemoHistoryFromSeries(
     userId,
     rows.map((holding) => ({ id: holding.id, portfolioId: holding.portfolioId ?? null })),
-    market.seriesByHolding,
+    seriesByHolding,
     now,
   );
   if (!history.snapshotRows.length) return { patches: new Map(), changed: false };
@@ -197,16 +245,20 @@ export async function ensureDemoMarketHistory(
 
   const nowUnix = Math.floor(now.getTime() / 1000);
   const patches = new Map<string, DemoMarketHistoryPatch>();
+  const rowsToMark = force ? rows : rows.filter((row) => row.historyBackfilledAt == null);
   const db = getDb();
   await Promise.all(
-    rows.map((row) => {
+    rowsToMark.map((row) => {
       const patch: DemoMarketHistoryPatch = { historyBackfilledAt: nowUnix };
-      if (typeof row.avgPrice === "number" && demoSeedLegacyCostFor({
-        symbol: row.symbol,
-        avgPrice: row.avgPrice,
-        purchaseDate: row.purchaseDate,
-      })) {
-        const entry = market.entryPrices.get(row.id);
+      if (
+        typeof row.avgPrice === "number" &&
+        demoSeedLegacyCostFor({
+          symbol: row.symbol,
+          avgPrice: row.avgPrice,
+          purchaseDate: row.purchaseDate,
+        })
+      ) {
+        const entry = entryPrices.get(row.id);
         if (entry != null) patch.avgPrice = entry;
       }
       patches.set(row.id, patch);
@@ -246,7 +298,13 @@ export async function topUpDemoHistory(
   if (!demoHistoryIncomplete(holdingRows, pointsByHolding)) return false;
 
   const marketPath = await loadDemoMarketPath();
-  const history = buildDemoHistory(userId, holdingRows, dailyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  const history = buildDemoHistory(
+    userId,
+    holdingRows,
+    dailyDates(DEMO_HISTORY_YEARS),
+    rates,
+    marketPath,
+  );
   const db = getDb();
   await Promise.all([
     db.insert(snapshots).values(history.snapshotRows).onConflictDoNothing(),
@@ -268,7 +326,9 @@ async function writeDemoHistory(userId: string, history: DemoHistoryRows): Promi
     db.delete(holdingSnapshots).where(eq(holdingSnapshots.userId, userId)),
     db.insert(snapshots).values(history.snapshotRows),
     db.insert(holdingSnapshots).values(history.holdingRows),
-    ...(history.portfolioRows.length ? [db.insert(portfolioSnapshots).values(history.portfolioRows)] : []),
+    ...(history.portfolioRows.length
+      ? [db.insert(portfolioSnapshots).values(history.portfolioRows)]
+      : []),
   ]);
 }
 
@@ -278,7 +338,13 @@ async function rewriteDemoHistory(
   rates: Record<string, number>,
 ): Promise<void> {
   const marketPath = await loadDemoMarketPath();
-  const history = buildDemoHistory(userId, holdingRows, dailyDates(DEMO_HISTORY_YEARS), rates, marketPath);
+  const history = buildDemoHistory(
+    userId,
+    holdingRows,
+    dailyDates(DEMO_HISTORY_YEARS),
+    rates,
+    marketPath,
+  );
   await writeDemoHistory(userId, history);
 }
 

@@ -28,6 +28,8 @@ test("cache rules stay scoped to the two stale-tolerant endpoints", async () => 
   const { headers } = nextConfig;
   assert.ok(headers);
   const rules = await headers();
-  const cached = rules.filter((rule) => rule.headers.some((header) => header.key === "Cache-Control")).map((rule) => rule.source);
+  const cached = rules
+    .filter((rule) => rule.headers.some((header) => header.key === "Cache-Control"))
+    .map((rule) => rule.source);
   assert.deepEqual(cached.sort(), ["/api/fx", "/api/snapshots"]);
 });

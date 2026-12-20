@@ -1,7 +1,20 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { CalendarRange, Check, Coins, Copy, Landmark, Pencil, Percent, PiggyBank, Plus, Target, Trash2, X } from "lucide-react";
+import {
+  CalendarRange,
+  Check,
+  Coins,
+  Copy,
+  Landmark,
+  Pencil,
+  Percent,
+  PiggyBank,
+  Plus,
+  Target,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +44,65 @@ function percent(value: number) {
 
 const FIELD_LABEL_CLASS = "text-[10px] font-normal text-zinc-400";
 const FIELD_INPUT_CLASS = "mt-1 h-8 border-white/10 bg-white/[0.04] px-2 text-xs tabular-nums";
+
+/**
+ * Percentage input that keeps its raw text while editing. Deriving the value
+ * straight from the plan turned every clear into 0, so typing 6.5 afterwards
+ * produced "06.5" and briefly autosaved a 0% assumption.
+ */
+function PercentField({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  title,
+  ariaLabel,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  title?: string;
+  ariaLabel?: string;
+  onChange: (next: number) => void;
+}) {
+  const formatted = () => String(Number((value * 100).toFixed(1)));
+  const [draft, setDraft] = useState(formatted);
+
+  const commit = (text: string) => {
+    const numeric = Number(text);
+    if (text.trim() !== "" && Number.isFinite(numeric)) onChange(numeric / 100);
+  };
+
+  return (
+    <div>
+      <Label htmlFor={id} className={FIELD_LABEL_CLASS} title={title}>
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        aria-label={ariaLabel}
+        className={FIELD_INPUT_CLASS}
+        value={draft}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          commit(next);
+        }}
+        onBlur={() => setDraft(formatted())}
+      />
+    </div>
+  );
+}
 
 export function RetirementSidebarPanel({
   plans,
@@ -71,7 +143,9 @@ export function RetirementSidebarPanel({
     () => projectRetirement({ ...plan, currentPot: Math.max(0, currentValue) }),
     [plan, currentValue],
   );
-  const incomeLabel = planError ?? `Retire at ${plan.retireAge} · ${fmtGBP(Math.round(projection.withdrawalMonthlyToday))}/mo`;
+  const incomeLabel =
+    planError ??
+    `Retire at ${plan.retireAge} · ${fmtGBP(Math.round(projection.withdrawalMonthlyToday))}/mo`;
   const fullPension = statePensionMonthly(projection.ruleset);
 
   const [planFormOpen, setPlanFormOpen] = useState(false);
@@ -167,28 +241,41 @@ export function RetirementSidebarPanel({
 
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
-  const visiblePlans = needle === ""
-    ? plans
-    : plans.filter((profile) => matches(
-      `plan profile ${profile.name} retire retirement age ${profile.currentAge} ${profile.retireAge} ${profile.planToAge}`,
-    ));
+  const visiblePlans =
+    needle === ""
+      ? plans
+      : plans.filter((profile) =>
+          matches(
+            `plan profile ${profile.name} retire retirement age ${profile.currentAge} ${profile.retireAge} ${profile.planToAge}`,
+          ),
+        );
   const showPlans = needle === "" || visiblePlans.length > 0;
 
-  const timelineVisible = needle === "" || matches(
-    `timeline current age retire retirement plan to age ${plan.currentAge} ${plan.retireAge} ${plan.planToAge}`,
-  );
-  const contributionsVisible = needle === "" || matches(
-    `contributions monthly contribution savings deposit ${Math.round(plan.monthlyContribution)}`,
-  );
-  const assumptionsVisible = needle === "" || matches(
-    `assumptions growth return inflation withdrawal rate ${percent(plan.growthRate)} ${percent(plan.inflationRate)} ${percent(plan.withdrawalRate)}`,
-  );
-  const statePensionVisible = needle === "" || matches(
-    `state pension ${plan.includeStatePension ? "on" : "off"} ${fmtGBP(Math.round(plan.statePensionMonthly ?? fullPension))}`,
-  );
-  const targetVisible = needle === "" || matches(
-    `target income ${plan.targetIncomeMonthly != null ? `${Math.round(plan.targetIncomeMonthly)}` : "not set optional"}`,
-  );
+  const timelineVisible =
+    needle === "" ||
+    matches(
+      `timeline current age retire retirement plan to age ${plan.currentAge} ${plan.retireAge} ${plan.planToAge}`,
+    );
+  const contributionsVisible =
+    needle === "" ||
+    matches(
+      `contributions monthly contribution savings deposit ${Math.round(plan.monthlyContribution)}`,
+    );
+  const assumptionsVisible =
+    needle === "" ||
+    matches(
+      `assumptions growth return inflation withdrawal rate ${percent(plan.growthRate)} ${percent(plan.inflationRate)} ${percent(plan.withdrawalRate)}`,
+    );
+  const statePensionVisible =
+    needle === "" ||
+    matches(
+      `state pension ${plan.includeStatePension ? "on" : "off"} ${fmtGBP(Math.round(plan.statePensionMonthly ?? fullPension))}`,
+    );
+  const targetVisible =
+    needle === "" ||
+    matches(
+      `target income ${plan.targetIncomeMonthly != null ? `${Math.round(plan.targetIncomeMonthly)}` : "not set optional"}`,
+    );
   const visibleGroups = [
     timelineVisible,
     contributionsVisible,
@@ -209,7 +296,9 @@ export function RetirementSidebarPanel({
   ) => (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={id} className={FIELD_LABEL_CLASS}>{label}</Label>
+        <Label htmlFor={id} className={FIELD_LABEL_CLASS}>
+          {label}
+        </Label>
         <span className="text-[11px] tabular-nums text-zinc-200">{value}</span>
       </div>
       <input
@@ -266,7 +355,11 @@ export function RetirementSidebarPanel({
         {railGroups.map((group) => {
           const Icon = group.icon;
           return (
-            <PanelRailButton key={group.key} title={`${group.title}. Expand sidebar to edit.`} onClick={onExpand}>
+            <PanelRailButton
+              key={group.key}
+              title={`${group.title}. Expand sidebar to edit.`}
+              onClick={onExpand}
+            >
               <Icon className="h-4 w-4" />
             </PanelRailButton>
           );
@@ -293,21 +386,38 @@ export function RetirementSidebarPanel({
           }}
           className="min-w-0 flex-1 py-2"
         >
-          <PiggyBank className={cn("h-4 w-4 shrink-0", selected ? "text-zinc-200" : "text-zinc-500")} aria-hidden="true" />
+          <PiggyBank
+            className={cn("h-4 w-4 shrink-0", selected ? "text-zinc-200" : "text-zinc-500")}
+            aria-hidden="true"
+          />
           <span className="min-w-0 flex-1">
-            <span className={cn("block truncate text-xs font-medium", selected ? "text-white" : "text-zinc-200")}>
+            <span
+              className={cn(
+                "block truncate text-xs font-medium",
+                selected ? "text-white" : "text-zinc-200",
+              )}
+            >
               {profile.name}
             </span>
-            <span className={cn("mt-0.5 block truncate text-[10px]", outcome.error ? "text-amber-300" : "text-zinc-400")}>
+            <span
+              className={cn(
+                "mt-0.5 block truncate text-[10px]",
+                outcome.error ? "text-amber-300" : "text-zinc-400",
+              )}
+            >
               {outcome.label}
             </span>
           </span>
-          {selected && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />}
+          {selected && (
+            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+          )}
         </PanelRowButton>
         <div className="flex shrink-0 items-center">
           <button
             type="button"
-            onClick={() => { void duplicatePlan(profile); }}
+            onClick={() => {
+              void duplicatePlan(profile);
+            }}
             disabled={busy}
             aria-label={`Duplicate ${profile.name}`}
             title="Duplicate plan"
@@ -327,7 +437,9 @@ export function RetirementSidebarPanel({
           </button>
           <button
             type="button"
-            onClick={() => { void removePlan(profile); }}
+            onClick={() => {
+              void removePlan(profile);
+            }}
             disabled={busy || onlyPlan}
             aria-label={`Delete ${profile.name}`}
             title={onlyPlan ? "Keep at least one plan" : "Delete plan"}
@@ -345,7 +457,7 @@ export function RetirementSidebarPanel({
       <PanelTop
         title="Retirement"
         meta="Plan & assumptions"
-        actions={(
+        actions={
           <Button
             variant="ghost"
             size="icon-sm"
@@ -353,23 +465,31 @@ export function RetirementSidebarPanel({
             aria-label={planFormOpen ? "Close plan form" : "New plan"}
             aria-expanded={planFormOpen}
             title={planFormOpen ? "Close" : "New plan"}
-            className={planFormOpen ? "bg-white/10 text-white hover:bg-white/15" : "text-zinc-400 hover:text-white"}
+            className={
+              planFormOpen
+                ? "bg-white/10 text-white hover:bg-white/15"
+                : "text-zinc-400 hover:text-white"
+            }
           >
             {planFormOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           </Button>
-        )}
+        }
       />
 
       {planFormOpen && (
         <form
-          onSubmit={(event) => { void submitPlanForm(event); }}
+          onSubmit={(event) => {
+            void submitPlanForm(event);
+          }}
           className="mb-3 space-y-2.5 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5"
         >
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
             {planEditingId !== null ? "Rename plan" : "New plan"}
           </p>
           <div className="space-y-1">
-            <Label htmlFor="sidebar-plan-name" className="text-[11px]">Plan name</Label>
+            <Label htmlFor="sidebar-plan-name" className="text-[11px]">
+              Plan name
+            </Label>
             <Input
               id="sidebar-plan-name"
               value={planName}
@@ -386,7 +506,9 @@ export function RetirementSidebarPanel({
             )}
           </div>
           <div className="flex items-center justify-end gap-1.5">
-            <Button variant="ghost" size="sm" type="button" onClick={resetPlanForm}>Cancel</Button>
+            <Button variant="ghost" size="sm" type="button" onClick={resetPlanForm}>
+              Cancel
+            </Button>
             <Button type="submit" size="sm" disabled={planSaving}>
               {planSaving ? "Saving…" : planEditingId !== null ? "Save name" : "Add plan"}
             </Button>
@@ -394,19 +516,31 @@ export function RetirementSidebarPanel({
         </form>
       )}
 
-      {planFormError && <p role="alert" className="mb-2 px-1 text-[10px] leading-snug text-amber-300">{planFormError}</p>}
+      {planFormError && (
+        <p role="alert" className="mb-2 px-1 text-[10px] leading-snug text-amber-300">
+          {planFormError}
+        </p>
+      )}
 
       {showPlans && (
         <PanelSection
           first
           label="Plans"
-          meta={needle === "" ? `${plans.length} ${plans.length === 1 ? "plan" : "plans"}` : `${visiblePlans.length} of ${plans.length}`}
+          meta={
+            needle === ""
+              ? `${plans.length} ${plans.length === 1 ? "plan" : "plans"}`
+              : `${visiblePlans.length} of ${plans.length}`
+          }
         >
           {visiblePlans.length === 0 ? (
             <PanelEmpty
               title={`No plans match “${query.trim()}”`}
               description="Try a plan name or retirement age."
-              action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+              action={
+                <Button variant="ghost" size="sm" onClick={onClearQuery}>
+                  Clear search
+                </Button>
+              }
             />
           ) : (
             visiblePlans.map(renderPlanRow)
@@ -418,22 +552,56 @@ export function RetirementSidebarPanel({
         <PanelSection
           first={!showPlans}
           label="Plan inputs"
-          meta={needle === "" ? (saveError ? "Not saved" : saveHint || "Autosaves") : `${visibleGroups} of 5`}
+          meta={
+            needle === ""
+              ? saveError
+                ? "Not saved"
+                : saveHint || "Autosaves"
+              : `${visibleGroups} of 5`
+          }
         >
           {visibleGroups === 0 ? (
             <PanelEmpty
               title={`No plans or inputs match “${query.trim()}”`}
               description="Try a plan name, timeline, contributions, growth or pension."
-              action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+              action={
+                <Button variant="ghost" size="sm" onClick={onClearQuery}>
+                  Clear search
+                </Button>
+              }
             />
           ) : (
             <div className="space-y-4 px-1 pt-1">
               {timelineVisible && (
                 <div className="space-y-2.5">
                   {groupHeading("Timeline", CalendarRange)}
-                  {rangeField("sidebar-retirement-current-age", "Current age", plan.currentAge, 18, 90, 1, (value) => onPlanChange({ currentAge: Math.round(value) }))}
-                  {rangeField("sidebar-retirement-retire-age", "Retire at", plan.retireAge, 30, 90, 1, (value) => onPlanChange({ retireAge: Math.round(value) }))}
-                  {rangeField("sidebar-retirement-plan-to", "Plan to age", plan.planToAge, 50, 100, 1, (value) => onPlanChange({ planToAge: Math.round(value) }))}
+                  {rangeField(
+                    "sidebar-retirement-current-age",
+                    "Current age",
+                    plan.currentAge,
+                    18,
+                    90,
+                    1,
+                    (value) => onPlanChange({ currentAge: Math.round(value) }),
+                  )}
+                  {rangeField(
+                    "sidebar-retirement-retire-age",
+                    "Retire at",
+                    plan.retireAge,
+                    30,
+                    90,
+                    1,
+                    (value) => onPlanChange({ retireAge: Math.round(value) }),
+                  )}
+                  {rangeField(
+                    "sidebar-retirement-plan-to",
+                    "Plan to age",
+                    plan.planToAge,
+                    50,
+                    100,
+                    1,
+                    (value) => onPlanChange({ planToAge: Math.round(value) }),
+                  )}
                 </div>
               )}
 
@@ -452,7 +620,12 @@ export function RetirementSidebarPanel({
                       className="h-8 w-24 border-white/10 bg-white/[0.04] px-2 text-xs tabular-nums"
                       value={plan.monthlyContribution === 0 ? "" : plan.monthlyContribution}
                       placeholder="0"
-                      onChange={(event) => onPlanChange({ monthlyContribution: event.target.value === "" ? 0 : Number(event.target.value) })}
+                      onChange={(event) =>
+                        onPlanChange({
+                          monthlyContribution:
+                            event.target.value === "" ? 0 : Number(event.target.value),
+                        })
+                      }
                     />
                     <input
                       type="range"
@@ -462,7 +635,9 @@ export function RetirementSidebarPanel({
                       max={3000}
                       step={50}
                       value={Math.min(plan.monthlyContribution, 3000)}
-                      onChange={(event) => onPlanChange({ monthlyContribution: Number(event.target.value) })}
+                      onChange={(event) =>
+                        onPlanChange({ monthlyContribution: Number(event.target.value) })
+                      }
                     />
                   </div>
                 </div>
@@ -472,48 +647,38 @@ export function RetirementSidebarPanel({
                 <div className="space-y-1.5 border-t border-white/[0.06] pt-3 first:border-t-0 first:pt-0">
                   {groupHeading("Assumptions", Percent)}
                   <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <Label htmlFor="sidebar-retirement-growth" className={FIELD_LABEL_CLASS}>Growth %</Label>
-                      <Input
-                        id="sidebar-retirement-growth"
-                        type="number"
-                        min="-5"
-                        max="15"
-                        step="0.5"
-                        className={FIELD_INPUT_CLASS}
-                        value={Number((plan.growthRate * 100).toFixed(1))}
-                        onChange={(event) => onPlanChange({ growthRate: Number(event.target.value) / 100 })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="sidebar-retirement-inflation" className={FIELD_LABEL_CLASS}>Inflation %</Label>
-                      <Input
-                        id="sidebar-retirement-inflation"
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.5"
-                        className={FIELD_INPUT_CLASS}
-                        value={Number((plan.inflationRate * 100).toFixed(1))}
-                        onChange={(event) => onPlanChange({ inflationRate: Number(event.target.value) / 100 })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="sidebar-retirement-withdrawal" className={FIELD_LABEL_CLASS} title="Withdrawal rate (%/yr)">
-                        Withdrawal %
-                      </Label>
-                      <Input
-                        id="sidebar-retirement-withdrawal"
-                        type="number"
-                        min="0"
-                        max="20"
-                        step="0.1"
-                        aria-label="Withdrawal rate (% per year)"
-                        className={FIELD_INPUT_CLASS}
-                        value={Number((plan.withdrawalRate * 100).toFixed(1))}
-                        onChange={(event) => onPlanChange({ withdrawalRate: Number(event.target.value) / 100 })}
-                      />
-                    </div>
+                    <PercentField
+                      key={`${plan.id}:growth`}
+                      id="sidebar-retirement-growth"
+                      label="Growth %"
+                      value={plan.growthRate}
+                      min={-5}
+                      max={15}
+                      step={0.5}
+                      onChange={(growthRate) => onPlanChange({ growthRate })}
+                    />
+                    <PercentField
+                      key={`${plan.id}:inflation`}
+                      id="sidebar-retirement-inflation"
+                      label="Inflation %"
+                      value={plan.inflationRate}
+                      min={0}
+                      max={10}
+                      step={0.5}
+                      onChange={(inflationRate) => onPlanChange({ inflationRate })}
+                    />
+                    <PercentField
+                      key={`${plan.id}:withdrawal`}
+                      id="sidebar-retirement-withdrawal"
+                      label="Withdrawal %"
+                      value={plan.withdrawalRate}
+                      min={0}
+                      max={20}
+                      step={0.1}
+                      title="Withdrawal rate (%/yr)"
+                      ariaLabel="Withdrawal rate (% per year)"
+                      onChange={(withdrawalRate) => onPlanChange({ withdrawalRate })}
+                    />
                   </div>
                 </div>
               )}
@@ -535,7 +700,10 @@ export function RetirementSidebarPanel({
                   {plan.includeStatePension && (
                     <>
                       <div>
-                        <Label htmlFor="sidebar-retirement-state-pension" className={FIELD_LABEL_CLASS}>
+                        <Label
+                          htmlFor="sidebar-retirement-state-pension"
+                          className={FIELD_LABEL_CLASS}
+                        >
                           State Pension (£/mo)
                         </Label>
                         <Input
@@ -546,11 +714,17 @@ export function RetirementSidebarPanel({
                           className={FIELD_INPUT_CLASS}
                           value={plan.statePensionMonthly ?? ""}
                           placeholder={fmtGBP(Math.round(fullPension))}
-                          onChange={(event) => onPlanChange({ statePensionMonthly: event.target.value === "" ? null : Number(event.target.value) })}
+                          onChange={(event) =>
+                            onPlanChange({
+                              statePensionMonthly:
+                                event.target.value === "" ? null : Number(event.target.value),
+                            })
+                          }
                         />
                       </div>
                       <p className="text-[10px] leading-snug text-zinc-500">
-                        {projection.ruleset.label} full rate from age {projection.ruleset.statePensionAge}. Leave blank for the full rate.
+                        {projection.ruleset.label} full rate from age{" "}
+                        {projection.ruleset.statePensionAge}. Leave blank for the full rate.
                         {plan.statePensionMonthly != null && (
                           <button
                             type="button"
@@ -581,22 +755,35 @@ export function RetirementSidebarPanel({
                       className={FIELD_INPUT_CLASS}
                       value={plan.targetIncomeMonthly ?? ""}
                       placeholder="Optional"
-                      onChange={(event) => onPlanChange({ targetIncomeMonthly: event.target.value === "" ? null : Number(event.target.value) })}
+                      onChange={(event) =>
+                        onPlanChange({
+                          targetIncomeMonthly:
+                            event.target.value === "" ? null : Number(event.target.value),
+                        })
+                      }
                     />
                   </div>
                 </div>
               )}
 
-              {planError && <p role="alert" className="text-[10px] leading-snug text-amber-300">{planError}</p>}
-              {saveError && <p role="alert" className="text-[10px] leading-snug text-amber-300">{saveError}</p>}
+              {planError && (
+                <p role="alert" className="text-[10px] leading-snug text-amber-300">
+                  {planError}
+                </p>
+              )}
+              {saveError && (
+                <p role="alert" className="text-[10px] leading-snug text-amber-300">
+                  {saveError}
+                </p>
+              )}
             </div>
           )}
         </PanelSection>
       )}
 
       <PanelNote>
-        Choose a plan to swap the projection, inputs and page. Edits save automatically to the selected plan
-        ({incomeLabel}). Your current pot is read live from your workspace.
+        Choose a plan to swap the projection, inputs and page. Edits save automatically to the
+        selected plan ({incomeLabel}). Your current pot is read live from your workspace.
       </PanelNote>
     </div>
   );

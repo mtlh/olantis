@@ -4,7 +4,14 @@ import type { ReactNode } from "react";
 import { Menu } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -74,8 +81,12 @@ export function DashboardHeaderSkeleton() {
       actions={<Skeleton className="h-7 w-32 rounded-full bg-white/10" />}
       description={
         <>
-          <div><InlineSkeleton className="h-[0.75em] w-56 max-w-full bg-white/5" /></div>
-          <div className="sm:hidden"><InlineSkeleton className="h-[0.75em] w-40 bg-white/5" /></div>
+          <div>
+            <InlineSkeleton className="h-[0.75em] w-56 max-w-full bg-white/5" />
+          </div>
+          <div className="sm:hidden">
+            <InlineSkeleton className="h-[0.75em] w-40 bg-white/5" />
+          </div>
         </>
       }
     />
@@ -183,11 +194,21 @@ export function ChartCardSkeleton({
         </div>
         {showSeriesToggle && (
           <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1.5 text-[11px]">
-            <span className="inline-flex items-center rounded-full px-2 py-1"><InlineSkeleton className="h-[1.2em] w-8 bg-white/5" /></span>
-            <span className="inline-flex items-center rounded-full px-2 py-1"><InlineSkeleton className="h-[1.2em] w-16 bg-white/5" /></span>
-            <span className="inline-flex items-center rounded-full px-2 py-1"><InlineSkeleton className="h-[1.2em] w-20 bg-white/5" /></span>
-            <span className="inline-flex items-center rounded-full px-2 py-1"><InlineSkeleton className="h-[1.2em] w-16 bg-white/5" /></span>
-            <span className="inline-flex items-center rounded-full px-2 py-1"><InlineSkeleton className="h-[1.2em] w-8 bg-white/5" /></span>
+            <span className="inline-flex items-center rounded-full px-2 py-1">
+              <InlineSkeleton className="h-[1.2em] w-8 bg-white/5" />
+            </span>
+            <span className="inline-flex items-center rounded-full px-2 py-1">
+              <InlineSkeleton className="h-[1.2em] w-16 bg-white/5" />
+            </span>
+            <span className="inline-flex items-center rounded-full px-2 py-1">
+              <InlineSkeleton className="h-[1.2em] w-20 bg-white/5" />
+            </span>
+            <span className="inline-flex items-center rounded-full px-2 py-1">
+              <InlineSkeleton className="h-[1.2em] w-16 bg-white/5" />
+            </span>
+            <span className="inline-flex items-center rounded-full px-2 py-1">
+              <InlineSkeleton className="h-[1.2em] w-8 bg-white/5" />
+            </span>
           </div>
         )}
       </CardContent>
@@ -209,7 +230,12 @@ export function AllocationCardSkeleton({
   const rows = Math.max(0, rowCount);
   return (
     <Card
-      className={cn("flex min-h-0 flex-col [--card-spacing:--spacing(5)]", fillsCard && "h-full", "panel", className)}
+      className={cn(
+        "flex min-h-0 flex-col [--card-spacing:--spacing(5)]",
+        fillsCard && "h-full",
+        "panel",
+        className,
+      )}
       aria-busy="true"
     >
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
@@ -275,7 +301,10 @@ export type BreakdownSkeletonRow = {
 };
 
 export const DEFAULT_BREAKDOWN_SKELETON_ROWS: BreakdownSkeletonRow[] = [
-  { id: "account-skeleton-1", childIds: ["account-skeleton-1-child-1", "account-skeleton-1-child-2"] },
+  {
+    id: "account-skeleton-1",
+    childIds: ["account-skeleton-1-child-1", "account-skeleton-1-child-2"],
+  },
   { id: "account-skeleton-2", childIds: ["account-skeleton-2-child-1"] },
 ];
 
@@ -285,7 +314,11 @@ export function AccountsBreakdownSkeleton({
   rows?: BreakdownSkeletonRow[];
 }) {
   return (
-    <section className="min-w-0 xl:col-span-2 xl:pr-8" aria-busy="true" aria-label="Loading accounts">
+    <section
+      className="min-w-0 xl:col-span-2 xl:pr-8"
+      aria-busy="true"
+      aria-label="Loading accounts"
+    >
       <SectionHeading
         title={<InlineSkeleton className="h-[0.8em] w-40 bg-white/5" />}
         meta={<InlineSkeleton className="h-[0.8em] w-10 bg-white/5" />}
@@ -299,9 +332,15 @@ export function AccountsBreakdownSkeleton({
       ) : (
         <>
           <div className={ACCOUNT_BREAKDOWN_HEADER_CLASS}>
-            <span><InlineSkeleton className="h-[0.8em] w-14 bg-white/5" /></span>
-            <span className="ml-auto"><InlineSkeleton className="h-[0.8em] w-10 bg-white/5" /></span>
-            <span className="ml-auto whitespace-nowrap"><InlineSkeleton className="h-[0.8em] w-24 bg-white/5" /></span>
+            <span>
+              <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
+            </span>
+            <span className="ml-auto">
+              <InlineSkeleton className="h-[0.8em] w-10 bg-white/5" />
+            </span>
+            <span className="ml-auto whitespace-nowrap">
+              <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
+            </span>
           </div>
           <div className="divide-y divide-white/[0.05]">
             {rows.map((account) => (
@@ -323,7 +362,10 @@ export function AccountsBreakdownSkeleton({
                   </div>
                 </div>
                 {account.childIds.map((childId) => (
-                  <div key={childId} className={`${ACCOUNT_BREAKDOWN_CHILD_CLASS} text-xs text-zinc-400`}>
+                  <div
+                    key={childId}
+                    className={`${ACCOUNT_BREAKDOWN_CHILD_CLASS} text-xs text-zinc-400`}
+                  >
                     <div className="flex min-w-0 items-center gap-2 pl-6">
                       <Skeleton className="h-4 w-4 shrink-0 bg-white/5" />
                       <div className="min-w-0 truncate">
@@ -353,9 +395,15 @@ export function DrilldownTreeSkeleton({ rowCount = 3 }: { rowCount?: number }) {
   return (
     <>
       <div className={BREAKDOWN_HEADER_CLASS}>
-        <span><InlineSkeleton className="h-[0.8em] w-14 bg-white/5" /></span>
-        <span className="text-right"><InlineSkeleton className="ml-auto h-[0.8em] w-10 bg-white/5" /></span>
-        <span className="hidden text-right sm:block"><InlineSkeleton className="ml-auto whitespace-nowrap h-[0.8em] w-24 bg-white/5" /></span>
+        <span>
+          <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
+        </span>
+        <span className="text-right">
+          <InlineSkeleton className="ml-auto h-[0.8em] w-10 bg-white/5" />
+        </span>
+        <span className="hidden text-right sm:block">
+          <InlineSkeleton className="ml-auto whitespace-nowrap h-[0.8em] w-24 bg-white/5" />
+        </span>
       </div>
       <div className="divide-y divide-white/[0.05]">
         {slots.slice(0, rowCount).map((slot) => (
@@ -410,14 +458,30 @@ export function HoldingsTableSkeleton() {
       <Table className="border-b border-white/[0.06]">
         <TableHeader>
           <TableRow className="border-white/[0.06] hover:bg-transparent">
-            <TableHead className={`${HOLDINGS_HEAD} first:pl-1`}><InlineSkeleton className="h-[0.8em] w-12 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} hidden md:table-cell`}><InlineSkeleton className="h-[0.8em] w-24 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} hidden text-right lg:table-cell`}><InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} hidden text-right xl:table-cell`}><InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} text-right`}><InlineSkeleton className="ml-auto h-[0.8em] w-10 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} text-right`}><InlineSkeleton className="ml-auto h-[0.8em] w-20 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} hidden text-right sm:table-cell`}><InlineSkeleton className="ml-auto h-[0.8em] w-12 bg-white/5" /></TableHead>
-            <TableHead className={`${HOLDINGS_HEAD} hidden text-right 2xl:table-cell`}><InlineSkeleton className="ml-auto h-[0.8em] w-14 bg-white/5" /></TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} first:pl-1`}>
+              <InlineSkeleton className="h-[0.8em] w-12 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} hidden md:table-cell`}>
+              <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} hidden text-right lg:table-cell`}>
+              <InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} hidden text-right xl:table-cell`}>
+              <InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} text-right`}>
+              <InlineSkeleton className="ml-auto h-[0.8em] w-10 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} text-right`}>
+              <InlineSkeleton className="ml-auto h-[0.8em] w-20 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} hidden text-right sm:table-cell`}>
+              <InlineSkeleton className="ml-auto h-[0.8em] w-12 bg-white/5" />
+            </TableHead>
+            <TableHead className={`${HOLDINGS_HEAD} hidden text-right 2xl:table-cell`}>
+              <InlineSkeleton className="ml-auto h-[0.8em] w-14 bg-white/5" />
+            </TableHead>
             <TableHead className={`${HOLDINGS_HEAD} hidden w-10 sm:table-cell`}>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -492,7 +556,9 @@ export function InsightsSkeleton() {
       />
       <div className="grid grid-cols-1 gap-6 pt-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/[0.06]">
         <div className="sm:pr-7">
-          <p className={METRIC_LABEL}><InlineSkeleton className="h-[0.8em] w-16 bg-white/5" /></p>
+          <p className={METRIC_LABEL}>
+            <InlineSkeleton className="h-[0.8em] w-16 bg-white/5" />
+          </p>
           <p className="mt-1.5 text-lg font-semibold tabular-nums text-white">
             <InlineSkeleton className="h-[1em] w-12 bg-white/5" />
           </p>
@@ -502,7 +568,9 @@ export function InsightsSkeleton() {
           </p>
         </div>
         <div className="sm:px-7">
-          <p className={METRIC_LABEL}><InlineSkeleton className="h-[0.8em] w-24 bg-white/5" /></p>
+          <p className={METRIC_LABEL}>
+            <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
+          </p>
           <p className="mt-1.5 text-lg font-semibold tabular-nums text-white">
             <InlineSkeleton className="h-[1em] w-16 bg-white/5" />
           </p>
@@ -511,7 +579,9 @@ export function InsightsSkeleton() {
           </p>
         </div>
         <div className="sm:pl-7">
-          <p className={METRIC_LABEL}><InlineSkeleton className="h-[0.8em] w-20 bg-white/5" /></p>
+          <p className={METRIC_LABEL}>
+            <InlineSkeleton className="h-[0.8em] w-20 bg-white/5" />
+          </p>
           <p className="mt-1.5 text-lg font-semibold tabular-nums text-white">
             <InlineSkeleton className="h-[1em] w-20 bg-white/5" />
           </p>
@@ -577,7 +647,14 @@ export function PricesCardSkeleton() {
   );
 }
 
-const SIDEBAR_DOCK_SLOTS = ["dashboard", "performance", "watchlist", "goals", "retirement", "settings"] as const;
+const SIDEBAR_DOCK_SLOTS = [
+  "dashboard",
+  "performance",
+  "watchlist",
+  "goals",
+  "retirement",
+  "settings",
+] as const;
 const SIDEBAR_RAIL_SLOTS = ["rail-1", "rail-2", "rail-3"] as const;
 const SIDEBAR_CARD_SLOTS = ["card-1", "card-2", "card-3"] as const;
 
@@ -632,7 +709,11 @@ export function SidebarSkeleton({
           </>
         ) : (
           <>
-            <div role="search" aria-hidden="true" className="flex shrink-0 items-center gap-1.5 px-3 pt-3 pb-2 xl:pt-5">
+            <div
+              role="search"
+              aria-hidden="true"
+              className="flex shrink-0 items-center gap-1.5 px-3 pt-3 pb-2 xl:pt-5"
+            >
               <Skeleton className="h-9 min-w-0 flex-1 rounded-lg bg-white/[0.04]" />
               <Skeleton className="h-7 w-7 shrink-0 rounded-lg bg-white/5" />
             </div>

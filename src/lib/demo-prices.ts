@@ -41,7 +41,9 @@ export async function fetchDemoQuotes(
 }
 
 /** True when any row still carries a hardcoded seed price from an older build. */
-export function hasDemoSeedPlaceholders(rows: ReadonlyArray<Pick<DemoPriceHolding, "symbol" | "currentPrice">>): boolean {
+export function hasDemoSeedPlaceholders(
+  rows: ReadonlyArray<Pick<DemoPriceHolding, "symbol" | "currentPrice">>,
+): boolean {
   return rows.some((row) => demoSeedPlaceholderFor(row) != null);
 }
 
@@ -78,7 +80,12 @@ export async function refreshDemoSeedPrices(
     const rowCurrency = (row.currency ?? "").trim();
     patches.set(row.id, {
       currentPrice: quote.price,
-      currency: quoteCurrency.length > 0 ? quoteCurrency : rowCurrency.length > 0 ? rowCurrency : seed.currency,
+      currency:
+        quoteCurrency.length > 0
+          ? quoteCurrency
+          : rowCurrency.length > 0
+            ? rowCurrency
+            : seed.currency,
       exchange: seed.exchange,
       lastRefreshedAt: now,
     });

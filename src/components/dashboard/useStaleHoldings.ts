@@ -20,7 +20,10 @@ export function useStaleHoldings(holdings: Holding[], portfolios: Portfolio[]) {
       .filter((holding) => {
         const portfolioType = holding.portfolioId ? typeById.get(holding.portfolioId) : undefined;
         if (!isLiveHolding(holding, portfolioType)) return false;
-        return !holding.lastRefreshedAt || (now > 0 && now - holding.lastRefreshedAt > STALE_AFTER_SECONDS);
+        return (
+          !holding.lastRefreshedAt ||
+          (now > 0 && now - holding.lastRefreshedAt > STALE_AFTER_SECONDS)
+        );
       })
       .sort((a, b) => (a.lastRefreshedAt ?? 0) - (b.lastRefreshedAt ?? 0));
   }, [holdings, now, portfolios]);

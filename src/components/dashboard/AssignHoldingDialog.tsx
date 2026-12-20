@@ -66,10 +66,13 @@ export function AssignHoldingDialog({
         }
 
         const selectedAccountId = accountId === "__none" ? null : accountId;
-        const providerId = selectedAccountId && holding.providerId
-          && providers.find((provider) => provider.id === holding.providerId)?.accountId === selectedAccountId
-          ? holding.providerId
-          : null;
+        const providerId =
+          selectedAccountId &&
+          holding.providerId &&
+          providers.find((provider) => provider.id === holding.providerId)?.accountId ===
+            selectedAccountId
+            ? holding.providerId
+            : null;
         const created = await onCreatePortfolio(
           normalizedName,
           isListedSymbol(holding.symbol) ? "live" : "manual",
@@ -85,7 +88,11 @@ export function AssignHoldingDialog({
       await onMoveHolding(holding.id, portfolioId);
       await onRefreshPortfolios();
       await onRefreshHoldings();
-      toast({ title: "Added to portfolio", description: `${holding.symbol} → ${portfolioName}`, variant: "success" });
+      toast({
+        title: "Added to portfolio",
+        description: `${holding.symbol} → ${portfolioName}`,
+        variant: "success",
+      });
       onOpenChange(false);
     } catch (cause: unknown) {
       toast({
@@ -104,22 +111,40 @@ export function AssignHoldingDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="bg-zinc-900 border-white/10 text-white sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><FolderPlus className="w-4 h-4" /> Add {holding.symbol} to a portfolio</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <FolderPlus className="w-4 h-4" /> Add {holding.symbol} to a portfolio
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <p className="text-xs text-zinc-400 bg-white/[0.04] border border-white/10 rounded-lg p-2.5 leading-relaxed">Group this holding with others in a portfolio. Its trades move with it either way.</p>
+          <p className="text-xs text-zinc-400 bg-white/[0.04] border border-white/10 rounded-lg p-2.5 leading-relaxed">
+            Group this holding with others in a portfolio. Its trades move with it either way.
+          </p>
           {portfolios.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor="assign-portfolio">Portfolio</Label>
-              <Select value={target} onValueChange={(value) => { setTarget(value ?? "__pick__"); setError(""); }}>
+              <Select
+                value={target}
+                onValueChange={(value) => {
+                  setTarget(value ?? "__pick__");
+                  setError("");
+                }}
+              >
                 <SelectTrigger id="assign-portfolio" className="h-10 bg-white/5 border-white/10">
                   <span className="flex-1 text-left truncate text-sm">
-                    {target === "__new__" ? "Create a new portfolio…" : target === "__pick__" ? "Choose a portfolio…" : portfolios.find((portfolio) => portfolio.id === target)?.name ?? "—"}
+                    {target === "__new__"
+                      ? "Create a new portfolio…"
+                      : target === "__pick__"
+                        ? "Choose a portfolio…"
+                        : (portfolios.find((portfolio) => portfolio.id === target)?.name ?? "—")}
                   </span>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__pick__">Choose a portfolio…</SelectItem>
-                  {portfolios.map((portfolio) => <SelectItem key={portfolio.id} value={portfolio.id}>{portfolio.name}</SelectItem>)}
+                  {portfolios.map((portfolio) => (
+                    <SelectItem key={portfolio.id} value={portfolio.id}>
+                      {portfolio.name}
+                    </SelectItem>
+                  ))}
                   <SelectItem value="__new__">Create a new portfolio…</SelectItem>
                 </SelectContent>
               </Select>
@@ -129,17 +154,32 @@ export function AssignHoldingDialog({
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <Label htmlFor="assign-name">Name *</Label>
-                <Input id="assign-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. ISA — Growth" autoFocus />
+                <Input
+                  id="assign-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="e.g. ISA — Growth"
+                  autoFocus
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="assign-account">Account</Label>
-                <Select value={accountId} onValueChange={(value) => setAccountId(value ?? "__none")}>
+                <Select
+                  value={accountId}
+                  onValueChange={(value) => setAccountId(value ?? "__none")}
+                >
                   <SelectTrigger id="assign-account" className="h-10 bg-white/5 border-white/10">
-                    <span className="flex-1 text-left truncate text-sm">{accountId === "__none" ? "No account" : selectedAccountName ?? "—"}</span>
+                    <span className="flex-1 text-left truncate text-sm">
+                      {accountId === "__none" ? "No account" : (selectedAccountName ?? "—")}
+                    </span>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none">No account</SelectItem>
-                    {accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}
+                    {accounts.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-zinc-400">
@@ -149,7 +189,11 @@ export function AssignHoldingDialog({
               </div>
             </div>
           )}
-          {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2">{error}</p>}
+          {error && (
+            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg p-2">
+              {error}
+            </p>
+          )}
         </div>
         <DialogActions
           onCancel={() => onOpenChange(false)}

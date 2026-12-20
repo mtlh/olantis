@@ -2,9 +2,23 @@
 
 import { useMemo } from "react";
 import type { AllocationItem } from "@/components/dashboard/shared/AllocationCard";
-import { portfolioTint, resolveAccountColor, resolveProviderColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { combineHistories, holdingCostGBP, holdingValueGBP, pctChange, pctOf, type FxRates } from "@/lib/format";
+import {
+  portfolioTint,
+  resolveAccountColor,
+  resolveProviderColor,
+  type PaletteColor,
+  PALETTE,
+} from "@/lib/colors";
+import {
+  combineHistories,
+  holdingCostGBP,
+  holdingValueGBP,
+  pctChange,
+  pctOf,
+  type FxRates,
+} from "@/lib/format";
 import type { Account, Holding, Portfolio, Provider, Snapshot } from "@/lib/store";
+import type { ReturnSeriesMap } from "@/lib/returns";
 import { sortedByOrder } from "@/lib/utils";
 
 type HistoryIndex = Partial<Record<string, { data: Snapshot[] }>>;
@@ -18,6 +32,7 @@ type UseAccountProviderDashboardDataProps = {
   directHoldings: Holding[];
   byPortfolio: HistoryIndex;
   byHolding?: HistoryIndex;
+  returns?: ReturnSeriesMap;
   fxRates: FxRates;
   palette?: readonly PaletteColor[];
 };
@@ -40,12 +55,21 @@ function summarizeHoldings(holdings: Holding[], fxRates: FxRates) {
   return { value, cost, gain: value - cost };
 }
 
-function createAllocation(holdings: Holding[], totalValue: number, baseColor: string | null, fxRates: FxRates, palette: readonly PaletteColor[]): AllocationItem[] {
+function createAllocation(
+  holdings: Holding[],
+  totalValue: number,
+  baseColor: string | null,
+  fxRates: FxRates,
+  palette: readonly PaletteColor[],
+): AllocationItem[] {
   if (!totalValue) return [];
 
   const bySymbol = new Map<string, number>();
   for (const holding of holdings) {
-    bySymbol.set(holding.symbol, (bySymbol.get(holding.symbol) ?? 0) + holdingValueGBP(holding, fxRates));
+    bySymbol.set(
+      holding.symbol,
+      (bySymbol.get(holding.symbol) ?? 0) + holdingValueGBP(holding, fxRates),
+    );
   }
 
   return [...bySymbol.entries()]
@@ -67,6 +91,7 @@ export function useAccountProviderDashboardData({
   directHoldings,
   byPortfolio,
   byHolding,
+  returns,
   fxRates,
   palette = PALETTE,
 }: UseAccountProviderDashboardDataProps) {
@@ -76,14 +101,24 @@ export function useAccountProviderDashboardData({
       : [];
     const providerIds = new Set(accountProviders.map((provider) => provider.id));
     const allPortfolios = activeAccount
-      ? sortedByOrder(portfolios.filter((portfolio) => portfolio.accountId === activeAccount.id || (portfolio.providerId != null && providerIds.has(portfolio.providerId))))
+      ? sortedByOrder(
+          portfolios.filter(
+            (portfolio) =>
+              portfolio.accountId === activeAccount.id ||
+              (portfolio.providerId != null && providerIds.has(portfolio.providerId)),
+          ),
+        )
       : [];
     const directPortfolios = allPortfolios.filter((portfolio) => !portfolio.providerId);
     const providerDirectHoldings = activeAccount
-      ? directHoldings.filter((holding) => holding.providerId != null && providerIds.has(holding.providerId))
+      ? directHoldings.filter(
+          (holding) => holding.providerId != null && providerIds.has(holding.providerId),
+        )
       : [];
     const accountDirectHoldings = activeAccount
-      ? directHoldings.filter((holding) => holding.accountId === activeAccount.id && !holding.providerId)
+      ? directHoldings.filter(
+          (holding) => holding.accountId === activeAccount.id && !holding.providerId,
+        )
       : [];
     const holdings = [
       ...allPortfolios.flatMap((portfolio) => portfolio.holdings),
@@ -97,17 +132,24 @@ export function useAccountProviderDashboardData({
       return refreshedAt && (!latest || refreshedAt > latest) ? refreshedAt : latest;
     }, null);
     const history = activeAccount
-      ? combineHistories([
-        ...allPortfolios.map((portfolio) => byPortfolio[portfolio.id]?.data ?? []),
-        ...[...providerDirectHoldings, ...accountDirectHoldings].map((holding) => byHolding?.[holding.id]?.data ?? []),
-      ], value)
+      ? combineHistories(
+          [
+            ...allPortfolios.map((portfolio) => byPortfolio[portfolio.id]?.data ?? []),
+            ...[...providerDirectHoldings, ...accountDirectHoldings].map(
+              (holding) => byHolding?.[holding.id]?.data ?? [],
+            ),
+          ],
+          value,
+        )
       : [];
 
     const accountProviderIndexes = getSortOrderIndexes(accountProviders);
     const directPortfolioIndexes = getSortOrderIndexes(directPortfolios);
 
     const providerSummaries = accountProviders.map((provider) => {
-      const providerPortfolios = allPortfolios.filter((portfolio) => portfolio.providerId === provider.id);
+      const providerPortfolios = allPortfolios.filter(
+        (portfolio) => portfolio.providerId === provider.id,
+      );
       const providerHoldings = [
         ...providerPortfolios.flatMap((portfolio) => portfolio.holdings),
         ...providerDirectHoldings.filter((holding) => holding.providerId === provider.id),
@@ -131,7 +173,13 @@ export function useAccountProviderDashboardData({
       return {
         id: portfolio.id,
         name: portfolio.name,
-        color: portfolio.color ?? portfolioTint(color, Math.max(0, directPortfolioIndexes.get(portfolio.id) ?? -1), palette),
+        color:
+          portfolio.color ??
+          portfolioTint(
+            color,
+            Math.max(0, directPortfolioIndexes.get(portfolio.id) ?? -1),
+            palette,
+          ),
         holdingsCount: portfolio.holdings.length,
         value: totals.value,
         gain: totals.gain,
@@ -140,9 +188,19 @@ export function useAccountProviderDashboardData({
 
     const directHoldingSummaries = accountDirectHoldings.map((holding) => {
       const totals = summarizeHoldings([holding], fxRates);
-      return { id: holding.id, symbol: holding.symbol, name: holding.name, exchange: holding.exchange, currency: holding.currency, value: totals.value, gain: totals.gain };
+      return {
+        id: holding.id,
+        symbol: holding.symbol,
+        name: holding.name,
+        exchange: holding.exchange,
+        currency: holding.currency,
+        value: totals.value,
+        gain: totals.gain,
+      };
     });
 
+    const returnHistory =
+      activeAccount && returns ? (returns.byAccount[activeAccount.id] ?? []) : [];
     return {
       color,
       providers: providerSummaries,
@@ -151,6 +209,7 @@ export function useAccountProviderDashboardData({
       allPortfolios,
       holdings,
       history,
+      returnHistory,
       allocation: createAllocation(holdings, value, color, fxRates, palette),
       latestRefresh,
       value,
@@ -158,7 +217,18 @@ export function useAccountProviderDashboardData({
       gain,
       gainPct: pctChange(gain, cost),
     };
-  }, [activeAccount, accounts, byHolding, byPortfolio, directHoldings, fxRates, palette, portfolios, providers]);
+  }, [
+    activeAccount,
+    accounts,
+    byHolding,
+    byPortfolio,
+    directHoldings,
+    fxRates,
+    palette,
+    portfolios,
+    providers,
+    returns,
+  ]);
 
   const provider = useMemo(() => {
     const providerPortfolios = activeProvider
@@ -167,18 +237,26 @@ export function useAccountProviderDashboardData({
     const directProviderHoldings = activeProvider
       ? directHoldings.filter((holding) => holding.providerId === activeProvider.id)
       : [];
-    const holdings = [...providerPortfolios.flatMap((portfolio) => portfolio.holdings), ...directProviderHoldings];
+    const holdings = [
+      ...providerPortfolios.flatMap((portfolio) => portfolio.holdings),
+      ...directProviderHoldings,
+    ];
     const { value, cost, gain } = summarizeHoldings(holdings, fxRates);
-    const color = activeProvider ? resolveProviderColor(activeProvider, providers, accounts, palette) : null;
+    const color = activeProvider
+      ? resolveProviderColor(activeProvider, providers, accounts, palette)
+      : null;
     const latestRefresh = holdings.reduce<number | null>((latest, holding) => {
       const refreshedAt = holding.lastRefreshedAt;
       return refreshedAt && (!latest || refreshedAt > latest) ? refreshedAt : latest;
     }, null);
     const history = activeProvider
-      ? combineHistories([
-        ...providerPortfolios.map((portfolio) => byPortfolio[portfolio.id]?.data ?? []),
-        ...directProviderHoldings.map((holding) => byHolding?.[holding.id]?.data ?? []),
-      ], value)
+      ? combineHistories(
+          [
+            ...providerPortfolios.map((portfolio) => byPortfolio[portfolio.id]?.data ?? []),
+            ...directProviderHoldings.map((holding) => byHolding?.[holding.id]?.data ?? []),
+          ],
+          value,
+        )
       : [];
 
     const providerPortfolioIndexes = getSortOrderIndexes(providerPortfolios);
@@ -188,7 +266,13 @@ export function useAccountProviderDashboardData({
       return {
         id: portfolio.id,
         name: portfolio.name,
-        color: portfolio.color ?? portfolioTint(color, Math.max(0, providerPortfolioIndexes.get(portfolio.id) ?? -1), palette),
+        color:
+          portfolio.color ??
+          portfolioTint(
+            color,
+            Math.max(0, providerPortfolioIndexes.get(portfolio.id) ?? -1),
+            palette,
+          ),
         value: totals.value,
         gain: totals.gain,
         holdingsCount: portfolio.holdings.length,
@@ -196,9 +280,19 @@ export function useAccountProviderDashboardData({
     });
     const directHoldingSummaries = directProviderHoldings.map((holding) => {
       const totals = summarizeHoldings([holding], fxRates);
-      return { id: holding.id, symbol: holding.symbol, name: holding.name, exchange: holding.exchange, currency: holding.currency, value: totals.value, gain: totals.gain };
+      return {
+        id: holding.id,
+        symbol: holding.symbol,
+        name: holding.name,
+        exchange: holding.exchange,
+        currency: holding.currency,
+        value: totals.value,
+        gain: totals.gain,
+      };
     });
 
+    const returnHistory =
+      activeProvider && returns ? (returns.byProvider[activeProvider.id] ?? []) : [];
     return {
       color,
       portfolios: providerPortfolios,
@@ -206,6 +300,7 @@ export function useAccountProviderDashboardData({
       portfolioSummaries,
       directHoldingSummaries,
       history,
+      returnHistory,
       allocation: createAllocation(holdings, value, color, fxRates, palette),
       latestRefresh,
       value,
@@ -213,7 +308,18 @@ export function useAccountProviderDashboardData({
       gain,
       gainPct: pctChange(gain, cost),
     };
-  }, [activeProvider, accounts, byHolding, byPortfolio, directHoldings, fxRates, palette, portfolios, providers]);
+  }, [
+    activeProvider,
+    accounts,
+    byHolding,
+    byPortfolio,
+    directHoldings,
+    fxRates,
+    palette,
+    portfolios,
+    providers,
+    returns,
+  ]);
 
   return { account, provider };
 }

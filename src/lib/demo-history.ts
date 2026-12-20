@@ -155,7 +155,10 @@ export type DemoPricePoint = { date: string; price: number };
 export type DemoMarketPoint = { date: string; value: number };
 
 /** First close on/after the purchase date, used as the demo holding's buy price. */
-export function demoEntryPrice(prices: readonly DemoPricePoint[], purchaseDate?: string | null): number | null {
+export function demoEntryPrice(
+  prices: readonly DemoPricePoint[],
+  purchaseDate?: string | null,
+): number | null {
   const start = isoDay(purchaseDate);
   let best: { date: string; price: number } | null = null;
   for (const point of prices) {
@@ -167,7 +170,10 @@ export function demoEntryPrice(prices: readonly DemoPricePoint[], purchaseDate?:
   return best?.price ?? null;
 }
 
-function downsampleKeepingStart(series: readonly DatedValue[], opts: { now: number; endDate: string }): DatedValue[] {
+function downsampleKeepingStart(
+  series: readonly DatedValue[],
+  opts: { now: number; endDate: string },
+): DatedValue[] {
   const sampled = downsampleForStorage(series, opts);
   const first = [...series]
     .filter((point) => Number.isFinite(point.value) && point.date <= opts.endDate)
@@ -184,6 +190,37 @@ function downsampleKeepingStart(series: readonly DatedValue[], opts: { now: numb
  * Unrealized gain panel does. Totals are derived from the holding points so
  * every chart agrees.
  */
+/**
+ * Split holdings into existing series that can be reused and holdings whose
+ * market history still needs to be fetched. A tenant that gained one new
+ * holding has already-backfilled series for every older holding; re-fetching
+ * all of them from Yahoo turns a one-holding repair into a full rebuild.
+ */
+export function partitionDemoHistorySeries<
+  T extends { id: string; historyBackfilledAt?: number | null },
+>(
+  rows: readonly T[],
+  previousSeries: ReadonlyMap<string, readonly DatedValue[]> | undefined,
+  force = false,
+): { reusable: Map<string, DatedValue[]>; toFetch: T[] } {
+  const reusable = new Map<string, DatedValue[]>();
+  if (!force && previousSeries) {
+    for (const row of rows) {
+      if (row.historyBackfilledAt == null) continue;
+      const series = previousSeries.get(row.id);
+      if (!series?.length) continue;
+      reusable.set(
+        row.id,
+        series.map((point) => ({ date: point.date, value: point.value })),
+      );
+    }
+  }
+  return {
+    reusable,
+    toFetch: rows.filter((row) => !reusable.has(row.id)),
+  };
+}
+
 export function buildDemoHistoryFromSeries(
   userId: string,
   holdings: ReadonlyArray<{ id: string; portfolioId: string | null }>,
@@ -244,7 +281,10 @@ export function buildDemoHistoryFromSeries(
  * Returns null when the series cannot cover the window, so the caller falls back
  * to the synthetic `marketFactor` drawdowns.
  */
-export function marketPathFactor(path: readonly DemoMarketPoint[], dates: readonly string[]): number[] | null {
+export function marketPathFactor(
+  path: readonly DemoMarketPoint[],
+  dates: readonly string[],
+): number[] | null {
   if (dates.length < 2) return null;
   const ordered = path
     .filter((point) => Number.isFinite(point.value) && point.value > 0)
@@ -273,13 +313,20 @@ export function marketFactor(idx: number, n: number): number {
   const c1 = Math.floor(n * 0.32);
   const c2 = Math.floor(n * 0.7);
   let f = 1;
-  const s1 = c1 - wide(7), b1 = c1 + wide(2), e1 = c1 + wide(18), d1 = 0.19;
+  const s1 = c1 - wide(7),
+    b1 = c1 + wide(2),
+    e1 = c1 + wide(18),
+    d1 = 0.19;
   if (idx >= s1 && idx <= e1) {
     f = idx <= b1 ? 1 - d1 * ((idx - s1) / (b1 - s1)) : 1 - d1 * (1 - (idx - b1) / (e1 - b1));
   }
-  const s2 = c2 - wide(8), b2 = c2 + wide(3), e2 = c2 + wide(20), d2 = 0.22;
+  const s2 = c2 - wide(8),
+    b2 = c2 + wide(3),
+    e2 = c2 + wide(20),
+    d2 = 0.22;
   if (idx >= s2 && idx <= e2) {
-    const f2 = idx <= b2 ? 1 - d2 * ((idx - s2) / (b2 - s2)) : 1 - d2 * (1 - (idx - b2) / (e2 - b2));
+    const f2 =
+      idx <= b2 ? 1 - d2 * ((idx - s2) / (b2 - s2)) : 1 - d2 * (1 - (idx - b2) / (e2 - b2));
     f = Math.min(f, f2);
   }
   return f;
@@ -309,11 +356,17 @@ export function buildDemoHistory(
     const raw = predefinedSeries(holding, dates, factor ? MARKET_ENTRY_RANGE : DEFAULT_ENTRY_RANGE);
     seriesById.set(
       holding.id,
-      factor ? raw.map((value, i) => value * factor[i]) : raw.map((value, i) => value * marketFactor(i, n)),
+      factor
+        ? raw.map((value, i) => value * factor[i])
+        : raw.map((value, i) => value * marketFactor(i, n)),
     );
   }
   const valueOn = (holding: DemoHistoryHolding, i: number) =>
-    toGBP((seriesById.get(holding.id)?.[i] ?? holding.currentPrice) * holding.shares, holding.currency, rates);
+    toGBP(
+      (seriesById.get(holding.id)?.[i] ?? holding.currentPrice) * holding.shares,
+      holding.currency,
+      rates,
+    );
 
   const holdingSnapshotRows = dates.flatMap((date, i) =>
     holdingRows.map((holding) => ({
@@ -369,6 +422,34 @@ export function demoHistoryNeedsDailyRebuild(
   return totalPoints < minPoints;
 }
 
+export type DemoBootstrapRepairMode = "none" | "blocking" | "background";
+
+/**
+ * Decide how a demo tenant's history repair must run during bootstrap.
+ *
+ * Blocking is reserved for series that are genuinely sparse or missing per-
+ * holding rows: those change the chart's shape, so the first render waits for
+ * the rewrite. A tenant whose stored series is already complete only needs
+ * its completion marker/prices refreshed (e.g. a seed whose live quote timed
+ * out); waiting on Yahoo for that would put network latency on every slow
+ * `/dashboard` first paint, so it runs after the response instead.
+ */
+export function demoBootstrapRepairMode(input: {
+  totalPoints: number;
+  holdings: ReadonlyArray<{ id: string; historyBackfilledAt?: number | null }>;
+  holdingPoints: ReadonlyMap<string, number>;
+  hasPlaceholders: boolean;
+}): DemoBootstrapRepairMode {
+  if (
+    demoHistoryNeedsDailyRebuild(input.totalPoints) ||
+    demoHistoryIncomplete(input.holdings, input.holdingPoints)
+  ) {
+    return "blocking";
+  }
+  const missingHistory = input.holdings.some((holding) => holding.historyBackfilledAt == null);
+  return missingHistory || input.hasPlaceholders ? "background" : "none";
+}
+
 /** A single week never legitimately moves the demo total by this much. */
 const REBASE_STEP_THRESHOLD = 0.1;
 
@@ -400,7 +481,8 @@ export function demoHistoryNeedsRebuild(
 
   const latest = ordered[ordered.length - 1];
   const previous = ordered[ordered.length - 2];
-  if (previous.value > 0 && Math.abs(latest.value / previous.value - 1) > REBASE_STEP_THRESHOLD) return true;
+  if (previous.value > 0 && Math.abs(latest.value / previous.value - 1) > REBASE_STEP_THRESHOLD)
+    return true;
 
   const first = ordered[0];
   if (!(first.value > 0)) return true;
@@ -408,5 +490,5 @@ export function demoHistoryNeedsRebuild(
   if (!market) return false;
   const marketRatio = 1 / market[0];
   if (!(marketRatio > 0)) return false;
-  return Math.abs((latest.value / first.value) / marketRatio - 1) > MARKET_DRIFT_TOLERANCE;
+  return Math.abs(latest.value / first.value / marketRatio - 1) > MARKET_DRIFT_TOLERANCE;
 }

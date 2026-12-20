@@ -65,7 +65,7 @@ fetchDailyHistory(symbol, exchange, fromISO, toISO): Promise<{ date: string; clo
 
 ### 3.2 FX history
 
-`fx_rates` only ever gets the *latest* date (`src/lib/fx.ts:6`), so a 2021 USD holding
+`fx_rates` only ever gets the _latest_ date (`src/lib/fx.ts:6`), so a 2021 USD holding
 would be converted at today's rate — materially wrong.
 
 - Add `backfillFxRates(fromISO, toISO, currencies)` using frankfurter's time series:
@@ -107,11 +107,11 @@ Recorded rows (cron, client POST, demo seed) are ground truth and must win.
 
 Add an `origin` column to all three snapshot tables:
 
-| table | new column |
-| --- | --- |
-| `snapshots` | `origin text not null default 'recorded'` |
+| table                 | new column                                |
+| --------------------- | ----------------------------------------- |
+| `snapshots`           | `origin text not null default 'recorded'` |
 | `portfolio_snapshots` | `origin text not null default 'recorded'` |
-| `holding_snapshots` | `origin text not null default 'recorded'` |
+| `holding_snapshots`   | `origin text not null default 'recorded'` |
 
 - Backfill deletes only `origin = 'backfilled'` rows for the affected holding / portfolio
   / user, then inserts with `ON CONFLICT DO NOTHING`.
@@ -191,18 +191,18 @@ Settings later).
 
 ## 6. Edge cases
 
-| Case | Behaviour |
-| --- | --- |
-| No `purchaseDate`, no transactions | Skip (nothing to place in time); mark attempted. |
-| Yahoo returns nothing (delisted/invalid) | Skip, increment attempts, keep existing history. |
-| Ledger inconsistent (net > current shares) | Fall back to constant current shares from `purchaseDate`. |
-| Sold-out holding (`shares = 0`) | Included if it has a ledger, so the pre-sale value is correct; value clamps at 0 after the last sale. |
-| Holding moved between portfolios | Whole history attributed to its current portfolio (documented limitation). |
-| Deleted holding | Not reconstructed — its `holdingSnapshots` were cascaded away. Out of scope (see §9). |
-| Manual portfolio / CASH | Value held constant from `purchaseDate` (no market series) — cheap and avoids a fake line. |
-| Weekend/holiday | No row; carry forward on aggregates. |
-| Timezone | All dates are UTC ISO days, matching `todayISODate()`. |
-| Yahoo quota | Serialised through `cached`/`withRetry`; bounded batch per request; cron backstop is small. |
+| Case                                       | Behaviour                                                                                             |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| No `purchaseDate`, no transactions         | Skip (nothing to place in time); mark attempted.                                                      |
+| Yahoo returns nothing (delisted/invalid)   | Skip, increment attempts, keep existing history.                                                      |
+| Ledger inconsistent (net > current shares) | Fall back to constant current shares from `purchaseDate`.                                             |
+| Sold-out holding (`shares = 0`)            | Included if it has a ledger, so the pre-sale value is correct; value clamps at 0 after the last sale. |
+| Holding moved between portfolios           | Whole history attributed to its current portfolio (documented limitation).                            |
+| Deleted holding                            | Not reconstructed — its `holdingSnapshots` were cascaded away. Out of scope (see §9).                 |
+| Manual portfolio / CASH                    | Value held constant from `purchaseDate` (no market series) — cheap and avoids a fake line.            |
+| Weekend/holiday                            | No row; carry forward on aggregates.                                                                  |
+| Timezone                                   | All dates are UTC ISO days, matching `todayISODate()`.                                                |
+| Yahoo quota                                | Serialised through `cached`/`withRetry`; bounded batch per request; cron backstop is small.           |
 
 ## 7. User-visible effect
 
@@ -238,7 +238,7 @@ spans it, `1Y` mover is non-null, and a second page load does not call Yahoo aga
 3. **Market/FX fetching** — `fetchDailyHistory` (with exchange) in `yahoo.ts`;
    `backfillFxRates` + `asOfRate` support in `fx.ts`.
 4. **Engine + route** — `backfillHolding` / `backfillUserHistory`; `POST
-   /api/snapshots/backfill` with auth and a per-call batch cap.
+/api/snapshots/backfill` with auth and a per-call batch cap.
 5. **Client trigger** — one-shot call from `useSnapshots` when history is missing, then
    `refresh()`; set `history_backfilled_at = NULL` from holdings/transactions mutations.
 6. **Cron backstop** — `backfillPending({ limit: 5 })` after `createSnapshots`.
@@ -252,7 +252,7 @@ spans it, `1Y` mover is non-null, and a second page load does not call Yahoo aga
 2. **Deleted positions** — reconstructing a position whose `holdings` row no longer
    exists remains a follow-up: `transactions` has no currency/exchange and
    `holding_snapshots.holding_id` is a foreign key, so it needs a ledger-only series
-   shape. Fully sold positions that *still* have a row (`shares = 0`) are backfilled
+   shape. Fully sold positions that _still_ have a row (`shares = 0`) are backfilled
    from their ledger today.
 3. **Manual portfolios** — value held constant from `purchaseDate` (same for CASH and
    non-listed symbols), so the chart does not start mid-life for pensions/property.
@@ -263,16 +263,16 @@ spans it, `1Y` mover is non-null, and a second page load does not call Yahoo aga
 
 ## 11. Implementation map
 
-| Area | File |
-| --- | --- |
-| Schema + migration | `src/lib/db/schema.ts`, `drizzle/0004_history_backfill.sql` |
-| Pure series maths + tests | `src/lib/backfill-series.ts`, `tests/backfill.test.mts` |
-| Engine + cron sweep | `src/lib/backfill.ts` |
-| On-demand endpoint | `src/app/api/snapshots/backfill/route.ts` |
-| Client trigger | `src/lib/store.ts` (`useSnapshots`) |
-| Cron hook | `src/app/api/cron/refresh/route.ts` |
-| Invalidation on write | `src/app/api/holdings/route.ts`, `src/app/api/transactions/route.ts` |
-| Recorded-origin upserts | `src/app/api/snapshots/route.ts`, `src/app/api/cron/refresh/route.ts` |
+| Area                      | File                                                                  |
+| ------------------------- | --------------------------------------------------------------------- |
+| Schema + migration        | `src/lib/db/schema.ts`, `drizzle/0004_history_backfill.sql`           |
+| Pure series maths + tests | `src/lib/backfill-series.ts`, `tests/backfill.test.mts`               |
+| Engine + cron sweep       | `src/lib/backfill.ts`                                                 |
+| On-demand endpoint        | `src/app/api/snapshots/backfill/route.ts`                             |
+| Client trigger            | `src/lib/store.ts` (`useSnapshots`)                                   |
+| Cron hook                 | `src/app/api/cron/refresh/route.ts`                                   |
+| Invalidation on write     | `src/app/api/holdings/route.ts`, `src/app/api/transactions/route.ts`  |
+| Recorded-origin upserts   | `src/app/api/snapshots/route.ts`, `src/app/api/cron/refresh/route.ts` |
 
 ## 12. Out of scope
 

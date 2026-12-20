@@ -40,7 +40,9 @@ export function SectionHeading({
       )}
     >
       <div className="flex min-w-0 items-baseline gap-2">
-        <h2 id={id} className={cn("text-[15px] font-medium text-white", titleClassName)}>{title}</h2>
+        <h2 id={id} className={cn("text-[15px] font-medium text-white", titleClassName)}>
+          {title}
+        </h2>
         {meta != null && <span className="text-xs tabular-nums text-zinc-500">{meta}</span>}
       </div>
       {action}

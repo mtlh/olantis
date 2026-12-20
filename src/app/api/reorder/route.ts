@@ -14,12 +14,19 @@ async function POST_unwrapped(req: Request) {
   if (!table || !Array.isArray(ids) || ids.length === 0) {
     return Response.json({ error: "table and ids[] required" }, { status: 400 });
   }
-  const uniqueIds = [...new Set(ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64))];
-  if (!uniqueIds.length) return Response.json({ error: "table and ids[] required" }, { status: 400 });
-  if (uniqueIds.length > 500) return Response.json({ error: "maximum 500 ids per request" }, { status: 413 });
+  const uniqueIds = [
+    ...new Set(
+      ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64),
+    ),
+  ];
+  if (!uniqueIds.length)
+    return Response.json({ error: "table and ids[] required" }, { status: 400 });
+  if (uniqueIds.length > 500)
+    return Response.json({ error: "maximum 500 ids per request" }, { status: 413 });
 
   const schema = TABLES[table as keyof typeof TABLES];
-  if (!Object.hasOwn(TABLES, table)) return Response.json({ error: "invalid table" }, { status: 400 });
+  if (!Object.hasOwn(TABLES, table))
+    return Response.json({ error: "invalid table" }, { status: 400 });
 
   const db = getDb();
   // One statement for the whole list. The previous `Promise.all` of one UPDATE

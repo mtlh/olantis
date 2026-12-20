@@ -38,7 +38,9 @@ export const ENTITY_ICON_OPTIONS = [
 
 export type EntityIconId = (typeof ENTITY_ICON_OPTIONS)[number]["id"];
 
-const ENTITY_ICON_IDS: ReadonlySet<string> = new Set(ENTITY_ICON_OPTIONS.map((option) => option.id));
+const ENTITY_ICON_IDS: ReadonlySet<string> = new Set(
+  ENTITY_ICON_OPTIONS.map((option) => option.id),
+);
 
 export function isEntityIconId(value: unknown): value is EntityIconId {
   return typeof value === "string" && ENTITY_ICON_IDS.has(value);

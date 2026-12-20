@@ -6,6 +6,7 @@ import { AllocationCard, type AllocationItem } from "@/components/dashboard/shar
 import { BreakdownHeader, BreakdownRow } from "@/components/dashboard/shared/BreakdownList";
 import { DashboardLevel } from "@/components/dashboard/shared/DashboardLevel";
 import { ValueTimeChart, type ValueTimeChartRow } from "@/components/dashboard/ValueTimeChart";
+import { buildReturnChartRows, returnChangeOverRange, type ReturnPoint } from "@/lib/returns";
 import { BrandIcon, ProviderIcon } from "@/components/BrandIcon";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SummaryHeader } from "@/components/shared/SummaryHeader";
@@ -14,7 +15,19 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { Button } from "@/components/ui/button";
 import type { Snapshot } from "@/lib/store";
-import { chartDateLabel, filterByRange, fmtGBP, fmtRelative, fmtSignedGBP, fmtSnapshotDate, percentOf, plural, todayISODate, valueChangeOverRange } from "@/lib/format";
+import {
+  chartDateLabel,
+  filterByRange,
+  fmtGBP,
+  fmtPct,
+  fmtRelative,
+  fmtSignedGBP,
+  fmtSnapshotDate,
+  percentOf,
+  plural,
+  todayISODate,
+  valueChangeOverRange,
+} from "@/lib/format";
 
 export type AccountProviderSummary = {
   id: string;
@@ -54,6 +67,7 @@ type AccountDashboardProps = {
   portfolios: AccountPortfolioSummary[];
   directHoldings: AccountHoldingSummary[];
   history: Snapshot[];
+  returnHistory?: readonly ReturnPoint[];
   allocation: AllocationItem[];
   portfolioCount: number;
   holdingCount: number;
@@ -82,6 +96,7 @@ export function AccountDashboard({
   portfolios,
   directHoldings,
   history,
+  returnHistory = [],
   allocation,
   portfolioCount,
   holdingCount,
@@ -103,10 +118,26 @@ export function AccountDashboard({
   const [editOpen, setEditOpen] = useState(false);
   const chartData = useMemo<ValueTimeChartRow[]>(() => {
     const rows = filterByRange(history, range);
-    if (!rows.length) return [{ date: chartDateLabel(todayISODate()), dateISO: todayISODate(), total: value }];
-    return rows.map((row) => ({ date: chartDateLabel(row.date), dateISO: row.date, total: row.value }));
+    if (!rows.length)
+      return [{ date: chartDateLabel(todayISODate()), dateISO: todayISODate(), total: value }];
+    return rows.map((row) => ({
+      date: chartDateLabel(row.date),
+      dateISO: row.date,
+      total: row.value,
+    }));
   }, [history, range, value]);
-  const periodChange = useMemo(() => valueChangeOverRange(history, range, value), [history, range, value]);
+  const returnData = useMemo<ValueTimeChartRow[]>(() => {
+    if (!returnHistory.length) return [];
+    return buildReturnChartRows([{ key: "total", data: returnHistory }], range).flatMap((row) =>
+      typeof row.total === "number" ? [{ ...row, total: row.total }] : [],
+    );
+  }, [returnHistory, range]);
+  const periodChange = useMemo(() => {
+    const base = valueChangeOverRange(history, range, value);
+    if (!base) return null;
+    const adjusted = returnChangeOverRange(returnHistory, range);
+    return adjusted ? { ...base, percent: adjusted.percent } : base;
+  }, [history, range, value, returnHistory]);
   const hasChildren = providers.length + portfolios.length + directHoldings.length > 0;
 
   return (
@@ -116,22 +147,42 @@ export function AccountDashboard({
         description={
           <>
             {plural(providers.length, "provider")}
-            <span className="mx-1.5 text-zinc-700">·</span>{plural(portfolioCount, "portfolio")}
-            <span className="mx-1.5 text-zinc-700">·</span>{plural(holdingCount, "holding")}
+            <span className="mx-1.5 text-zinc-700">·</span>
+            {plural(portfolioCount, "portfolio")}
+            <span className="mx-1.5 text-zinc-700">·</span>
+            {plural(holdingCount, "holding")}
           </>
         }
         mobileDescription={
           <>
-            Prices updated {fmtRelative(latestRefresh, dateFormat)}{staleCount > 0 ? ` · ${staleCount} stale` : ""}
+            Prices updated {fmtRelative(latestRefresh, dateFormat)}
+            {staleCount > 0 ? ` · ${staleCount} stale` : ""}
           </>
         }
         actions={
           <>
-            <Button variant="ghost" size="sm" className="rounded-full px-3 text-zinc-400 hover:bg-white/[0.05] hover:text-white" onClick={() => setEditOpen(true)}>Edit</Button>
-            <Button size="sm" className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200" onClick={onNewPortfolio}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-full px-3 text-zinc-400 hover:bg-white/[0.05] hover:text-white"
+              onClick={() => setEditOpen(true)}
+            >
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              className="rounded-full bg-white px-3.5 text-black hover:bg-zinc-200"
+              onClick={onNewPortfolio}
+            >
               <Plus className="h-3.5 w-3.5" /> Add portfolio
             </Button>
-            <Button variant="ghost" size="sm" aria-label="Delete account" className="rounded-full px-2.5 text-zinc-400 hover:bg-red-500/10 hover:text-red-400 sm:px-3" onClick={onDelete}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Delete account"
+              className="rounded-full px-2.5 text-zinc-400 hover:bg-red-500/10 hover:text-red-400 sm:px-3"
+              onClick={onDelete}
+            >
               <Trash2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Delete</span>
             </Button>
           </>
@@ -144,7 +195,8 @@ export function AccountDashboard({
         value={fmtGBP(value)}
         sub={
           <>
-            Cost basis {fmtGBP(cost)} · {plural(holdingCount, "holding")} in {plural(portfolioCount, "portfolio")}
+            Cost basis {fmtGBP(cost)} · {plural(holdingCount, "holding")} in{" "}
+            {plural(portfolioCount, "portfolio")}
           </>
         }
         bar={{ value, cost }}
@@ -155,10 +207,11 @@ export function AccountDashboard({
             pillPercent: gainPct,
           },
           {
-            label: `Change · ${range}`,
-            value: periodChange ? fmtSignedGBP(periodChange.amount) : "—",
-            pillPercent: periodChange?.percent ?? null,
-            sub: periodChange ? `Since ${fmtSnapshotDate(periodChange.fromDate)}` : "More history needed",
+            label: `Return · ${range}`,
+            value: periodChange?.percent == null ? "—" : fmtPct(periodChange.percent),
+            sub: periodChange
+              ? `Since ${fmtSnapshotDate(periodChange.fromDate)} · ${fmtSignedGBP(periodChange.amount)} value change`
+              : "More history needed",
           },
           {
             label: "Prices",
@@ -172,6 +225,8 @@ export function AccountDashboard({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <ValueTimeChart
           data={chartData}
+          returnData={returnData}
+          defaultMode="value"
           title="Value over time"
           range={range}
           onRangeChange={setRange}
@@ -182,14 +237,27 @@ export function AccountDashboard({
           loading={historyLoading}
         />
         <div className="min-w-0 lg:col-span-2">
-          <AllocationCard allocation={allocation} mode="holding" onModeChange={NOOP} layout="fill" showModeSelector={false} compactChart surface="panel" emptyMessage="No holdings in this account yet" />
+          <AllocationCard
+            allocation={allocation}
+            mode="holding"
+            onModeChange={NOOP}
+            layout="fill"
+            showModeSelector={false}
+            compactChart
+            surface="panel"
+            emptyMessage="No holdings in this account yet"
+          />
         </div>
       </div>
 
       <section aria-labelledby="account-tree-heading">
         <SectionHeading id="account-tree-heading" title="Providers & portfolios" />
         {!hasChildren ? (
-          <EmptyState bordered size="sm" title="Create a portfolio to start tracking this account." />
+          <EmptyState
+            bordered
+            size="sm"
+            title="Create a portfolio to start tracking this account."
+          />
         ) : (
           <>
             <BreakdownHeader />
@@ -201,8 +269,12 @@ export function AccountDashboard({
                   title={provider.name}
                   subtitle={
                     <>
-                      {plural(provider.portfoliosCount, "portfolio")} · {plural(provider.holdingsCount, "holding")}
-                      <span className="hidden sm:inline"> · {percentOf(provider.value, value)} of account</span>
+                      {plural(provider.portfoliosCount, "portfolio")} ·{" "}
+                      {plural(provider.holdingsCount, "holding")}
+                      <span className="hidden sm:inline">
+                        {" "}
+                        · {percentOf(provider.value, value)} of account
+                      </span>
                     </>
                   }
                   value={provider.value}
@@ -218,7 +290,10 @@ export function AccountDashboard({
                   subtitle={
                     <>
                       {plural(portfolio.holdingsCount, "holding")}
-                      <span className="hidden sm:inline"> · {percentOf(portfolio.value, value)} of account</span>
+                      <span className="hidden sm:inline">
+                        {" "}
+                        · {percentOf(portfolio.value, value)} of account
+                      </span>
                     </>
                   }
                   value={portfolio.value}
@@ -229,12 +304,23 @@ export function AccountDashboard({
               {directHoldings.map((holding) => (
                 <BreakdownRow
                   key={holding.id}
-                  icon={<BrandIcon symbol={holding.symbol} name={holding.name} exchange={holding.exchange} currency={holding.currency} size={28} />}
+                  icon={
+                    <BrandIcon
+                      symbol={holding.symbol}
+                      name={holding.name}
+                      exchange={holding.exchange}
+                      currency={holding.currency}
+                      size={28}
+                    />
+                  }
                   title={holding.symbol}
                   subtitle={
                     <>
                       Holding · {holding.name}
-                      <span className="hidden sm:inline"> · {percentOf(holding.value, value)} of account</span>
+                      <span className="hidden sm:inline">
+                        {" "}
+                        · {percentOf(holding.value, value)} of account
+                      </span>
                     </>
                   }
                   value={holding.value}

@@ -33,8 +33,8 @@ jobs:
     name: Verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -43,7 +43,7 @@ jobs:
       # Actions → Caches and the next run installs from scratch.
       - name: Restore node_modules
         id: node_modules
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
@@ -52,7 +52,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --no-fund
       # Compiled modules that `next build` reuses instead of recompiling.
       - name: Restore Next.js build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'next.config.ts', 'postcss.config.mjs', 'public/**') }}
@@ -64,12 +64,13 @@ jobs:
       # a source hash, which means it hits exactly and is never rewritten with the
       # cache lint has just produced.
       - name: Restore ESLint cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .next/cache/eslint
           key: eslint-${{ runner.os }}-${{ hashFiles('eslint.config.mjs', 'tsconfig.json', 'package-lock.json') }}
           restore-keys: eslint-${{ runner.os }}-
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run format:check
       - run: npm test
       - run: npm run build

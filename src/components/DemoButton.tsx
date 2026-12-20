@@ -120,11 +120,7 @@ export function DemoButton({
           window.location.assign(ok ? "/dashboard" : "/api/demo");
         });
       }}
-      className={cn(
-        buttonVariants({ variant, size }),
-        pending && "pointer-events-none",
-        className,
-      )}
+      className={cn(buttonVariants({ variant, size }), pending && "pointer-events-none", className)}
     >
       {pending ? (
         <>

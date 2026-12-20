@@ -6,7 +6,7 @@
   "author": "Olantis",
   "main": "main.cjs",
   "devDependencies": {
-    "electron": "^45.7.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.1"
   },
   "scripts": {
@@ -19,6 +19,6 @@
     "tar": "^8.1.8",
     "cross-spawn": "^8.0.0",
     "rimraf": "^6.1.5",
-    "semver@>=7.0.0 <7.8.6": "^7.8.6"
+    "semver": "^7.8.6"
   }
 }

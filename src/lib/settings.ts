@@ -27,15 +27,23 @@ const RANGE_KEYS = ["1M", "3M", "1Y", "MAX"] as const;
 /** Normalise the raw `/api/settings` row into the shape the dashboard uses. */
 export function normalizeSettings(raw: unknown): AppSettings {
   const r = (raw ?? {}) as Partial<Record<keyof AppSettings, unknown>>;
-  const range = typeof r.defaultRange === "string" && (RANGE_KEYS as readonly string[]).includes(r.defaultRange)
-    ? (r.defaultRange as AppSettings["defaultRange"])
-    : DEFAULT_SETTINGS.defaultRange;
+  const range =
+    typeof r.defaultRange === "string" && (RANGE_KEYS as readonly string[]).includes(r.defaultRange)
+      ? (r.defaultRange as AppSettings["defaultRange"])
+      : DEFAULT_SETTINGS.defaultRange;
   return {
     currency: typeof r.currency === "string" && r.currency ? r.currency : DEFAULT_SETTINGS.currency,
-    dateFormat: typeof r.dateFormat === "string" && r.dateFormat ? r.dateFormat : DEFAULT_SETTINGS.dateFormat,
+    dateFormat:
+      typeof r.dateFormat === "string" && r.dateFormat ? r.dateFormat : DEFAULT_SETTINGS.dateFormat,
     defaultRange: range,
-    showTradeMarkers: r.showTradeMarkers == null ? DEFAULT_SETTINGS.showTradeMarkers : Number(r.showTradeMarkers) !== 0,
-    showCustomDashboards: r.showCustomDashboards == null ? DEFAULT_SETTINGS.showCustomDashboards : Number(r.showCustomDashboards) !== 0,
+    showTradeMarkers:
+      r.showTradeMarkers == null
+        ? DEFAULT_SETTINGS.showTradeMarkers
+        : Number(r.showTradeMarkers) !== 0,
+    showCustomDashboards:
+      r.showCustomDashboards == null
+        ? DEFAULT_SETTINGS.showCustomDashboards
+        : Number(r.showCustomDashboards) !== 0,
     fxRates: DEFAULT_FX_RATES,
     fxDate: null,
   };

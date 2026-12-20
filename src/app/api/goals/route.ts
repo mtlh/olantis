@@ -20,13 +20,20 @@ async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   let body: { id?: string; name?: string; targetValue?: number; targetDate?: string };
-  try { body = await req.json(); } catch { return Response.json({ error: "invalid body" }, { status: 400 }); }
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "invalid body" }, { status: 400 });
+  }
   const name = body.name?.trim() ?? "";
   const targetValue = Number(body.targetValue);
   const targetDate = body.targetDate ?? "";
-  if (name.length < 2 || name.length > 64) return Response.json({ error: "name must be 2–64 characters" }, { status: 400 });
-  if (!Number.isFinite(targetValue) || targetValue <= 0) return Response.json({ error: "targetValue must be a positive number" }, { status: 400 });
-  if (!isIsoDate(targetDate) || targetDate <= new Date().toISOString().slice(0, 10)) return Response.json({ error: "targetDate must be a future date" }, { status: 400 });
+  if (name.length < 2 || name.length > 64)
+    return Response.json({ error: "name must be 2–64 characters" }, { status: 400 });
+  if (!Number.isFinite(targetValue) || targetValue <= 0)
+    return Response.json({ error: "targetValue must be a positive number" }, { status: 400 });
+  if (!isIsoDate(targetDate) || targetDate <= new Date().toISOString().slice(0, 10))
+    return Response.json({ error: "targetDate must be a future date" }, { status: 400 });
   const db = getDb();
   if (body.id) {
     const updated = await db
@@ -38,7 +45,14 @@ async function POST_unwrapped(req: Request) {
     return Response.json({ id: body.id });
   }
   const id = crypto.randomUUID();
-  await db.insert(goals).values({ id, userId, name, targetValue, targetDate, createdAt: Math.floor(Date.now() / 1000) });
+  await db.insert(goals).values({
+    id,
+    userId,
+    name,
+    targetValue,
+    targetDate,
+    createdAt: Math.floor(Date.now() / 1000),
+  });
   return Response.json({ id });
 }
 
@@ -47,7 +61,9 @@ async function DELETE_unwrapped(req: Request) {
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
-  await getDb().delete(goals).where(and(eq(goals.id, id), eq(goals.userId, userId)));
+  await getDb()
+    .delete(goals)
+    .where(and(eq(goals.id, id), eq(goals.userId, userId)));
   return Response.json({ ok: true });
 }
 

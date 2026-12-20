@@ -1,4 +1,13 @@
-import { pgTable, text, numeric, integer, primaryKey, uniqueIndex, index, jsonb } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  numeric,
+  integer,
+  primaryKey,
+  uniqueIndex,
+  index,
+  jsonb,
+} from "drizzle-orm/pg-core";
 import type { DashboardWidget } from "@/lib/dashboards";
 
 /**
@@ -13,47 +22,61 @@ import type { DashboardWidget } from "@/lib/dashboards";
 const money = (name: string) => numeric(name, { mode: "number" });
 const qty = (name: string) => numeric(name, { mode: "number" });
 
-export const accounts = pgTable("accounts", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  name: text("name").notNull(),
-  color: text("color"),
-  /** Optional custom folder glyph (see lib/entity-icons.ts); null = default folder. */
-  icon: text("icon"),
-  sortOrder: integer("sort_order"),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({ userIdIdx: index("accounts_user_id_idx").on(t.userId) }));
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    color: text("color"),
+    /** Optional custom folder glyph (see lib/entity-icons.ts); null = default folder. */
+    icon: text("icon"),
+    sortOrder: integer("sort_order"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({ userIdIdx: index("accounts_user_id_idx").on(t.userId) }),
+);
 
-export const providers = pgTable("providers", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  color: text("color"),
-  /** Overrides the fetched brand mark (see lib/entity-icons.ts); null = brand mark. */
-  icon: text("icon"),
-  sortOrder: integer("sort_order"),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({
-  userIdIdx: index("providers_user_id_idx").on(t.userId),
-  accountIdIdx: index("providers_account_id_idx").on(t.accountId),
-}));
+export const providers = pgTable(
+  "providers",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: text("color"),
+    /** Overrides the fetched brand mark (see lib/entity-icons.ts); null = brand mark. */
+    icon: text("icon"),
+    sortOrder: integer("sort_order"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({
+    userIdIdx: index("providers_user_id_idx").on(t.userId),
+    accountIdIdx: index("providers_account_id_idx").on(t.accountId),
+  }),
+);
 
-export const portfolios = pgTable("portfolios", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
-  providerId: text("provider_id").references(() => providers.id, { onDelete: "set null" }),
-  name: text("name").notNull(),
-  type: text("type").notNull(),
-  color: text("color"),
-  sortOrder: integer("sort_order"),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({
-  userIdIdx: index("portfolios_user_id_idx").on(t.userId),
-  accountIdIdx: index("portfolios_account_id_idx").on(t.accountId),
-  providerIdIdx: index("portfolios_provider_id_idx").on(t.providerId),
-}));
+export const portfolios = pgTable(
+  "portfolios",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").references(() => providers.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    type: text("type").notNull(),
+    color: text("color"),
+    sortOrder: integer("sort_order"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({
+    userIdIdx: index("portfolios_user_id_idx").on(t.userId),
+    accountIdIdx: index("portfolios_account_id_idx").on(t.accountId),
+    providerIdIdx: index("portfolios_provider_id_idx").on(t.providerId),
+  }),
+);
 
 export const userSettings = pgTable("user_settings", {
   userId: text("user_id").primaryKey(),
@@ -66,39 +89,47 @@ export const userSettings = pgTable("user_settings", {
   updatedAt: integer("updated_at").notNull(),
 });
 
-export const fxRates = pgTable("fx_rates", {
-  currency: text("currency").notNull(),
-  date: text("date").notNull(),
-  rateToGbp: money("rate_to_gbp").notNull(),
-}, (t) => ({ pk: primaryKey({ columns: [t.currency, t.date] }) }));
+export const fxRates = pgTable(
+  "fx_rates",
+  {
+    currency: text("currency").notNull(),
+    date: text("date").notNull(),
+    rateToGbp: money("rate_to_gbp").notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.currency, t.date] }) }),
+);
 
-export const holdings = pgTable("holdings", {
-  id: text("id").primaryKey(),
-  portfolioId: text("portfolio_id").references(() => portfolios.id, { onDelete: "cascade" }),
-  providerId: text("provider_id").references(() => providers.id, { onDelete: "cascade" }),
-  accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
-  userId: text("user_id"),
-  symbol: text("symbol").notNull(),
-  name: text("name").notNull(),
-  shares: qty("shares").notNull(),
-  avgPrice: money("avg_price").notNull(),
-  currentPrice: money("current_price").notNull(),
-  currency: text("currency"),
-  sector: text("sector"),
-  purchaseDate: text("purchase_date"),
-  exchange: text("exchange"),
-  lastRefreshedAt: integer("last_refreshed_at"),
-  /** Unix seconds; NULL means the historical series has not been backfilled yet. */
-  historyBackfilledAt: integer("history_backfilled_at"),
-  /** Failed backfill attempts, so a delisted symbol is retried a few times, not forever. */
-  historyBackfillAttempts: integer("history_backfill_attempts").notNull().default(0),
-  historyBackfillError: text("history_backfill_error"),
-}, (t) => ({
-  userIdIdx: index("holdings_user_id_idx").on(t.userId),
-  portfolioIdIdx: index("holdings_portfolio_id_idx").on(t.portfolioId),
-  providerIdIdx: index("holdings_provider_id_idx").on(t.providerId),
-  accountIdIdx: index("holdings_account_id_idx").on(t.accountId),
-}));
+export const holdings = pgTable(
+  "holdings",
+  {
+    id: text("id").primaryKey(),
+    portfolioId: text("portfolio_id").references(() => portfolios.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").references(() => providers.id, { onDelete: "cascade" }),
+    accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    userId: text("user_id"),
+    symbol: text("symbol").notNull(),
+    name: text("name").notNull(),
+    shares: qty("shares").notNull(),
+    avgPrice: money("avg_price").notNull(),
+    currentPrice: money("current_price").notNull(),
+    currency: text("currency"),
+    sector: text("sector"),
+    purchaseDate: text("purchase_date"),
+    exchange: text("exchange"),
+    lastRefreshedAt: integer("last_refreshed_at"),
+    /** Unix seconds; NULL means the historical series has not been backfilled yet. */
+    historyBackfilledAt: integer("history_backfilled_at"),
+    /** Failed backfill attempts, so a delisted symbol is retried a few times, not forever. */
+    historyBackfillAttempts: integer("history_backfill_attempts").notNull().default(0),
+    historyBackfillError: text("history_backfill_error"),
+  },
+  (t) => ({
+    userIdIdx: index("holdings_user_id_idx").on(t.userId),
+    portfolioIdIdx: index("holdings_portfolio_id_idx").on(t.portfolioId),
+    providerIdIdx: index("holdings_provider_id_idx").on(t.providerId),
+    accountIdIdx: index("holdings_account_id_idx").on(t.accountId),
+  }),
+);
 
 /**
  * `origin` separates values the app actually recorded (cron, client POST, demo
@@ -106,47 +137,67 @@ export const holdings = pgTable("holdings", {
  * be deleted and rebuilt; recorded rows are ground truth and always win on
  * conflict.
  */
-export const snapshots = pgTable("snapshots", {
-  userId: text("user_id").notNull(),
-  date: text("date").notNull(),
-  value: money("value").notNull(),
-  origin: text("origin").notNull().default("recorded"),
-}, (t) => ({ pk: primaryKey({ columns: [t.userId, t.date] }) }));
+export const snapshots = pgTable(
+  "snapshots",
+  {
+    userId: text("user_id").notNull(),
+    date: text("date").notNull(),
+    value: money("value").notNull(),
+    origin: text("origin").notNull().default("recorded"),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.userId, t.date] }) }),
+);
 
-export const portfolioSnapshots = pgTable("portfolio_snapshots", {
-  userId: text("user_id").notNull(),
-  portfolioId: text("portfolio_id").notNull().references(() => portfolios.id, { onDelete: "cascade" }),
-  date: text("date").notNull(),
-  value: money("value").notNull(),
-  origin: text("origin").notNull().default("recorded"),
-}, (t) => ({ pk: primaryKey({ columns: [t.userId, t.portfolioId, t.date] }) }));
+export const portfolioSnapshots = pgTable(
+  "portfolio_snapshots",
+  {
+    userId: text("user_id").notNull(),
+    portfolioId: text("portfolio_id")
+      .notNull()
+      .references(() => portfolios.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    value: money("value").notNull(),
+    origin: text("origin").notNull().default("recorded"),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.userId, t.portfolioId, t.date] }) }),
+);
 
-export const holdingSnapshots = pgTable("holding_snapshots", {
-  userId: text("user_id").notNull(),
-  holdingId: text("holding_id").notNull().references(() => holdings.id, { onDelete: "cascade" }),
-  date: text("date").notNull(),
-  value: money("value").notNull(),
-  origin: text("origin").notNull().default("recorded"),
-}, (t) => ({ pk: primaryKey({ columns: [t.userId, t.holdingId, t.date] }) }));
+export const holdingSnapshots = pgTable(
+  "holding_snapshots",
+  {
+    userId: text("user_id").notNull(),
+    holdingId: text("holding_id")
+      .notNull()
+      .references(() => holdings.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    value: money("value").notNull(),
+    origin: text("origin").notNull().default("recorded"),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.userId, t.holdingId, t.date] }) }),
+);
 
-export const transactions = pgTable("transactions", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  portfolioId: text("portfolio_id").references(() => portfolios.id, { onDelete: "cascade" }),
-  holdingId: text("holding_id").references(() => holdings.id, { onDelete: "set null" }),
-  symbol: text("symbol").notNull(),
-  name: text("name"),
-  type: text("type").notNull(),
-  shares: qty("shares").notNull(),
-  price: money("price").notNull(),
-  date: text("date").notNull(),
-  note: text("note"),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({
-  userIdIdx: index("transactions_user_id_idx").on(t.userId),
-  portfolioIdIdx: index("transactions_portfolio_id_idx").on(t.portfolioId),
-  holdingIdIdx: index("transactions_holding_id_idx").on(t.holdingId),
-}));
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    portfolioId: text("portfolio_id").references(() => portfolios.id, { onDelete: "cascade" }),
+    holdingId: text("holding_id").references(() => holdings.id, { onDelete: "set null" }),
+    symbol: text("symbol").notNull(),
+    name: text("name"),
+    type: text("type").notNull(),
+    shares: qty("shares").notNull(),
+    price: money("price").notNull(),
+    date: text("date").notNull(),
+    note: text("note"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({
+    userIdIdx: index("transactions_user_id_idx").on(t.userId),
+    portfolioIdIdx: index("transactions_portfolio_id_idx").on(t.portfolioId),
+    holdingIdIdx: index("transactions_holding_id_idx").on(t.holdingId),
+  }),
+);
 
 /**
  * Named retirement plan profiles. A user can keep several what-if profiles
@@ -158,60 +209,78 @@ export const transactions = pgTable("transactions", {
  * the ruleset), so a tax-year rollover never needs a migration and no derived
  * £ figure can go stale in a row.
  */
-export const retirementPlanProfiles = pgTable("retirement_plans", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  name: text("name").notNull(),
-  isActive: integer("is_active").notNull().default(0),
-  sortOrder: integer("sort_order").notNull().default(0),
-  currentAge: integer("current_age").notNull(),
-  retireAge: integer("retire_age").notNull(),
-  planToAge: integer("plan_to_age").notNull(),
-  monthlyContribution: money("monthly_contribution").notNull(),
-  growthRate: money("growth_rate").notNull(),
-  inflationRate: money("inflation_rate").notNull(),
-  withdrawalRate: money("withdrawal_rate").notNull().default(0.04),
-  targetIncomeMonthly: money("target_income_monthly"),
-  includeStatePension: integer("include_state_pension").notNull().default(1),
-  statePensionMonthly: money("state_pension_monthly"),
-  rulesetVersion: text("ruleset_version").notNull(),
-  createdAt: integer("created_at").notNull(),
-  updatedAt: integer("updated_at").notNull(),
-}, (t) => ({ userIdIdx: index("retirement_plans_user_id_idx").on(t.userId) }));
+export const retirementPlanProfiles = pgTable(
+  "retirement_plans",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    isActive: integer("is_active").notNull().default(0),
+    sortOrder: integer("sort_order").notNull().default(0),
+    currentAge: integer("current_age").notNull(),
+    retireAge: integer("retire_age").notNull(),
+    planToAge: integer("plan_to_age").notNull(),
+    monthlyContribution: money("monthly_contribution").notNull(),
+    growthRate: money("growth_rate").notNull(),
+    inflationRate: money("inflation_rate").notNull(),
+    withdrawalRate: money("withdrawal_rate").notNull().default(0.04),
+    targetIncomeMonthly: money("target_income_monthly"),
+    includeStatePension: integer("include_state_pension").notNull().default(1),
+    statePensionMonthly: money("state_pension_monthly"),
+    rulesetVersion: text("ruleset_version").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => ({ userIdIdx: index("retirement_plans_user_id_idx").on(t.userId) }),
+);
 
-export const watchlistItems = pgTable("watchlist_items", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  symbol: text("symbol").notNull(),
-  name: text("name").notNull(),
-  exchange: text("exchange"),
-  currency: text("currency"),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({ userSymbolUnique: uniqueIndex("watchlist_items_user_symbol_unique").on(t.userId, t.symbol) }));
+export const watchlistItems = pgTable(
+  "watchlist_items",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    symbol: text("symbol").notNull(),
+    name: text("name").notNull(),
+    exchange: text("exchange"),
+    currency: text("currency"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({
+    userSymbolUnique: uniqueIndex("watchlist_items_user_symbol_unique").on(t.userId, t.symbol),
+  }),
+);
 
-export const goals = pgTable("goals", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  name: text("name").notNull(),
-  targetValue: money("target_value").notNull(),
-  targetDate: text("target_date").notNull(),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({ userIdIdx: index("goals_user_id_idx").on(t.userId) }));
+export const goals = pgTable(
+  "goals",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    targetValue: money("target_value").notNull(),
+    targetDate: text("target_date").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({ userIdIdx: index("goals_user_id_idx").on(t.userId) }),
+);
 
 /**
  * User-built dashboards. `widgets` is an ordered, validated layout (see
  * lib/dashboards.ts); it is JSON rather than a child table because a layout is
  * always read and written as one unit and never queried by widget.
  */
-export const dashboards = pgTable("dashboards", {
-  id: text("id").primaryKey(),
-  userId: text("user_id").notNull(),
-  name: text("name").notNull(),
-  color: text("color"),
-  widgets: jsonb("widgets").$type<DashboardWidget[]>().notNull(),
-  sortOrder: integer("sort_order"),
-  createdAt: integer("created_at").notNull(),
-}, (t) => ({ userIdIdx: index("dashboards_user_id_idx").on(t.userId) }));
+export const dashboards = pgTable(
+  "dashboards",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    color: text("color"),
+    widgets: jsonb("widgets").$type<DashboardWidget[]>().notNull(),
+    sortOrder: integer("sort_order"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => ({ userIdIdx: index("dashboards_user_id_idx").on(t.userId) }),
+);
 
 /**
  * Daily closes for the market benchmarks the performance chart compares
@@ -220,18 +289,26 @@ export const dashboards = pgTable("dashboards", {
  * user has. `price` is the raw exchange close (no dividends), matching the
  * "price only" note on the chart.
  */
-export const benchmarkDaily = pgTable("benchmark_daily", {
-  symbol: text("symbol").notNull(),
-  date: text("date").notNull(),
-  price: money("price").notNull(),
-  currency: text("currency"),
-  updatedAt: integer("updated_at").notNull(),
-}, (t) => ({ pk: primaryKey({ columns: [t.symbol, t.date] }) }));
+export const benchmarkDaily = pgTable(
+  "benchmark_daily",
+  {
+    symbol: text("symbol").notNull(),
+    date: text("date").notNull(),
+    price: money("price").notNull(),
+    currency: text("currency"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.symbol, t.date] }) }),
+);
 
-export const quoteDaily = pgTable("quote_daily", {
-  symbol: text("symbol").notNull(),
-  date: text("date").notNull(),
-  price: money("price").notNull(),
-  currency: text("currency"),
-  updatedAt: integer("updated_at").notNull(),
-}, (t) => ({ pk: primaryKey({ columns: [t.symbol, t.date] }) }));
+export const quoteDaily = pgTable(
+  "quote_daily",
+  {
+    symbol: text("symbol").notNull(),
+    date: text("date").notNull(),
+    price: money("price").notNull(),
+    currency: text("currency"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.symbol, t.date] }) }),
+);

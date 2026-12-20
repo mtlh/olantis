@@ -48,13 +48,28 @@ function matchesFilter(item: WatchItem, query: string) {
   return item.symbol.toLowerCase().includes(needle) || item.name.toLowerCase().includes(needle);
 }
 
-export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
+export function WatchlistSidebarPanel({
+  query,
+  onClearQuery,
+  rail = false,
+}: {
   /** Search text from the shared sidebar search slot. */
   query: string;
   onClearQuery: () => void;
   rail?: boolean;
 }) {
-  const { items: storedItems, hiddenIds, loading, saving, removingId, error, quotes, range, charts, stats } = useWatchlistState();
+  const {
+    items: storedItems,
+    hiddenIds,
+    loading,
+    saving,
+    removingId,
+    error,
+    quotes,
+    range,
+    charts,
+    stats,
+  } = useWatchlistState();
   const palette = usePalette();
   const items = storedItems ?? EMPTY_ITEMS;
   const [symbolQuery, setSymbolQuery] = useState("");
@@ -70,12 +85,13 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
   const alert = formError || error;
   const itemsKey = items.map((item) => item.id).join("|");
   // Stats are only valid for the same items and chart range they were fetched for.
-  const statsCurrent = charts !== null && charts.range === range && charts.ids === itemsKey;
+  const statsCurrent = charts?.range === range && charts.ids === itemsKey;
   // Only confirm an add while the symbol is still in the list, so removing
   // it from the page clears the panel's success note too.
-  const message = addedSymbol && items.some((item) => item.symbol === addedSymbol)
-    ? `${addedSymbol} added to your watchlist.`
-    : "";
+  const message =
+    addedSymbol && items.some((item) => item.symbol === addedSymbol)
+      ? `${addedSymbol} added to your watchlist.`
+      : "";
 
   const runSearch = async (event: FormEvent) => {
     event.preventDefault();
@@ -91,8 +107,11 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
       const existing = new Set(items.map((item) => item.symbol.toUpperCase()));
       const matches = Array.isArray(data)
         ? (data as SearchResult[])
-          .filter((result) => typeof result.symbol === "string" && !existing.has(result.symbol.toUpperCase()))
-          .slice(0, 5)
+            .filter(
+              (result) =>
+                typeof result.symbol === "string" && !existing.has(result.symbol.toUpperCase()),
+            )
+            .slice(0, 5)
         : [];
       setResults(matches);
       if (matches.length === 0) setFormError(`No new symbols found for “${q}”.`);
@@ -136,7 +155,13 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
               onClick={() => toggleWatchlistVisibility(item.id)}
             >
               <span className={cn("transition-opacity", !visible && "opacity-35")}>
-                <BrandIcon symbol={item.symbol} name={item.name} exchange={item.exchange ?? undefined} currency={item.currency ?? undefined} size={20} />
+                <BrandIcon
+                  symbol={item.symbol}
+                  name={item.name}
+                  exchange={item.exchange ?? undefined}
+                  currency={item.currency ?? undefined}
+                  size={20}
+                />
               </span>
             </PanelRailButton>
           );
@@ -147,13 +172,12 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
 
   return (
     <div>
-      <PanelTop
-        title="Watchlist"
-        meta={items.length > 0 ? `${shownCount} on chart` : undefined}
-      />
+      <PanelTop title="Watchlist" meta={items.length > 0 ? `${shownCount} on chart` : undefined} />
 
       <form
-        onSubmit={(event) => { void runSearch(event); }}
+        onSubmit={(event) => {
+          void runSearch(event);
+        }}
         className="mb-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2"
       >
         <div className="flex items-center gap-1.5">
@@ -168,7 +192,12 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
             autoComplete="off"
             className="h-8 min-w-0 flex-1 border-white/10 bg-white/[0.04] text-xs"
           />
-          <Button type="submit" size="sm" disabled={!symbolQuery.trim() || searching} className="shrink-0">
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!symbolQuery.trim() || searching}
+            className="shrink-0"
+          >
             {searching ? "Finding…" : "Find"}
           </Button>
         </div>
@@ -179,12 +208,22 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
                 key={`${result.symbol}:${result.exchange ?? ""}`}
                 type="button"
                 disabled={saving}
-                onClick={() => { void add(result); }}
+                onClick={() => {
+                  void add(result);
+                }}
                 className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-50"
               >
-                <BrandIcon symbol={result.symbol} name={result.name} exchange={result.exchange} currency={result.currency} size={22} />
+                <BrandIcon
+                  symbol={result.symbol}
+                  name={result.name}
+                  exchange={result.exchange}
+                  currency={result.currency}
+                  size={22}
+                />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-medium text-white">{result.symbol}</span>
+                  <span className="block truncate text-[11px] font-medium text-white">
+                    {result.symbol}
+                  </span>
                   <span className="block truncate text-[9px] text-zinc-500">{result.name}</span>
                 </span>
                 {result.price != null && (
@@ -197,19 +236,41 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
             ))}
           </div>
         )}
-        {alert && <p role="alert" className="mt-1.5 px-1 text-[10px] leading-snug text-amber-300">{alert}</p>}
+        {alert && (
+          <p role="alert" className="mt-1.5 px-1 text-[10px] leading-snug text-amber-300">
+            {alert}
+          </p>
+        )}
       </form>
 
-      {message && <p role="status" className="mb-2 px-1 text-[10px] text-emerald-300">{message}</p>}
+      {message && (
+        <p role="status" className="mb-2 px-1 text-[10px] text-emerald-300">
+          {message}
+        </p>
+      )}
 
-      <PanelSection first label="All symbols" meta={items.length > 0 ? `${shownCount} shown` : undefined}>
+      <PanelSection
+        first
+        label="All symbols"
+        meta={items.length > 0 ? `${shownCount} shown` : undefined}
+      >
         {isLoading ? (
           <PanelSkeleton rows={3} />
         ) : loadFailed ? (
           <PanelEmpty
             title="Watchlist unavailable"
             description={error || "Could not load your watchlist."}
-            action={<Button variant="ghost" size="sm" onClick={() => { void loadWatchlist(true); }}>Try again</Button>}
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void loadWatchlist(true);
+                }}
+              >
+                Try again
+              </Button>
+            }
           />
         ) : items.length === 0 ? (
           <PanelEmpty
@@ -220,7 +281,11 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
           <PanelEmpty
             title={`No matches for “${query.trim()}”`}
             description="Try another ticker or company name."
-            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+            action={
+              <Button variant="ghost" size="sm" onClick={onClearQuery}>
+                Clear search
+              </Button>
+            }
           />
         ) : (
           visibleItems.map((item) => {
@@ -238,7 +303,10 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
                   aria-checked={visible}
                   aria-label={`${item.symbol} on chart`}
                   onClick={() => toggleWatchlistVisibility(item.id)}
-                  className={cn("min-w-0 flex-1 gap-2 pr-1.5", !visible && "opacity-55 hover:opacity-100")}
+                  className={cn(
+                    "min-w-0 flex-1 gap-2 pr-1.5",
+                    !visible && "opacity-55 hover:opacity-100",
+                  )}
                 >
                   <span
                     aria-hidden="true"
@@ -249,18 +317,35 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
                     }}
                   />
                   <span className="shrink-0">
-                    <BrandIcon symbol={item.symbol} name={item.name} exchange={item.exchange ?? undefined} currency={item.currency ?? undefined} size={22} />
+                    <BrandIcon
+                      symbol={item.symbol}
+                      name={item.name}
+                      exchange={item.exchange ?? undefined}
+                      currency={item.currency ?? undefined}
+                      size={22}
+                    />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate text-xs font-medium", visible ? "text-zinc-200" : "text-zinc-400")}>
+                    <span
+                      className={cn(
+                        "block truncate text-xs font-medium",
+                        visible ? "text-zinc-200" : "text-zinc-400",
+                      )}
+                    >
                       {item.name || item.symbol}
                     </span>
                     <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
-                      {item.symbol}{item.exchange ? ` · ${item.exchange}` : ""}
+                      {item.symbol}
+                      {item.exchange ? ` · ${item.exchange}` : ""}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className={cn("block text-[11px] font-medium tabular-nums", visible ? "text-zinc-200" : "text-zinc-400")}>
+                    <span
+                      className={cn(
+                        "block text-[11px] font-medium tabular-nums",
+                        visible ? "text-zinc-200" : "text-zinc-400",
+                      )}
+                    >
                       {price != null ? fmtPrice(price, quote?.currency ?? item.currency) : "—"}
                     </span>
                     <span
@@ -277,7 +362,9 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
                 </PanelRowButton>
                 <button
                   type="button"
-                  onClick={() => { void removeWatchlistItem(item.id); }}
+                  onClick={() => {
+                    void removeWatchlistItem(item.id);
+                  }}
                   disabled={removingId === item.id}
                   aria-label={`Remove ${item.symbol}`}
                   title="Remove from watchlist"
@@ -292,7 +379,8 @@ export function WatchlistSidebarPanel({ query, onClearQuery, rail = false }: {
       </PanelSection>
 
       <PanelNote>
-        Click a symbol to show or hide it on the chart. Prices and change follow the chart range; remove symbols with the bin.
+        Click a symbol to show or hide it on the chart. Prices and change follow the chart range;
+        remove symbols with the bin.
       </PanelNote>
     </div>
   );

@@ -16,7 +16,12 @@ export const maxDuration = 60;
 async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const limited = rateLimited(req, { scope: "snapshots:backfill", limit: 6, windowMs: 60_000, key: userId });
+  const limited = rateLimited(req, {
+    scope: "snapshots:backfill",
+    limit: 6,
+    windowMs: 60_000,
+    key: userId,
+  });
   if (limited) return limited;
 
   let body: { limit?: unknown } = {};
@@ -26,14 +31,13 @@ async function POST_unwrapped(req: Request) {
     // An empty body is the normal client call.
   }
   const requested = Number(body.limit);
-  const limit = Number.isFinite(requested) ? Math.min(24, Math.max(1, Math.floor(requested))) : undefined;
+  const limit = Number.isFinite(requested)
+    ? Math.min(24, Math.max(1, Math.floor(requested)))
+    : undefined;
 
   try {
     const summary = await backfillUserHistory(userId, { limit });
-    return Response.json(
-      { ok: true, ...summary },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return Response.json({ ok: true, ...summary }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return serverError("snapshots:backfill", error, {
       message: "History backfill failed",

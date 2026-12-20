@@ -24,10 +24,16 @@ function validName(name: unknown): string | null {
 async function POST_unwrapped(req: Request) {
   const userId = await getUserId();
   if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await req.json()) as { name?: string; id?: string; color?: string | null; icon?: string | null };
+  const body = (await req.json()) as {
+    name?: string;
+    id?: string;
+    color?: string | null;
+    icon?: string | null;
+  };
   const { name, id, color, icon } = body;
   const colorValue = normalizeColor(color);
-  if (color !== undefined && colorValue === undefined) return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
+  if (color !== undefined && colorValue === undefined)
+    return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
   const iconId = normalizeEntityIcon(icon);
   if (icon && !iconId) return Response.json({ error: "unknown icon" }, { status: 400 });
   const db = getDb();
@@ -43,15 +49,29 @@ async function POST_unwrapped(req: Request) {
     // One statement covers ownership and the write: an empty RETURNING means
     // the id does not exist or belongs to another user.
     const updated = Object.keys(set).length
-      ? await db.update(accounts).set(set).where(and(eq(accounts.id, id), eq(accounts.userId, userId))).returning({ id: accounts.id })
-      : await db.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
+      ? await db
+          .update(accounts)
+          .set(set)
+          .where(and(eq(accounts.id, id), eq(accounts.userId, userId)))
+          .returning({ id: accounts.id })
+      : await db
+          .select({ id: accounts.id })
+          .from(accounts)
+          .where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
     if (!updated.length) return Response.json({ error: "not found" }, { status: 404 });
     return Response.json({ id });
   }
   const n = validName(name);
   if (!n) return Response.json({ error: "name must be 2-64 characters" }, { status: 400 });
   const nid = crypto.randomUUID();
-  await db.insert(accounts).values({ id: nid, userId, name: n, color: colorValue ?? null, icon: iconId, createdAt: Math.floor(Date.now() / 1000) });
+  await db.insert(accounts).values({
+    id: nid,
+    userId,
+    name: n,
+    color: colorValue ?? null,
+    icon: iconId,
+    createdAt: Math.floor(Date.now() / 1000),
+  });
   return Response.json({ id: nid });
 }
 
@@ -62,7 +82,10 @@ async function DELETE_unwrapped(req: Request) {
   const id = searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const db = getDb();
-  const deleted = await db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.userId, userId))).returning({ id: accounts.id });
+  const deleted = await db
+    .delete(accounts)
+    .where(and(eq(accounts.id, id), eq(accounts.userId, userId)))
+    .returning({ id: accounts.id });
   if (!deleted.length) return Response.json({ error: "not found" }, { status: 404 });
   return Response.json({ ok: true });
 }

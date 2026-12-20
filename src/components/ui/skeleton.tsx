@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -7,7 +7,7 @@ function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
       className={cn("animate-pulse rounded-md bg-muted", className)}
       {...props}
     />
-  )
+  );
 }
 
 /** Phrasing-content skeleton for text lines inside headings, paragraphs and spans. */
@@ -18,7 +18,7 @@ function InlineSkeleton({ className, ...props }: React.ComponentProps<"span">) {
       className={cn("inline-block animate-pulse rounded-md bg-muted", className)}
       {...props}
     />
-  )
+  );
 }
 
-export { Skeleton, InlineSkeleton }
+export { Skeleton, InlineSkeleton };

@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   buildDemoHistory,
   buildDemoHistoryFromSeries,
   dailyDates,
+  demoBootstrapRepairMode,
   demoEntryPrice,
   demoHistoryIncomplete,
   demoHistoryNeedsDailyRebuild,
   demoHistoryNeedsRebuild,
+  partitionDemoHistorySeries,
   marketFactor,
   marketPathFactor,
   predefinedSeries,
@@ -93,7 +96,16 @@ test("buildDemoHistory converts quoted currencies at the supplied rates", () => 
   const dates = dailyDates(DEMO_HISTORY_YEARS, NOW);
   const rows = buildDemoHistory(
     "demo:s_fx",
-    [{ id: "h1", symbol: "AAPL", shares: 2, currentPrice: 100, portfolioId: "p1", currency: "USD" }],
+    [
+      {
+        id: "h1",
+        symbol: "AAPL",
+        shares: 2,
+        currentPrice: 100,
+        portfolioId: "p1",
+        currency: "USD",
+      },
+    ],
     dates,
     { USD: 0.5 },
   );
@@ -128,13 +140,92 @@ test("demoHistoryNeedsDailyRebuild flags weekly-seeded tenants only", () => {
   assert.equal(demoHistoryNeedsDailyRebuild(dailyDates(DEMO_HISTORY_YEARS, NOW).length), false);
 });
 
+test("demoBootstrapRepairMode only blocks sparse or incomplete histories", () => {
+  const holdings = [
+    { id: "h1", historyBackfilledAt: 100 },
+    { id: "h2", historyBackfilledAt: 100 },
+  ];
+  const complete = new Map([
+    ["h1", DEMO_HISTORY_MIN_POINTS],
+    ["h2", DEMO_HISTORY_MIN_POINTS],
+  ]);
+  const dailyPoints = DEMO_HISTORY_MIN_DAILY_POINTS;
+
+  assert.equal(
+    demoBootstrapRepairMode({
+      totalPoints: dailyPoints,
+      holdings,
+      holdingPoints: complete,
+      hasPlaceholders: false,
+    }),
+    "none",
+  );
+
+  // A seed whose live quote timed out still has the complete daily series but
+  // a null completion marker / fallback prices: refresh it after the response.
+  assert.equal(
+    demoBootstrapRepairMode({
+      totalPoints: dailyPoints,
+      holdings: [
+        { id: "h1", historyBackfilledAt: 100 },
+        { id: "h2", historyBackfilledAt: null },
+      ],
+      holdingPoints: complete,
+      hasPlaceholders: true,
+    }),
+    "background",
+  );
+  assert.equal(
+    demoBootstrapRepairMode({
+      totalPoints: dailyPoints,
+      holdings,
+      holdingPoints: complete,
+      hasPlaceholders: true,
+    }),
+    "background",
+  );
+
+  assert.equal(
+    demoBootstrapRepairMode({
+      totalPoints: dailyPoints - 1,
+      holdings,
+      holdingPoints: complete,
+      hasPlaceholders: false,
+    }),
+    "blocking",
+  );
+  const partial = new Map(complete);
+  partial.set("h2", DEMO_HISTORY_MIN_POINTS - 1);
+  assert.equal(
+    demoBootstrapRepairMode({
+      totalPoints: dailyPoints,
+      holdings,
+      holdingPoints: partial,
+      hasPlaceholders: false,
+    }),
+    "blocking",
+  );
+});
+
+test("bootstrap keeps complete demo repairs off the render path", () => {
+  const source = readFileSync(new URL("../src/lib/bootstrap.ts", import.meta.url), "utf8");
+  assert.match(source, /demoBootstrapRepairMode\(\{/);
+  assert.match(source, /if \(repairMode === "blocking"\)/);
+  assert.match(source, /after\(run\)/);
+});
+
 /** Daily closes over the demo window, shaped like the stored benchmark series. */
-function marketPath(dates: readonly string[], growth: number): Array<{ date: string; value: number }> {
+function marketPath(
+  dates: readonly string[],
+  growth: number,
+): Array<{ date: string; value: number }> {
   const start = Date.parse(`${dates[0]}T00:00:00Z`);
-  return dates.map((date, i) => ({
-    date,
-    value: 100 * (1 + (growth - 1) * (i / (dates.length - 1))),
-  })).concat([{ date: new Date(start - 86400000).toISOString().slice(0, 10), value: 100 }]);
+  return dates
+    .map((date, i) => ({
+      date,
+      value: 100 * (1 + (growth - 1) * (i / (dates.length - 1))),
+    }))
+    .concat([{ date: new Date(start - 86400000).toISOString().slice(0, 10), value: 100 }]);
 }
 
 test("marketPathFactor normalises the series to end at 1 and carries weekends forward", () => {
@@ -184,7 +275,10 @@ test("buildDemoHistory follows the market path so the benchmark comparison holds
       // Same market trend within the deterministic per-holding edge.
       const ratio = values[i] / values[values.length - 1];
       const marketRatio = path[i].value / finalMarket;
-      assert.ok(Math.abs(ratio / marketRatio - 1) < 0.15, `holding drifted ${(ratio / marketRatio - 1).toFixed(3)} from the market`);
+      assert.ok(
+        Math.abs(ratio / marketRatio - 1) < 0.15,
+        `holding drifted ${(ratio / marketRatio - 1).toFixed(3)} from the market`,
+      );
     }
   }
 });
@@ -203,19 +297,28 @@ test("demoEntryPrice takes the first close on or after the purchase date", () =>
 test("buildDemoHistoryFromSeries derives totals from per-holding series", () => {
   const now = new Date("2026-12-17T12:00:00Z");
   const seriesByHolding = new Map([
-    ["h1", [
-      { date: "2026-12-15", value: 100 },
-      { date: "2026-12-16", value: 120 },
-      { date: "2026-12-17", value: 130 },
-    ]],
-    ["h2", [
-      { date: "2026-12-16", value: 50 },
-      { date: "2026-12-17", value: 55 },
-    ]],
+    [
+      "h1",
+      [
+        { date: "2026-12-15", value: 100 },
+        { date: "2026-12-16", value: 120 },
+        { date: "2026-12-17", value: 130 },
+      ],
+    ],
+    [
+      "h2",
+      [
+        { date: "2026-12-16", value: 50 },
+        { date: "2026-12-17", value: 55 },
+      ],
+    ],
   ]);
   const rows = buildDemoHistoryFromSeries(
     "demo:s_test",
-    [{ id: "h1", portfolioId: "p1" }, { id: "h2", portfolioId: "p1" }],
+    [
+      { id: "h1", portfolioId: "p1" },
+      { id: "h2", portfolioId: "p1" },
+    ],
     seriesByHolding,
     now,
   );
@@ -225,7 +328,10 @@ test("buildDemoHistoryFromSeries derives totals from per-holding series", () => 
     { userId: "demo:s_test", date: "2026-12-16", value: 170 },
     { userId: "demo:s_test", date: "2026-12-17", value: 185 },
   ]);
-  assert.deepEqual(rows.portfolioRows, rows.snapshotRows.map((row) => ({ ...row, portfolioId: "p1" })));
+  assert.deepEqual(
+    rows.portfolioRows,
+    rows.snapshotRows.map((row) => ({ ...row, portfolioId: "p1" })),
+  );
 });
 
 test("buildDemoHistoryFromSeries keeps the purchase-date point on older series", () => {
@@ -234,11 +340,14 @@ test("buildDemoHistoryFromSeries keeps the purchase-date point on older series",
     "demo:s_test",
     [{ id: "h1", portfolioId: "p1" }],
     new Map([
-      ["h1", [
-        { date: "2024-05-20", value: 597 },
-        { date: "2024-05-24", value: 667 },
-        { date: "2026-12-17", value: 854 },
-      ]],
+      [
+        "h1",
+        [
+          { date: "2024-05-20", value: 597 },
+          { date: "2024-05-24", value: 667 },
+          { date: "2026-12-17", value: 854 },
+        ],
+      ],
     ]),
     now,
   );
@@ -254,16 +363,64 @@ test("buildDemoHistoryFromSeries keeps daily points across the older chart windo
     "demo:s_test",
     [{ id: "h1", portfolioId: "p1" }],
     new Map([
-      ["h1", [
-        { date: "2024-05-20", value: 597 },
-        { date: "2024-05-21", value: 605 },
-        { date: "2024-05-22", value: 612 },
-      ]],
+      [
+        "h1",
+        [
+          { date: "2024-05-20", value: 597 },
+          { date: "2024-05-21", value: 605 },
+          { date: "2024-05-22", value: 612 },
+        ],
+      ],
     ]),
     now,
   );
-  assert.deepEqual(rows.holdingRows.map((row) => row.date), ["2024-05-20", "2024-05-21", "2024-05-22"]);
-  assert.deepEqual(rows.snapshotRows.map((row) => row.date), ["2024-05-20", "2024-05-21", "2024-05-22"]);
+  assert.deepEqual(
+    rows.holdingRows.map((row) => row.date),
+    ["2024-05-20", "2024-05-21", "2024-05-22"],
+  );
+  assert.deepEqual(
+    rows.snapshotRows.map((row) => row.date),
+    ["2024-05-20", "2024-05-21", "2024-05-22"],
+  );
+});
+
+test("partitionDemoHistorySeries reuses complete holdings and fetches only missing ones", () => {
+  const rows = [
+    { id: "h1", historyBackfilledAt: 100 },
+    { id: "h2", historyBackfilledAt: 100 },
+    { id: "h3", historyBackfilledAt: null },
+    { id: "h4", historyBackfilledAt: 100 },
+  ];
+  const previous = new Map([
+    [
+      "h1",
+      [
+        { date: "2026-12-16", value: 100 },
+        { date: "2026-12-17", value: 110 },
+      ],
+    ],
+    ["h2", []],
+    ["h3", [{ date: "2026-12-17", value: 50 }]],
+  ]);
+  const partial = partitionDemoHistorySeries(rows, previous, false);
+  assert.deepEqual([...partial.reusable.keys()], ["h1"]);
+  assert.deepEqual(
+    partial.toFetch.map((row) => row.id),
+    ["h2", "h3", "h4"],
+  );
+  assert.deepEqual(partial.reusable.get("h1"), previous.get("h1"));
+  assert.notEqual(partial.reusable.get("h1"), previous.get("h1"));
+
+  const forced = partitionDemoHistorySeries(rows, previous, true);
+  assert.equal(forced.reusable.size, 0);
+  assert.deepEqual(
+    forced.toFetch.map((row) => row.id),
+    ["h1", "h2", "h3", "h4"],
+  );
+
+  const none = partitionDemoHistorySeries(rows, undefined, false);
+  assert.equal(none.reusable.size, 0);
+  assert.equal(none.toFetch.length, rows.length);
 });
 
 test("demoHistoryNeedsRebuild rebuilds fabricated and rebase-gapped series", () => {
@@ -273,7 +430,10 @@ test("demoHistoryNeedsRebuild rebuilds fabricated and rebase-gapped series", () 
   assert.equal(demoHistoryNeedsRebuild(shaped, path), false);
 
   // A series built by the old fabricated seed gains ~14% while the market gains 53%.
-  const fabricated = shaped.map((row, i) => ({ date: row.date, value: 30000 * (1 + 0.14 * (i / (shaped.length - 1))) }));
+  const fabricated = shaped.map((row, i) => ({
+    date: row.date,
+    value: 30000 * (1 + 0.14 * (i / (shaped.length - 1))),
+  }));
   assert.equal(demoHistoryNeedsRebuild(fabricated, path), true);
 
   // Without a market path only the rebase step is checked.

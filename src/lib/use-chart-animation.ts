@@ -25,6 +25,10 @@ function readReducedMotion() {
  * static, and so does everything for users who asked for reduced motion.
  */
 export function useChartAnimation(rowCount: number) {
-  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    readReducedMotion,
+    () => false,
+  );
   return rowCount <= ANIMATION_ROW_LIMIT && !reducedMotion;
 }

@@ -84,8 +84,8 @@
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --ring: oklch(0.708 0 0);
-  --glass: rgba(255,255,255,0.07);
-  --glass-border: rgba(255,255,255,0.09);
+  --glass: rgba(255, 255, 255, 0.07);
+  --glass-border: rgba(255, 255, 255, 0.09);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -112,17 +112,22 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 }
-* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
-html { background: #050507; }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+html {
+  background: #050507;
+}
 body {
   /* The desktop title bar (electron/shell.css) sits flush above the page, so
      the base colour has to dominate the first rows and the glows have to ease
      in below it. Without this the top radial glow is at full strength on the
      very first painted row, meeting the title bar in a hard horizontal edge. */
-  background: linear-gradient(180deg, #050507 0, rgba(5,5,7,0) 160px),
-              radial-gradient(1200px 600px at 20% -10%, rgba(255,255,255,0.06), transparent 60%),
-              radial-gradient(900px 500px at 90% 10%, rgba(255,255,255,0.04), transparent 60%),
-              #050507;
+  background:
+    linear-gradient(180deg, #050507 0, rgba(5, 5, 7, 0) 160px),
+    radial-gradient(1200px 600px at 20% -10%, rgba(255, 255, 255, 0.06), transparent 60%),
+    radial-gradient(900px 500px at 90% 10%, rgba(255, 255, 255, 0.04), transparent 60%), #050507;
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 .glass {
@@ -132,11 +137,13 @@ body {
   border: 1px solid var(--glass-border);
 }
 .glass-card {
-  background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.04));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.04));
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255,255,255,0.08);
-  box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* Landing entrance motion, inlined so the hero does not need the full
@@ -154,10 +161,16 @@ body {
    1.8s after first paint, inside the window Total Blocking Time measures.
    The line is drawn on arrival instead. */
 @keyframes rise {
-  from { transform: translateY(14px); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(14px);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
-.rise { animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.rise {
+  animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
 /* Contextual sidebar swap: the fixed search header stays put while only the
    panel body remounts with a quick fade + 4px rise. The dock's active pill
@@ -165,10 +178,18 @@ body {
    Only compositor properties animate; the global prefers-reduced-motion rule
    below collapses it to an instant swap. */
 @keyframes space-panel-in {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
-.space-panel-enter { animation: space-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.space-panel-enter {
+  animation: space-panel-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
 /* Main workspace swap: a calmer sibling of the sidebar entrance. The larger
    canvas settles a touch slower (280ms, long-tail ease-out), travels less
@@ -176,10 +197,18 @@ body {
    on a tab switch. Dashboard opts in only after the first swap so initial load
    stays fully paint-eligible for LCP. Compositor properties only. */
 @keyframes content-view-in {
-  from { opacity: 0.5; transform: translate3d(0, 3px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from {
+    opacity: 0.5;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
-.content-panel-enter { animation: content-view-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.content-panel-enter {
+  animation: content-view-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 /* Deployment-update panel (DeploymentUpdateBanner). Plain CSS rather than
    utilities because the banner mounts from the root layout: the landing entry
@@ -189,8 +218,14 @@ body {
    positioning below is only the no-sidebar fallback (bottom-left); dashboard
    pages anchor the same panel to the sidebar's refresh control instead. */
 @keyframes update-banner-in {
-  from { transform: translateY(8px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 .update-banner {
   position: fixed;
@@ -214,10 +249,30 @@ body {
   justify-content: space-between;
   gap: 0.5rem;
 }
-.update-banner__title { margin: 0; font-size: 0.875rem; font-weight: 500; color: #f4f4f5; }
-.update-banner__tag { flex-shrink: 0; font-size: 10px; font-variant-numeric: tabular-nums; color: #71717a; }
-.update-banner__body { margin: 0.25rem 0 0; font-size: 11px; line-height: 1rem; color: #a1a1aa; }
-.update-banner__notes-title { margin: 0.5rem 0 0; font-size: 11px; font-weight: 500; color: #e4e4e7; }
+.update-banner__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #f4f4f5;
+}
+.update-banner__tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #71717a;
+}
+.update-banner__body {
+  margin: 0.25rem 0 0;
+  font-size: 11px;
+  line-height: 1rem;
+  color: #a1a1aa;
+}
+.update-banner__notes-title {
+  margin: 0.5rem 0 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: #e4e4e7;
+}
 .update-banner__notes {
   margin: 0.25rem 0 0;
   padding: 0 0.25rem 0 1rem;
@@ -228,19 +283,42 @@ body {
   line-height: 1rem;
   color: #d4d4d8;
 }
-.update-banner__notes li { overflow-wrap: break-word; }
-.update-banner__notes li::marker { color: #71717a; }
+.update-banner__notes li {
+  overflow-wrap: break-word;
+}
+.update-banner__notes li::marker {
+  color: #71717a;
+}
 /* Changelog merged into the update panel (sidebar home): one divider inside
    the single layout, not a seam between two stacked sections. */
-.update-banner__merged { margin-top: 0.75rem; border-top: 1px solid rgba(255, 255, 255, 0.06); padding-top: 0.75rem; }
-.update-banner__actions { margin-top: 0.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.update-banner__merged {
+  margin-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 0.75rem;
+}
+.update-banner__actions {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
 @media (min-width: 640px) {
-  .update-banner { left: 1rem; right: auto; width: 26rem; max-width: calc(100vw - 2rem); }
+  .update-banner {
+    left: 1rem;
+    right: auto;
+    width: 26rem;
+    max-width: calc(100vw - 2rem);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise { animation: none; }
-  *, *::before, *::after {
+  .rise {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -303,14 +381,19 @@ body {
   html {
     @apply font-sans;
   }
-  a, button, [role="button"], input, select, textarea {
+  a,
+  button,
+  [role="button"],
+  input,
+  select,
+  textarea {
     &:focus-visible {
       outline: 2px solid var(--ring);
       outline-offset: 2px;
     }
   }
-  /* Recharts 3 puts tabIndex=0 on every chart for keyboard navigation, which
-     opts them into the browser's default focus ring: a hard box around the
+  /* Recharts 3 puts tabIndex=0 on the surface <svg> for keyboard navigation,
+     which opts it into the browser's default focus ring: a hard box around the
      plot. Draw a quieter one instead, and never on pointer focus. */
   .recharts-wrapper {
     &:focus {
@@ -319,6 +402,15 @@ body {
     &:focus-visible {
       outline: 1px solid rgba(255, 255, 255, 0.2);
       outline-offset: 2px;
+    }
+    .recharts-surface {
+      &:focus {
+        outline: none;
+      }
+      &:focus-visible {
+        outline: 1px solid rgba(255, 255, 255, 0.2);
+        outline-offset: 2px;
+      }
     }
   }
 }

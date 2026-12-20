@@ -42,9 +42,14 @@ export interface TelemetryConfig {
   };
 }
 
+export interface FlushOptions {
+  /** Wait briefly for late-ending request root spans instead of skipping them. */
+  waitForRootsMs?: number;
+}
+
 export interface TelemetryHandle {
   enabled: boolean;
-  flush: () => Promise<void>;
+  flush: (options?: FlushOptions) => Promise<void>;
   shutdown: () => Promise<void>;
 }
 
@@ -111,9 +116,184 @@ const SAFE_ATTRIBUTE_KEYS = new Set([
   "olantis.outcome",
 ]);
 
-const URL_ATTRIBUTE_KEYS = new Set(["http.url", "url.full", "url.path", "http.target", "url.origin", "http.route"]);
+const URL_ATTRIBUTE_KEYS = new Set([
+  "http.url",
+  "url.full",
+  "url.path",
+  "http.target",
+  "url.origin",
+  "http.route",
+]);
 const PATH_ONLY_ATTRIBUTE_KEYS = new Set(["http.target", "http.route", "url.path"]);
 const URL_IN_TEXT = /https?:\/\/[^\s"'<>]+/gi;
+
+export interface SpanQualityInput {
+  name: string;
+  attributes: Attributes;
+  status: { code: number };
+}
+
+// Low-value Next.js lifecycle spans that only describe cold-start/module
+// loading and framework plumbing. They add noise to hotspot rankings without
+// saying anything about route execution or upstream latency.
+// NextNodeServer.clientComponentLoading measures client chunk loading on the
+// same timeline as the route render, so keeping it double-counts the whole
+// render as self time and hides the real children in hotspot rankings.
+const DROPPED_NEXT_SPAN_TYPES = new Set([
+  "Instrumentation.register",
+  "Instrumentation.loadModule",
+  "LoadComponents.loadRouteModule",
+  "RouteModule.prepare",
+  "AppRouteRouteModule.loadUserland",
+  "NextNodeServer.findPageComponents",
+  "NextNodeServer.getLayoutOrPageModule",
+  "NextNodeServer.createComponentTree",
+  "NextNodeServer.startResponse",
+  "NextNodeServer.clientComponentLoading",
+]);
+
+const DROPPED_NEXT_SPAN_NAMES = new Set([
+  "register instrumentation",
+  "load instrumentation module",
+  "load route module",
+  "prepare route module",
+  "load app route module",
+  "resolve page components",
+  "resolve segment modules",
+  "build component tree",
+  "start response",
+  "nextnodeserver.clientcomponentloading",
+]);
+
+const SPAN_STATUS_ERROR = 2;
+
+function attributeString(attributes: Attributes, key: string): string | undefined {
+  const value = attributes[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function attributeStatus(attributes: Attributes): number | undefined {
+  for (const key of ["http.response.status_code", "http.status_code"]) {
+    const value = attributes[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return undefined;
+}
+
+function hasRoute(attributes: Attributes): boolean {
+  return (
+    attributeString(attributes, "http.route") !== undefined ||
+    attributeString(attributes, "next.route") !== undefined
+  );
+}
+
+function isFailureSpan(span: SpanQualityInput): boolean {
+  if (span.status.code === SPAN_STATUS_ERROR) return true;
+  if (span.attributes["error.type"] !== undefined) return true;
+  const status = attributeStatus(span.attributes);
+  return status !== undefined && status >= 400;
+}
+
+// Optional logo candidates and sector profiles are best-effort probes: a
+// 403/404 from one source simply falls through to the next source or to the
+// UI's monogram/static sector. Next's fetch instrumentation still marks those
+// probe fetches as ERROR spans, which used to make every missing logo and
+// every unresolved fund profile show up as a route error in pulse-trace.
+const OPTIONAL_PROBE_HOSTS = new Set([
+  "financialmodelingprep.com",
+  "companiesmarketcap.com",
+  "assets.parqet.com",
+  "www.google.com",
+  "www.vanguard.com",
+  "www.statestreet.com",
+  "www.ssga.com",
+  "www.invesco.com",
+  "www.trading212.com",
+  "a.storyblok.com",
+  "companieslogo.com",
+]);
+const OPTIONAL_YAHOO_PROFILE_PREFIX = "/v10/finance/quoteSummary/";
+const OPTIONAL_PROBE_CLIENT_ERRORS = new Set(["AbortError", "TimeoutError"]);
+
+function isOptionalProbeFailure(span: SpanQualityInput): boolean {
+  if (!isFailureSpan(span)) return false;
+  const attributes = span.attributes;
+  if (attributeString(attributes, "next.span_type") !== "AppRender.fetch") return false;
+  const status = attributeStatus(attributes);
+  // 5xx responses still indicate an unhealthy upstream and stay visible.
+  if (status !== undefined && status !== 403 && status !== 404) return false;
+  const rawUrl = attributeString(attributes, "http.url") ?? attributeString(attributes, "url.full");
+  if (!rawUrl) return false;
+  let optionalProbe = false;
+  try {
+    const url = new URL(rawUrl);
+    if (url.hostname === "query2.finance.yahoo.com") {
+      optionalProbe = url.pathname.startsWith(OPTIONAL_YAHOO_PROFILE_PREFIX);
+    } else {
+      optionalProbe = OPTIONAL_PROBE_HOSTS.has(url.hostname);
+    }
+  } catch {
+    return false;
+  }
+  if (!optionalProbe) return false;
+  if (status === 403 || status === 404) return true;
+  // Logo probes run in parallel and the route aborts the slower losers once a
+  // winner resolves; source timeouts are equally non-fatal.
+  const errorType = attributeString(attributes, "error.type");
+  return errorType !== undefined && OPTIONAL_PROBE_CLIENT_ERRORS.has(errorType);
+}
+
+/**
+ * True for Next.js bootstrap/proxy wrapper spans that are safe to omit:
+ * instrumentation/module loading, route preparation, segment resolution,
+ * middleware execution, and the route-less outer request wrapper spans.
+ * Failures are never dropped except expected optional logo/profile probe
+ * misses, so real errors stay visible in trace error rates.
+ */
+export function isLowValueSpan(span: SpanQualityInput): boolean {
+  if (isOptionalProbeFailure(span)) return true;
+  if (isFailureSpan(span)) return false;
+  const attributes = span.attributes;
+  const spanType = attributeString(attributes, "next.span_type");
+  if (spanType) {
+    if (DROPPED_NEXT_SPAN_TYPES.has(spanType)) return true;
+    if (spanType === "Middleware.execute") return true;
+    if (spanType === "Next.request" || spanType === "BaseServer.handleRequest") {
+      return !hasRoute(attributes);
+    }
+    return false;
+  }
+  const normalizedName = span.name.trim().toLowerCase();
+  if (DROPPED_NEXT_SPAN_NAMES.has(normalizedName)) return true;
+  return normalizedName.startsWith("middleware ");
+}
+
+/**
+ * Filter one complete trace's spans. A trace whose spans are all low-value
+ * proxy/bootstrap noise becomes empty and is not exported; useful spans keep
+ * their original order and parent ids (pulse-trace promotes orphans to roots).
+ */
+export function filterTraceSpans<T extends SpanQualityInput>(spans: T[]): T[] {
+  return spans.filter((span) => !isLowValueSpan(span));
+}
+
+/**
+ * Drop parent links to spans that were filtered out of the trace. Pulse-trace
+ * promotes orphaned spans to roots, but keeping dangling parent ids makes the
+ * stored JSON and waterfall views claim a parent that no longer exists.
+ */
+function spanKey(traceId: string, spanId: string): string {
+  return `${traceId}:${spanId}`;
+}
+
+function keptSpanIds(spans: ReadableSpan[]): Set<string> {
+  const ids = new Set<string>();
+  for (const span of spans) {
+    const { traceId, spanId } = span.spanContext();
+    ids.add(spanKey(traceId, spanId));
+  }
+  return ids;
+}
 
 // Next.js can load instrumentation and route modules in separate bundles, so
 // the active tracer state lives on globalThis where every copy sees it.
@@ -121,7 +301,7 @@ const TELEMETRY_STATE_KEY = Symbol.for("olantis.telemetry.state.v1");
 
 interface TelemetryState {
   runner: SpanRunner | null;
-  flush: (() => Promise<void>) | null;
+  flush: ((options?: FlushOptions) => Promise<void>) | null;
   shutdown: (() => Promise<void>) | null;
   serviceName: string;
 }
@@ -203,11 +383,12 @@ export function parseResourceAttributes(env: TelemetryEnv): Record<string, strin
   }
   const configuredName = env.OTEL_SERVICE_NAME?.trim();
   const resourceName = attributes["service.name"];
-  const serviceName = configuredName && configuredName.length > 0
-    ? configuredName
-    : resourceName && resourceName.length > 0
-      ? resourceName
-      : DEFAULT_SERVICE_NAME;
+  const serviceName =
+    configuredName && configuredName.length > 0
+      ? configuredName
+      : resourceName && resourceName.length > 0
+        ? resourceName
+        : DEFAULT_SERVICE_NAME;
   attributes["service.name"] = serviceName;
   return attributes;
 }
@@ -235,7 +416,9 @@ export function buildTelemetryConfig(env: TelemetryEnv): TelemetryConfig | null 
 
   const protocol = (env.OTEL_EXPORTER_OTLP_PROTOCOL ?? "http/json").trim().toLowerCase();
   if (protocol !== "http/json") {
-    console.warn(`[telemetry] unsupported OTLP protocol "${protocol}"; pulse-trace requires http/json. Tracing disabled.`);
+    console.warn(
+      `[telemetry] unsupported OTLP protocol "${protocol}"; pulse-trace requires http/json. Tracing disabled.`,
+    );
     return null;
   }
 
@@ -251,7 +434,11 @@ export function buildTelemetryConfig(env: TelemetryEnv): TelemetryConfig | null 
   }
 
   const resourceAttributes = parseResourceAttributes(env);
-  const compressionRaw = (env.OTEL_EXPORTER_OTLP_TRACES_COMPRESSION ?? env.OTEL_EXPORTER_OTLP_COMPRESSION ?? "none")
+  const compressionRaw = (
+    env.OTEL_EXPORTER_OTLP_TRACES_COMPRESSION ??
+    env.OTEL_EXPORTER_OTLP_COMPRESSION ??
+    "none"
+  )
     .trim()
     .toLowerCase();
   const maxQueueSize = positiveInt(env.OTEL_BSP_MAX_QUEUE_SIZE, 2048);
@@ -322,7 +509,8 @@ function sanitizeAttributeValue(key: string, value: unknown): SafeAttributeValue
     if (items.every((item): item is string => typeof item === "string")) {
       return items.map((item) => truncate(sanitizeText(item), MAX_ATTRIBUTE_LENGTH));
     }
-    if (items.every((item): item is number => typeof item === "number" && Number.isFinite(item))) return items;
+    if (items.every((item): item is number => typeof item === "number" && Number.isFinite(item)))
+      return items;
     if (items.every((item): item is boolean => typeof item === "boolean")) return items;
   }
   return undefined;
@@ -348,20 +536,39 @@ export function sanitizeSpanName(name: string): string {
   return safe || "(unnamed)";
 }
 
-export function sanitizeSpanStatus(status: { code?: number; message?: string } | undefined): { code: number } {
+export function sanitizeSpanStatus(status: { code?: number; message?: string } | undefined): {
+  code: number;
+} {
   return { code: status?.code ?? 0 };
 }
 
-export function sanitizeReadableSpan(span: ReadableSpan): ReadableSpan {
+export function sanitizeReadableSpan(
+  span: ReadableSpan,
+  knownSpanIds?: ReadonlySet<string>,
+): ReadableSpan {
+  const spanContext = span.spanContext();
+  const parentSpanContext = span.parentSpanContext;
+  const keepParent =
+    parentSpanContext === undefined ||
+    knownSpanIds === undefined ||
+    knownSpanIds.has(spanKey(spanContext.traceId, parentSpanContext.spanId));
+  const attributes = sanitizeSpanAttributes(span.attributes);
+  const httpStatus = attributeStatus(attributes);
+  // Next leaves server span status unset even for 4xx/5xx responses. Promote
+  // those so error totals and `errors=1` queries include failed routes.
+  const statusCode =
+    span.status.code === SPAN_STATUS_ERROR || (httpStatus !== undefined && httpStatus >= 400)
+      ? SPAN_STATUS_ERROR
+      : span.status.code;
   return {
     name: sanitizeSpanName(span.name),
     kind: span.kind,
-    spanContext: () => span.spanContext(),
-    parentSpanContext: span.parentSpanContext,
+    spanContext: () => spanContext,
+    parentSpanContext: keepParent ? parentSpanContext : undefined,
     startTime: span.startTime,
     endTime: span.endTime,
-    status: { code: span.status.code },
-    attributes: sanitizeSpanAttributes(span.attributes),
+    status: { code: statusCode },
+    attributes,
     // Events can carry exception messages/stack traces; links can carry
     // arbitrary attributes. Neither is needed for hotspot analysis.
     links: [],
@@ -384,7 +591,11 @@ export class PrivacySpanExporter implements SpanExporter {
   }
 
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
-    this.inner.export(spans.map(sanitizeReadableSpan), resultCallback);
+    const known = keptSpanIds(spans);
+    this.inner.export(
+      spans.map((span) => sanitizeReadableSpan(span, known)),
+      resultCallback,
+    );
   }
 
   shutdown(): Promise<void> {
@@ -416,6 +627,7 @@ class TraceGroupSpanProcessor implements SpanProcessor {
   private readonly exporter: SpanExporter;
   private readonly maxExportBatchSize: number;
   private readonly scheduledDelayMillis: number;
+  private readonly orphanFallbackMillis: number;
   private readonly rootSettleMillis = 25;
   private readonly batchDelayMillis = 25;
   private readonly recentSpans = new Map<string, ReadableSpan[]>();
@@ -432,6 +644,7 @@ class TraceGroupSpanProcessor implements SpanProcessor {
     this.exporter = exporter;
     this.maxExportBatchSize = Math.max(1, maxExportBatchSize);
     this.scheduledDelayMillis = Math.max(0, scheduledDelayMillis);
+    this.orphanFallbackMillis = Math.max(60_000, this.scheduledDelayMillis);
   }
 
   onStart(): void {
@@ -455,9 +668,7 @@ class TraceGroupSpanProcessor implements SpanProcessor {
 
     const parentSpanId = span.parentSpanContext?.spanId;
     const isRoot =
-      !parentSpanId ||
-      /^0+$/.test(parentSpanId) ||
-      parentSpanId === spanContext.spanId;
+      !parentSpanId || /^0+$/.test(parentSpanId) || parentSpanId === spanContext.spanId;
     if (isRoot && !group.rootEnded) {
       group.rootEnded = true;
       this.armGroupTimer(traceId, group, this.rootSettleMillis);
@@ -481,7 +692,13 @@ class TraceGroupSpanProcessor implements SpanProcessor {
     return this.shutdownPromise;
   }
 
-  async flushReady(): Promise<void> {
+  async flushReady(waitForRootsMs = 0): Promise<void> {
+    const deadline = Date.now() + Math.max(0, waitForRootsMs);
+    while (Date.now() < deadline) {
+      const hasUnsettledRoot = [...this.groups.values()].some((group) => !group.rootEnded);
+      if (!hasUnsettledRoot) break;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
     for (const [traceId, group] of [...this.groups]) {
       if (group.rootEnded) this.enqueueGroup(traceId);
     }
@@ -493,9 +710,22 @@ class TraceGroupSpanProcessor implements SpanProcessor {
 
   private armGroupTimer(traceId: string, group: TraceGroup, delay: number): void {
     if (group.timer) clearTimeout(group.timer);
-    const timer = setTimeout(() => this.enqueueGroup(traceId), delay);
+    const timer = setTimeout(() => this.handleGroupTimer(traceId), delay);
     timer.unref();
     group.timer = timer;
+  }
+
+  private handleGroupTimer(traceId: string): void {
+    const group = this.groups.get(traceId);
+    if (!group) return;
+    if (group.rootEnded) {
+      this.enqueueGroup(traceId);
+      return;
+    }
+    // Exporting a group whose root is still running writes a partial trace;
+    // pulse-trace ingest replaces it only if the full export also arrives.
+    // Keep only a generous fallback for genuinely rootless/remote-parent spans.
+    this.armGroupTimer(traceId, group, this.orphanFallbackMillis);
   }
 
   private remember(traceId: string, spans: ReadableSpan[]): void {
@@ -514,8 +744,10 @@ class TraceGroupSpanProcessor implements SpanProcessor {
     if (group.timer) clearTimeout(group.timer);
     this.groups.delete(traceId);
     if (!group.spans.length) return;
-    this.remember(traceId, group.spans);
-    this.addPendingGroup(group.spans);
+    const exportable = filterTraceSpans(group.spans);
+    if (!exportable.length) return;
+    this.remember(traceId, exportable);
+    this.addPendingGroup(exportable);
   }
 
   private addPendingGroup(spans: ReadableSpan[]): void {
@@ -604,15 +836,7 @@ export async function withSpan<T>(
 }
 
 async function startWithConfig(config: TelemetryConfig): Promise<TelemetryHandle> {
-  const [
-    api,
-    sdkTrace,
-    otlpHttp,
-    otlpBase,
-    resources,
-    asyncHooks,
-    core,
-  ] = await Promise.all([
+  const [api, sdkTrace, otlpHttp, otlpBase, resources, asyncHooks, core] = await Promise.all([
     import("@opentelemetry/api"),
     import("@opentelemetry/sdk-trace"),
     import("@opentelemetry/exporter-trace-otlp-http"),
@@ -639,7 +863,8 @@ async function startWithConfig(config: TelemetryConfig): Promise<TelemetryHandle
   const exporter = new OTLPTraceExporter({
     url: config.endpoint,
     headers: config.headers,
-    compression: config.compression === "gzip" ? CompressionAlgorithm.GZIP : CompressionAlgorithm.NONE,
+    compression:
+      config.compression === "gzip" ? CompressionAlgorithm.GZIP : CompressionAlgorithm.NONE,
     timeoutMillis: config.batch.exportTimeoutMillis,
   });
 
@@ -705,9 +930,9 @@ async function startWithConfig(config: TelemetryConfig): Promise<TelemetryHandle
   state.serviceName = config.serviceName;
 
   let stopped = false;
-  const flush = async () => {
+  const flush = async (options?: FlushOptions) => {
     if (stopped) return;
-    await processor.flushReady();
+    await processor.flushReady(options?.waitForRootsMs ?? 0);
   };
   const shutdown = async () => {
     if (stopped) return;
@@ -753,13 +978,16 @@ export async function startTelemetry(env: TelemetryEnv = process.env): Promise<T
   return startWithConfig(config);
 }
 
-export async function flushTelemetry(): Promise<void> {
+export async function flushTelemetry(options?: FlushOptions): Promise<void> {
   const flush = getTelemetryState().flush;
   if (!flush) return;
   try {
-    await flush();
+    await flush(options);
   } catch (error) {
-    console.warn("[telemetry] flush failed:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+    console.warn(
+      "[telemetry] flush failed:",
+      error instanceof Error ? error.message.slice(0, 200) : "unknown error",
+    );
   }
 }
 
@@ -769,6 +997,9 @@ export async function shutdownTelemetry(): Promise<void> {
   try {
     await shutdown();
   } catch (error) {
-    console.warn("[telemetry] shutdown failed:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+    console.warn(
+      "[telemetry] shutdown failed:",
+      error instanceof Error ? error.message.slice(0, 200) : "unknown error",
+    );
   }
 }

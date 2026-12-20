@@ -14,9 +14,7 @@
 import { DAILY_HISTORY_DAYS, isoWeekKey } from "./backfill-series.ts";
 import { isoDateOf } from "./format.ts";
 
-export function windowSeries<T extends { date: string; value: number }>(
-  rows: readonly T[],
-): T[] {
+export function windowSeries<T extends { date: string; value: number }>(rows: readonly T[]): T[] {
   if (rows.length === 0) return [];
 
   // Queries already return ascending series; skip the copy+sort in that common
@@ -49,9 +47,7 @@ export function windowSeries<T extends { date: string; value: number }>(
   // unordered input needs the week-key sort.
   const olderWeekly = ascending
     ? [...olderByWeek.values()]
-    : [...olderByWeek.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([, row]) => row);
+    : [...olderByWeek.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, row]) => row);
 
   const result: T[] = [...olderWeekly, ...recent];
 

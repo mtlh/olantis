@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import {
   cached,
@@ -126,6 +127,45 @@ test("withRetry never runs more than the concurrency cap at once, even for later
   assert.ok(maxInside >= 2, `expected real parallelism, saw max ${maxInside}`);
 });
 
+test("withRetry wraps the throttle queue wait in a yahoo.throttle span", () => {
+  const source = readFileSync(new URL("../src/lib/http-cache.ts", import.meta.url), "utf8");
+  assert.match(
+    source,
+    /withSpan\(\s*"yahoo\.throttle",\s*\{ "olantis\.provider": "yahoo", "olantis\.operation": "throttle" \},\s*\(\) => acquire\(\)/,
+  );
+});
+
+test("withRetry releases its throttle slot during a rate-limit backoff", async () => {
+  const limited = Object.assign(new Error("429 Too Many Requests"), { retryAfterMs: 600 });
+  const attempts = [0, 0, 0, 0];
+  let entered = 0;
+  let openGate = () => {};
+  const gate = new Promise<void>((resolve) => {
+    openGate = resolve;
+  });
+  const blockers = attempts.map((_, index) =>
+    withRetry(async () => {
+      attempts[index] += 1;
+      if (attempts[index] === 1) {
+        entered += 1;
+        if (entered === 4) openGate();
+        await gate;
+        throw limited;
+      }
+      return `retry-${index}`;
+    }, 2),
+  );
+  await gate;
+  // Let the four failing attempts enter their backoff sleep.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const started = Date.now();
+  const result = await withRetry(() => Promise.resolve("fast"), 1);
+  const elapsed = Date.now() - started;
+  assert.equal(result, "fast");
+  assert.ok(elapsed < 400, `queued call waited ${elapsed}ms behind a rate-limit backoff`);
+  assert.deepEqual(await Promise.all(blockers), ["retry-0", "retry-1", "retry-2", "retry-3"]);
+});
+
 // NOTE: this test must stay LAST in the file. It stubs Date.now() a day ahead,
 // which poisons the module-level request-spacing clock (`lastStart`) for any
 // later real-time acquire in this process.
@@ -144,7 +184,10 @@ test("cached() falls back to stale on error only when allowed and within the har
     // instead of joining the stale-ok caller's in-flight refresh.
     await new Promise((r) => setTimeout(r, 10));
     // Explicitly disallowed: the error propagates.
-    await assert.rejects(cached("quote", "t6-ERR-A", failing, { allowStaleOnError: false }), /upstream down/);
+    await assert.rejects(
+      cached("quote", "t6-ERR-A", failing, { allowStaleOnError: false }),
+      /upstream down/,
+    );
 
     // Past the 24h hard TTL the stale value must never be served.
     now = t0;

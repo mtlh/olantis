@@ -1,7 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { portfolioTint, resolveAccountColor, resolvePortfolioColor, resolveProviderColor, type PaletteColor, PALETTE } from "@/lib/colors";
+import {
+  portfolioTint,
+  resolveAccountColor,
+  resolvePortfolioColor,
+  resolveProviderColor,
+  type PaletteColor,
+  PALETTE,
+} from "@/lib/colors";
 import { holdingValueGBP, holdingsValueGBP, pctOf, type FxRates } from "@/lib/format";
 import { holdingSector } from "@/lib/sectors";
 import type { Account, Holding, Portfolio, Provider } from "@/lib/store";
@@ -73,7 +80,8 @@ export function usePortfolioAllocation({
       for (const holding of holdings) {
         const value = holdingValueGBP(holding, fxRates);
         const accountId = resolveHoldingAccountId(holding);
-        if (accountId) valuesByAccount.set(accountId, (valuesByAccount.get(accountId) ?? 0) + value);
+        if (accountId)
+          valuesByAccount.set(accountId, (valuesByAccount.get(accountId) ?? 0) + value);
         else unassignedValue += value;
       }
 
@@ -81,9 +89,20 @@ export function usePortfolioAllocation({
       for (const account of accounts) {
         const value = valuesByAccount.get(account.id) ?? 0;
         if (value <= 0) continue;
-        allocation.push({ name: account.name, value, color: resolveAccountColor(account, accounts, palette), pct: pctOf(value, totalValue) });
+        allocation.push({
+          name: account.name,
+          value,
+          color: resolveAccountColor(account, accounts, palette),
+          pct: pctOf(value, totalValue),
+        });
       }
-      if (unassignedValue > 0) allocation.push({ name: "Unassigned", value: unassignedValue, color: "#71717a", pct: pctOf(unassignedValue, totalValue) });
+      if (unassignedValue > 0)
+        allocation.push({
+          name: "Unassigned",
+          value: unassignedValue,
+          color: "#71717a",
+          pct: pctOf(unassignedValue, totalValue),
+        });
       return allocation.sort((a, b) => b.value - a.value);
     }
 
@@ -91,18 +110,28 @@ export function usePortfolioAllocation({
       const valuesBySector = new Map<string, number>();
       for (const holding of holdings) {
         const sector = holdingSector(holding);
-        valuesBySector.set(sector, (valuesBySector.get(sector) ?? 0) + holdingValueGBP(holding, fxRates));
+        valuesBySector.set(
+          sector,
+          (valuesBySector.get(sector) ?? 0) + holdingValueGBP(holding, fxRates),
+        );
       }
       return [...valuesBySector.entries()]
         .sort((a, b) => b[1] - a[1])
-        .map(([name, value], index) => ({ name, value, color: paletteValues[index % paletteValues.length] ?? "#71717a", pct: pctOf(value, totalValue) }));
+        .map(([name, value], index) => ({
+          name,
+          value,
+          color: paletteValues[index % paletteValues.length] ?? "#71717a",
+          pct: pctOf(value, totalValue),
+        }));
     }
 
     const valuesBySymbol = new Map<string, { value: number; colorBase: string | null }>();
     for (const holding of holdings) {
       const value = holdingValueGBP(holding, fxRates);
       const parent = parentByHolding.get(holding.id);
-      let colorBase: string | null = parent ? resolvePortfolioColor(parent, portfolios, providers, accounts, palette) : null;
+      let colorBase: string | null = parent
+        ? resolvePortfolioColor(parent, portfolios, providers, accounts, palette)
+        : null;
       if (!colorBase && holding.providerId) {
         const provider = providers.find((item) => item.id === holding.providerId);
         if (provider) colorBase = resolveProviderColor(provider, providers, accounts, palette);
@@ -117,7 +146,7 @@ export function usePortfolioAllocation({
       else valuesBySymbol.set(holding.symbol, { value, colorBase });
     }
 
-    const activeColor = activePortfolio ? activeBaseColor ?? paletteValues[0] : null;
+    const activeColor = activePortfolio ? (activeBaseColor ?? paletteValues[0]) : null;
     return [...valuesBySymbol.entries()]
       .sort((a, b) => b[1].value - a[1].value)
       .map(([symbol, info], index) => ({
@@ -126,5 +155,15 @@ export function usePortfolioAllocation({
         color: portfolioTint(activePortfolio ? activeColor : info.colorBase, index, palette),
         pct: pctOf(info.value, totalValue),
       }));
-  }, [activeBaseColor, activePortfolio, accounts, directHoldings, fxRates, mode, palette, portfolios, providers]);
+  }, [
+    activeBaseColor,
+    activePortfolio,
+    accounts,
+    directHoldings,
+    fxRates,
+    mode,
+    palette,
+    portfolios,
+    providers,
+  ]);
 }

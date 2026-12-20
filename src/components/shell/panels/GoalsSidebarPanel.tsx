@@ -25,7 +25,9 @@ const EMPTY_GOALS: Goal[] = [];
 const FALLBACK_COLOR = "#34d399";
 
 function sortGoals(goals: Goal[]) {
-  return [...goals].sort((a, b) => a.targetDate.localeCompare(b.targetDate) || a.name.localeCompare(b.name));
+  return [...goals].sort(
+    (a, b) => a.targetDate.localeCompare(b.targetDate) || a.name.localeCompare(b.name),
+  );
 }
 
 function defaultTargetDate() {
@@ -36,7 +38,9 @@ function defaultTargetDate() {
 
 function shortDate(iso: string, dateFormat: string) {
   const date = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(dateFormat, { day: "numeric", month: "short", year: "numeric" });
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleDateString(dateFormat, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function GoalRing({ progress, color }: { progress: number; color: string }) {
@@ -45,7 +49,14 @@ function GoalRing({ progress, color }: { progress: number; color: string }) {
   const fraction = Math.min(Math.max(progress, 0), 100) / 100;
   return (
     <svg className="h-6 w-6 shrink-0" viewBox="0 0 36 36" aria-hidden="true">
-      <circle cx="18" cy="18" r={radius} fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="4" />
+      <circle
+        cx="18"
+        cy="18"
+        r={radius}
+        fill="none"
+        stroke="rgba(255,255,255,0.09)"
+        strokeWidth="4"
+      />
       <circle
         cx="18"
         cy="18"
@@ -103,9 +114,12 @@ export function GoalsSidebarPanel({
   };
 
   const needle = query.trim().toLowerCase();
-  const filteredGoals = needle === ""
-    ? sorted
-    : sorted.filter((goal) => goal.name.toLowerCase().includes(needle) || goal.targetDate.includes(needle));
+  const filteredGoals =
+    needle === ""
+      ? sorted
+      : sorted.filter(
+          (goal) => goal.name.toLowerCase().includes(needle) || goal.targetDate.includes(needle),
+        );
   const activeGoals = filteredGoals.filter((goal) => currentValue < goal.targetValue);
   const achievedGoals = filteredGoals.filter((goal) => currentValue >= goal.targetValue);
 
@@ -148,9 +162,18 @@ export function GoalsSidebarPanel({
     event.preventDefault();
     const trimmed = name.trim();
     const numericTarget = Number(target);
-    if (trimmed.length < 2) { setFormError("Give the goal a name (2+ characters)."); return; }
-    if (!Number.isFinite(numericTarget) || numericTarget <= 0) { setFormError("Enter a positive target amount."); return; }
-    if (!targetDate || targetDate <= todayISODate()) { setFormError("Choose a future target date."); return; }
+    if (trimmed.length < 2) {
+      setFormError("Give the goal a name (2+ characters).");
+      return;
+    }
+    if (!Number.isFinite(numericTarget) || numericTarget <= 0) {
+      setFormError("Enter a positive target amount.");
+      return;
+    }
+    if (!targetDate || targetDate <= todayISODate()) {
+      setFormError("Choose a future target date.");
+      return;
+    }
     setSaving(true);
     setFormError("");
     try {
@@ -165,13 +188,21 @@ export function GoalsSidebarPanel({
         }),
       });
       const data: unknown = await response.json();
-      const id = data && typeof data === "object" && "id" in data && typeof data.id === "string" ? data.id : null;
-      const message = data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : null;
+      const id =
+        data && typeof data === "object" && "id" in data && typeof data.id === "string"
+          ? data.id
+          : null;
+      const message =
+        data && typeof data === "object" && "error" in data && typeof data.error === "string"
+          ? data.error
+          : null;
       if (!response.ok || !id) throw new Error(message ?? "Could not save goal");
       const saved: Goal = { id, name: trimmed, targetValue: numericTarget, targetDate };
-      setStoredGoals(editingId
-        ? goalList.map((goal) => goal.id === saved.id ? saved : goal)
-        : [...goalList, saved]);
+      setStoredGoals(
+        editingId
+          ? goalList.map((goal) => (goal.id === saved.id ? saved : goal))
+          : [...goalList, saved],
+      );
       closeForm();
       onClearQuery();
       focusGoal(saved.id);
@@ -187,7 +218,9 @@ export function GoalsSidebarPanel({
     setDeletingId(goal.id);
     setFormError("");
     try {
-      const response = await fetch(`/api/goals?id=${encodeURIComponent(goal.id)}`, { method: "DELETE" });
+      const response = await fetch(`/api/goals?id=${encodeURIComponent(goal.id)}`, {
+        method: "DELETE",
+      });
       if (!response.ok) throw new Error("Could not delete goal");
       setStoredGoals(goalList.filter((item) => item.id !== goal.id));
       if (focusedId === goal.id) focusGoal(null);
@@ -213,11 +246,17 @@ export function GoalsSidebarPanel({
         >
           <GoalRing progress={progress} color={color} />
           <span className="min-w-0 flex-1">
-            <span className={cn("block truncate text-xs font-medium", selected ? "text-white" : "text-zinc-200")}>
+            <span
+              className={cn(
+                "block truncate text-xs font-medium",
+                selected ? "text-white" : "text-zinc-200",
+              )}
+            >
               {goal.name}
             </span>
             <span className="mt-0.5 block truncate text-[10px] tabular-nums text-zinc-500">
-              {Math.min(progress, 999).toFixed(1)}% · {fmtGBP(currentValue)} of {fmtGBP(goal.targetValue)}
+              {Math.min(progress, 999).toFixed(1)}% · {fmtGBP(currentValue)} of{" "}
+              {fmtGBP(goal.targetValue)}
             </span>
           </span>
           <span className="shrink-0 text-right text-[10px] tabular-nums leading-tight text-zinc-500">
@@ -236,7 +275,9 @@ export function GoalsSidebarPanel({
           </button>
           <button
             type="button"
-            onClick={() => { void removeGoal(goal); }}
+            onClick={() => {
+              void removeGoal(goal);
+            }}
             disabled={deletingId === goal.id}
             aria-label={`Remove ${goal.name}`}
             title="Remove goal"
@@ -260,7 +301,9 @@ export function GoalsSidebarPanel({
               key={goal.id}
               title={`${goal.name} — ${Math.min(progress, 999).toFixed(0)}%`}
               active={focusedId === goal.id}
-              onClick={() => { focusGoal(focusedId === goal.id ? null : goal.id); }}
+              onClick={() => {
+                focusGoal(focusedId === goal.id ? null : goal.id);
+              }}
             >
               <Target className="h-4 w-4" style={{ color }} />
             </PanelRailButton>
@@ -275,7 +318,7 @@ export function GoalsSidebarPanel({
       <PanelTop
         title="Goals"
         meta={goals !== null && goals.length > 0 ? plural(goals.length, "goal") : undefined}
-        actions={(
+        actions={
           <Button
             variant="ghost"
             size="icon-sm"
@@ -283,23 +326,31 @@ export function GoalsSidebarPanel({
             aria-label={formOpen ? "Close goal form" : "New goal"}
             aria-expanded={formOpen}
             title={formOpen ? "Close" : "New goal"}
-            className={formOpen ? "bg-white/10 text-white hover:bg-white/15" : "text-zinc-400 hover:text-white"}
+            className={
+              formOpen
+                ? "bg-white/10 text-white hover:bg-white/15"
+                : "text-zinc-400 hover:text-white"
+            }
           >
             {formOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           </Button>
-        )}
+        }
       />
 
       {formOpen && (
         <form
-          onSubmit={(event) => { void saveGoal(event); }}
+          onSubmit={(event) => {
+            void saveGoal(event);
+          }}
           className="mb-3 space-y-2.5 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5"
         >
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
             {editingId !== null ? "Edit goal" : "New goal"}
           </p>
           <div className="space-y-1">
-            <Label htmlFor="sidebar-goal-name" className="text-[11px]">Goal name</Label>
+            <Label htmlFor="sidebar-goal-name" className="text-[11px]">
+              Goal name
+            </Label>
             <Input
               id="sidebar-goal-name"
               value={name}
@@ -312,7 +363,9 @@ export function GoalsSidebarPanel({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <Label htmlFor="sidebar-goal-value" className="text-[11px]">Target (£)</Label>
+              <Label htmlFor="sidebar-goal-value" className="text-[11px]">
+                Target (£)
+              </Label>
               <Input
                 id="sidebar-goal-value"
                 type="number"
@@ -325,7 +378,9 @@ export function GoalsSidebarPanel({
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="sidebar-goal-date" className="text-[11px]">Target date</Label>
+              <Label htmlFor="sidebar-goal-date" className="text-[11px]">
+                Target date
+              </Label>
               <Input
                 id="sidebar-goal-date"
                 type="date"
@@ -337,7 +392,9 @@ export function GoalsSidebarPanel({
             </div>
           </div>
           <div className="flex items-center justify-end gap-1.5">
-            <Button variant="ghost" size="sm" type="button" onClick={closeForm}>Cancel</Button>
+            <Button variant="ghost" size="sm" type="button" onClick={closeForm}>
+              Cancel
+            </Button>
             <Button type="submit" size="sm" disabled={saving}>
               {saving ? "Saving…" : editingId !== null ? "Save goal" : "Add goal"}
             </Button>
@@ -345,7 +402,11 @@ export function GoalsSidebarPanel({
         </form>
       )}
 
-      {formError && <p role="alert" className="mb-2 px-1 text-[10px] leading-snug text-amber-300">{formError}</p>}
+      {formError && (
+        <p role="alert" className="mb-2 px-1 text-[10px] leading-snug text-amber-300">
+          {formError}
+        </p>
+      )}
 
       {goals === null ? (
         <PanelSection first label="Goals">
@@ -356,7 +417,12 @@ export function GoalsSidebarPanel({
           <PanelEmpty
             title="No goals yet"
             description="Set a target and track progress toward it against your total portfolio."
-            action={<Button variant="ghost" size="sm" onClick={openNew}><Plus className="h-3.5 w-3.5" />Add a goal</Button>}
+            action={
+              <Button variant="ghost" size="sm" onClick={openNew}>
+                <Plus className="h-3.5 w-3.5" />
+                Add a goal
+              </Button>
+            }
           />
         </PanelSection>
       ) : filteredGoals.length === 0 ? (
@@ -364,7 +430,11 @@ export function GoalsSidebarPanel({
           <PanelEmpty
             title={`No goals match “${query.trim()}”`}
             description="Try another goal name or target year."
-            action={<Button variant="ghost" size="sm" onClick={onClearQuery}>Clear search</Button>}
+            action={
+              <Button variant="ghost" size="sm" onClick={onClearQuery}>
+                Clear search
+              </Button>
+            }
           />
         </PanelSection>
       ) : (
@@ -375,7 +445,11 @@ export function GoalsSidebarPanel({
             </PanelSection>
           )}
           {achievedGoals.length > 0 && (
-            <PanelSection first={activeGoals.length === 0} label="Achieved" meta={String(achievedGoals.length)}>
+            <PanelSection
+              first={activeGoals.length === 0}
+              label="Achieved"
+              meta={String(achievedGoals.length)}
+            >
               {achievedGoals.map(renderGoalRow)}
             </PanelSection>
           )}
@@ -383,7 +457,8 @@ export function GoalsSidebarPanel({
       )}
 
       <PanelNote>
-        Select a goal to focus the chart and summary. Use the row actions or + to edit, remove or add goals.
+        Select a goal to focus the chart and summary. Use the row actions or + to edit, remove or
+        add goals.
       </PanelNote>
     </div>
   );

@@ -112,12 +112,18 @@ for (const symbol of Object.keys(BENCHMARKS)) {
     continue;
   }
   await replaceSeries(symbol, points);
-  console.log(`  ${BENCHMARKS[symbol].label.padEnd(10)} ${String(points.length).padStart(5)} daily closes  (${points[0].date} → ${points.at(-1).date})`);
+  console.log(
+    `  ${BENCHMARKS[symbol].label.padEnd(10)} ${String(points.length).padStart(5)} daily closes  (${points[0].date} → ${points.at(-1).date})`,
+  );
 }
 
-const counts = await sql`SELECT symbol, COUNT(*)::int AS n, MIN(date) AS first, MAX(date) AS last FROM benchmark_daily GROUP BY symbol ORDER BY symbol`;
+const counts =
+  await sql`SELECT symbol, COUNT(*)::int AS n, MIN(date) AS first, MAX(date) AS last FROM benchmark_daily GROUP BY symbol ORDER BY symbol`;
 console.log("\nStored series:");
-for (const row of counts) console.log(`  ${row.symbol.padEnd(8)} ${String(row.n).padStart(5)} rows  ${row.first} → ${row.last}`);
+for (const row of counts)
+  console.log(
+    `  ${row.symbol.padEnd(8)} ${String(row.n).padStart(5)} rows  ${row.first} → ${row.last}`,
+  );
 
 const sample = await sql`
   SELECT date, price FROM benchmark_daily
@@ -129,5 +135,8 @@ if (sample.length) {
   for (const row of sample) console.log(`  ${row.date}  ${Number(row.price).toFixed(2)}`);
   const start = sample.find((row) => row.date === "2023-11-20");
   const end = sample.find((row) => row.date === "2023-12-11");
-  if (start && end) console.log(`  2023-11-20 → 2023-12-11: ${(((Number(end.price) / Number(start.price)) - 1) * 100).toFixed(2)}%`);
+  if (start && end)
+    console.log(
+      `  2023-11-20 → 2023-12-11: ${((Number(end.price) / Number(start.price) - 1) * 100).toFixed(2)}%`,
+    );
 }

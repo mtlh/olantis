@@ -13,6 +13,8 @@
  * for Vercel functions — each warm lambda serves its own cached reads.
  */
 
+import { withSpan } from "./telemetry.ts";
+
 type CacheEntry<T> = { value: T; at: number; staleAt: number };
 
 const cache = new Map<string, CacheEntry<unknown>>();
@@ -94,8 +96,12 @@ function release() {
 
 function isRateLimit(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return /429|too many requests|rate limit|throttl/i.test(msg) ||
-    (err instanceof Error && "statusCode" in err && (err as { statusCode?: number }).statusCode === 429);
+  return (
+    /429|too many requests|rate limit|throttl/i.test(msg) ||
+    (err instanceof Error &&
+      "statusCode" in err &&
+      (err as { statusCode?: number }).statusCode === 429)
+  );
 }
 
 function retryAfterFrom(err: unknown): number {
@@ -110,7 +116,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
-    await acquire();
+    // Queue wait is upstream latency, not route self time: keep it visible as
+    // its own span now that the Yahoo fetches are traced.
+    await withSpan(
+      "yahoo.throttle",
+      { "olantis.provider": "yahoo", "olantis.operation": "throttle" },
+      () => acquire(),
+    );
+    let retryDelay = 0;
     try {
       return await fn();
     } catch (err) {
@@ -119,10 +132,13 @@ export async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<
       const hinted = retryAfterFrom(err);
       const backoff = Math.min(8000, hinted || 2 ** i * 500);
       const jitter = Math.floor(Math.random() * 250);
-      await sleep(backoff + jitter);
+      retryDelay = backoff + jitter;
     } finally {
+      // Release the throttle slot before sleeping out a rate-limit backoff:
+      // holding a slot through the pause starves every other queued request.
       release();
     }
+    await sleep(retryDelay);
   }
   throw lastErr;
 }
@@ -135,7 +151,7 @@ export async function cached<T>(
   kind: CacheKind,
   key: string,
   fetcher: () => Promise<T>,
-  opts?: { allowStaleOnError?: boolean }
+  opts?: { allowStaleOnError?: boolean },
 ): Promise<T> {
   const ck = `${kind}:${key}`;
   const now = Date.now();
@@ -177,7 +193,10 @@ export async function cached<T>(
   return p;
 }
 
-export function getCachedEntry<T>(kind: CacheKind, key: string): { value: T; at: number; staleAt: number } | undefined {
+export function getCachedEntry<T>(
+  kind: CacheKind,
+  key: string,
+): { value: T; at: number; staleAt: number } | undefined {
   const ck = `${kind}:${key}`;
   return cache.get(ck) as { value: T; at: number; staleAt: number } | undefined;
 }

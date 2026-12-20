@@ -23,17 +23,22 @@ export const PALETTE: readonly PaletteColor[] = [
 export function tintColor(color: string, amount: number) {
   try {
     const hexMatch = /^#([\da-f]{6})$/i.exec(color);
-    const rgbMatch = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/i.exec(color);
+    const rgbMatch =
+      /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/i.exec(color);
     const channels = hexMatch
       ? [0, 2, 4].map((offset) => parseInt(hexMatch[1].slice(offset, offset + 2), 16))
-      : rgbMatch ? rgbMatch.slice(1, 4).map(Number) : null;
+      : rgbMatch
+        ? rgbMatch.slice(1, 4).map(Number)
+        : null;
     if (!channels || channels.some((channel) => !Number.isFinite(channel))) return color;
     let [r, g, b] = channels;
     r = Math.round(Math.min(255, Math.max(0, r + amount * 255)));
     g = Math.round(Math.min(255, Math.max(0, g + amount * 255)));
     b = Math.round(Math.min(255, Math.max(0, b + amount * 255)));
     return `rgb(${r}, ${g}, ${b})`;
-  } catch { return color; }
+  } catch {
+    return color;
+  }
 }
 
 const TINT_STEPS = [0, 0.18, -0.18, 0.32, -0.32, 0.12, -0.12] as const;
@@ -43,7 +48,10 @@ export function portfolioTint(
   index: number,
   palette: readonly PaletteColor[] = PALETTE,
 ) {
-  if (!base) return palette.at(index < 0 ? 0 : index % palette.length)?.value ?? PALETTE.at(0)?.value ?? "#60a5fa";
+  if (!base)
+    return (
+      palette.at(index < 0 ? 0 : index % palette.length)?.value ?? PALETTE.at(0)?.value ?? "#60a5fa"
+    );
   // Wrap negative indexes too: JS `%` keeps the sign, so TINT_STEPS[-1] was
   // undefined and tintColor produced rgb(NaN, NaN, NaN).
   const step = TINT_STEPS[((index % TINT_STEPS.length) + TINT_STEPS.length) % TINT_STEPS.length];
@@ -106,9 +114,11 @@ export function resolveAccountColor(
     index = created;
   }
   const position = index.get(account.id);
-  return palette.at((position === undefined || position < 0 ? 0 : position) % palette.length)?.value
-    ?? PALETTE.at(0)?.value
-    ?? "#60a5fa";
+  return (
+    palette.at((position === undefined || position < 0 ? 0 : position) % palette.length)?.value ??
+    PALETTE.at(0)?.value ??
+    "#60a5fa"
+  );
 }
 
 export function resolveProviderColor(
@@ -121,7 +131,7 @@ export function resolveProviderColor(
   const account = accounts.find((item) => item.id === provider.accountId);
   const accountColor = account
     ? resolveAccountColor(account, accounts, palette)
-    : palette.at(0)?.value ?? PALETTE.at(0)?.value ?? "#60a5fa";
+    : (palette.at(0)?.value ?? PALETTE.at(0)?.value ?? "#60a5fa");
   return portfolioTint(
     accountColor,
     orderedIndexInGroup(
@@ -179,7 +189,12 @@ export function resolvePortfolioColor(
 
   return portfolioTint(
     null,
-    orderedIndexInGroup(portfolios, "unassigned", (item) => (!item.accountId && !item.providerId ? "unassigned" : ""), portfolio.id),
+    orderedIndexInGroup(
+      portfolios,
+      "unassigned",
+      (item) => (!item.accountId && !item.providerId ? "unassigned" : ""),
+      portfolio.id,
+    ),
     palette,
   );
 }

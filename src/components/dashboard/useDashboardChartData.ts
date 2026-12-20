@@ -2,10 +2,22 @@
 
 import { useDeferredValue, useMemo } from "react";
 import { resolvePortfolioColor, type PaletteColor, PALETTE } from "@/lib/colors";
-import { chartDateLabel, filterByRange, holdingsValueGBP, todayISODate, valueByDate, type FxRates } from "@/lib/format";
+import {
+  chartDateLabel,
+  filterByRange,
+  holdingsValueGBP,
+  todayISODate,
+  valueByDate,
+  type FxRates,
+} from "@/lib/format";
 import type { Account, Portfolio, Provider, Snapshot, Transaction } from "@/lib/store";
+import { buildReturnChartRows, type ReturnPoint, type ReturnSeriesMap } from "@/lib/returns";
 import type { PerformanceSeries } from "@/lib/performance";
-import type { ValueTimeChartDot, ValueTimeChartRow, ValueTimeChartSeries } from "@/components/dashboard/ValueTimeChart";
+import type {
+  ValueTimeChartDot,
+  ValueTimeChartRow,
+  ValueTimeChartSeries,
+} from "@/components/dashboard/ValueTimeChart";
 import type { ChartRange } from "@/components/dashboard/shared/ChartRangeSelector";
 
 type PortfolioHistory = Partial<Record<string, { name: string; data: Snapshot[] }>>;
@@ -17,6 +29,7 @@ type UseDashboardChartDataProps = {
   providerValue: number;
   snapshots: Snapshot[];
   byPortfolio: PortfolioHistory;
+  returns?: ReturnSeriesMap;
   transactions: Transaction[];
   portfolios: Portfolio[];
   providers: Provider[];
@@ -44,6 +57,7 @@ export function useDashboardChartData({
   providerValue,
   snapshots,
   byPortfolio,
+  returns,
   transactions,
   portfolios,
   providers,
@@ -67,7 +81,11 @@ export function useDashboardChartData({
         const dateISO = todayISODate();
         return [{ date: chartDateLabel(dateISO), dateISO, total: providerValue }];
       }
-      return history.map((snapshot) => ({ date: chartDateLabel(snapshot.date), dateISO: snapshot.date, total: snapshot.value }));
+      return history.map((snapshot) => ({
+        date: chartDateLabel(snapshot.date),
+        dateISO: snapshot.date,
+        total: snapshot.value,
+      }));
     }
 
     if (activePortfolio) {
@@ -78,7 +96,11 @@ export function useDashboardChartData({
         const value = holdingsValueGBP(activePortfolio.holdings, fxRates);
         return [{ date: chartDateLabel(dateISO), dateISO, total: value }];
       }
-      return history.map((snapshot) => ({ date: chartDateLabel(snapshot.date), dateISO: snapshot.date, total: snapshot.value }));
+      return history.map((snapshot) => ({
+        date: chartDateLabel(snapshot.date),
+        dateISO: snapshot.date,
+        total: snapshot.value,
+      }));
     }
 
     if (!filteredSnapshots.length) {
@@ -87,7 +109,9 @@ export function useDashboardChartData({
       return [{ date: chartDateLabel(dateISO), dateISO, total: totalValue }];
     }
 
-    const seriesMaps = Object.values(byPortfolio).flatMap((info) => (info ? [{ name: info.name, values: valueByDate(info.data) }] : []));
+    const seriesMaps = Object.values(byPortfolio).flatMap((info) =>
+      info ? [{ name: info.name, values: valueByDate(info.data) }] : [],
+    );
 
     return filteredSnapshots.map((snapshot) => {
       const row: ValueTimeChartRow = {
@@ -101,7 +125,43 @@ export function useDashboardChartData({
       }
       return row;
     });
-  }, [activePortfolio, activeProvider, byPortfolio, filteredSnapshots, fxRates, historyLoading, providerHistory, providerValue, range, totalValue]);
+  }, [
+    activePortfolio,
+    activeProvider,
+    byPortfolio,
+    filteredSnapshots,
+    fxRates,
+    historyLoading,
+    providerHistory,
+    providerValue,
+    range,
+    totalValue,
+  ]);
+
+  const returnData = useMemo<ValueTimeChartRow[]>(() => {
+    if (!returns) return [];
+    let entries: Array<{ key: string; data: readonly ReturnPoint[] }> = [];
+    if (activeProvider) {
+      const series = returns.byProvider[activeProvider.id];
+      if (series?.length) entries = [{ key: "total", data: series }];
+    } else if (activePortfolio) {
+      const series = returns.byPortfolio[activePortfolio.id];
+      if (series?.length) entries = [{ key: "total", data: series }];
+    } else {
+      entries = [{ key: "total", data: returns.total }];
+      for (const [id, info] of Object.entries(byPortfolio)) {
+        const series = returns.byPortfolio[id];
+        if (info && series?.length) entries.push({ key: info.name, data: series });
+      }
+    }
+    if (!entries.length) return [];
+    return buildReturnChartRows(entries, range).flatMap((row) => {
+      const total = row.total;
+      if (typeof total !== "number") return [];
+      const next: ValueTimeChartRow = { ...row, total };
+      return [next];
+    });
+  }, [activePortfolio, activeProvider, byPortfolio, range, returns]);
 
   const chartDots = useMemo<ValueTimeChartDot[]>(() => {
     if (!chartData.length) return [];
@@ -109,7 +169,17 @@ export function useDashboardChartData({
     return transactions.flatMap((transaction) => {
       const date = chartDateLabel(transaction.date);
       const value = valueByDate.get(date);
-      return value == null ? [] : [{ x: date, y: value, type: transaction.type, symbol: transaction.symbol, date: transaction.date }];
+      return value == null
+        ? []
+        : [
+            {
+              x: date,
+              y: value,
+              type: transaction.type,
+              symbol: transaction.symbol,
+              date: transaction.date,
+            },
+          ];
     });
   }, [chartData, transactions]);
 
@@ -125,30 +195,48 @@ export function useDashboardChartData({
     return Object.entries(deferredByPortfolio).flatMap(([portfolioId, info], index) => {
       const portfolio = deferredPortfolios.find((item) => item.id === portfolioId);
       if (!info) return [];
-      return [{
-        key: portfolioId,
-        dataKey: info.name,
-        name: info.name,
-        color: portfolio
-          ? resolvePortfolioColor(portfolio, deferredPortfolios, deferredProviders, deferredAccounts, palette)
-          : palette.at(index % palette.length)?.value ?? CHART_FALLBACK_COLOR,
-      }];
+      return [
+        {
+          key: portfolioId,
+          dataKey: info.name,
+          name: info.name,
+          color: portfolio
+            ? resolvePortfolioColor(
+                portfolio,
+                deferredPortfolios,
+                deferredProviders,
+                deferredAccounts,
+                palette,
+              )
+            : (palette.at(index % palette.length)?.value ?? CHART_FALLBACK_COLOR),
+        },
+      ];
     });
-  }, [deferSeries, deferredAccounts, deferredByPortfolio, deferredPortfolios, deferredProviders, palette]);
+  }, [
+    deferSeries,
+    deferredAccounts,
+    deferredByPortfolio,
+    deferredPortfolios,
+    deferredProviders,
+    palette,
+  ]);
 
   const performanceSeries = useMemo<PerformanceSeries[]>(
-    () => overviewSeries.map(({ key, name, color }) => {
-      const portfolio = deferredPortfolios.find((item) => item.id === key);
-      const provider = portfolio?.providerId ? deferredProviders.find((item) => item.id === portfolio.providerId) : undefined;
-      return {
-        key,
-        name,
-        color,
-        provider: provider ? { name: provider.name, icon: provider.icon } : null,
-      };
-    }),
+    () =>
+      overviewSeries.map(({ key, name, color }) => {
+        const portfolio = deferredPortfolios.find((item) => item.id === key);
+        const provider = portfolio?.providerId
+          ? deferredProviders.find((item) => item.id === portfolio.providerId)
+          : undefined;
+        return {
+          key,
+          name,
+          color,
+          provider: provider ? { name: provider.name, icon: provider.icon } : null,
+        };
+      }),
     [deferredPortfolios, deferredProviders, overviewSeries],
   );
 
-  return { chartData, chartDots, overviewSeries, performanceSeries };
+  return { chartData, returnData, chartDots, overviewSeries, performanceSeries };
 }
