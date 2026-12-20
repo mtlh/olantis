@@ -298,13 +298,44 @@ export function isLowValueSpan(span: SpanQualityInput): boolean {
   return normalizedName.startsWith("middleware ");
 }
 
+const SERVER_WRAPPER_SPAN_TYPES = new Set(["BaseServer.handleRequest", "Next.request"]);
+
+function isServerWrapperSpan(span: SpanQualityInput): boolean {
+  const spanType = attributeString(span.attributes, "next.span_type");
+  return spanType !== undefined && SERVER_WRAPPER_SPAN_TYPES.has(spanType);
+}
+
+function isRouteLessBaseServerSpan(span: SpanQualityInput): boolean {
+  return (
+    attributeString(span.attributes, "next.span_type") === "BaseServer.handleRequest" &&
+    !hasRoute(span.attributes)
+  );
+}
+
 /**
  * Filter one complete trace's spans. A trace whose spans are all low-value
  * proxy/bootstrap noise becomes empty and is not exported; useful spans keep
  * their original order and parent ids (pulse-trace promotes orphans to roots).
+ *
+ * A route-less BaseServer.handleRequest is normally a noisy outer wrapper, but
+ * Next occasionally loses the active root context before it can tag that span
+ * with `next.route`/`http.route`. When that route-less wrapper is the only
+ * server wrapper around otherwise useful app work (e.g. an
+ * AppRouteRouteHandlers.runHandler child), keep it so the trace still has a
+ * root with HTTP method/status. It is still dropped when another server wrapper
+ * carries the route, and ordinary noise-only traces remain empty.
  */
 export function filterTraceSpans<T extends SpanQualityInput>(spans: T[]): T[] {
-  return spans.filter((span) => !isLowValueSpan(span));
+  const kept = spans.filter((span) => !isLowValueSpan(span));
+  if (kept.length === 0) return kept;
+  const hasRouteCarryingServer = spans.some(
+    (span) => isServerWrapperSpan(span) && hasRoute(span.attributes),
+  );
+  return spans.filter((span) => {
+    if (!isLowValueSpan(span)) return true;
+    if (!isRouteLessBaseServerSpan(span)) return false;
+    return !hasRouteCarryingServer;
+  });
 }
 
 /**
@@ -599,9 +630,64 @@ export function sanitizeSpanStatus(status: { code?: number; message?: string } |
   return { code: status?.code ?? 0 };
 }
 
+const ROUTE_HANDLER_SPAN_TYPES = new Set([
+  "BaseServer.handleRequest",
+  "Next.request",
+  "Node.runHandler",
+  "AppRouteRouteHandlers.runHandler",
+]);
+
+function sanitizeRouteValue(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const sanitized = sanitizeAttributeValue("http.route", value);
+  return typeof sanitized === "string" && sanitized.trim().length > 0 ? sanitized : undefined;
+}
+
+/**
+ * Pick the route for a trace from its spans. A route-carrying
+ * BaseServer.handleRequest is authoritative; otherwise fall back to the route
+ * handler span (the usual survivor when Next failed to tag the root).
+ */
+function traceRouteFor(spans: ReadableSpan[]): string | undefined {
+  let routeHandlerRoute: string | undefined;
+  let fallback: string | undefined;
+  for (const span of spans) {
+    const rawRoute =
+      attributeString(span.attributes, "http.route") ??
+      attributeString(span.attributes, "next.route");
+    const route = sanitizeRouteValue(rawRoute);
+    if (route === undefined) continue;
+    const spanType = attributeString(span.attributes, "next.span_type");
+    if (spanType === "BaseServer.handleRequest") return route;
+    if (routeHandlerRoute === undefined && spanType === "AppRouteRouteHandlers.runHandler") {
+      routeHandlerRoute = route;
+    }
+    fallback ??= route;
+  }
+  return routeHandlerRoute ?? fallback;
+}
+
+function propagateRouteAttributes(attributes: Attributes, routeFallback?: string): void {
+  const nextRoute = attributeString(attributes, "next.route");
+  const httpRoute = attributeString(attributes, "http.route");
+  if (httpRoute === undefined && nextRoute !== undefined) {
+    attributes["http.route"] = nextRoute;
+    return;
+  }
+  if (httpRoute !== undefined || nextRoute !== undefined || routeFallback === undefined) return;
+  // Keep a route-less server/root wrapper useful to pulse-trace by copying the
+  // child route onto it, while preserving its name, method and status.
+  const spanType = attributeString(attributes, "next.span_type");
+  if (spanType !== undefined && ROUTE_HANDLER_SPAN_TYPES.has(spanType)) {
+    attributes["next.route"] = routeFallback;
+    attributes["http.route"] = routeFallback;
+  }
+}
+
 export function sanitizeReadableSpan(
   span: ReadableSpan,
   knownSpanIds?: ReadonlySet<string>,
+  routeFallback?: string,
 ): ReadableSpan {
   const spanContext = span.spanContext();
   const parentSpanContext = span.parentSpanContext;
@@ -610,6 +696,7 @@ export function sanitizeReadableSpan(
     knownSpanIds === undefined ||
     knownSpanIds.has(spanKey(spanContext.traceId, parentSpanContext.spanId));
   const attributes = sanitizeSpanAttributes(span.attributes);
+  propagateRouteAttributes(attributes, routeFallback);
   const httpStatus = attributeStatus(attributes);
   // Next leaves server span status unset even for 4xx/5xx responses. Promote
   // those so error totals and `errors=1` queries include failed routes, except
@@ -652,8 +739,22 @@ export class PrivacySpanExporter implements SpanExporter {
 
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
     const known = keptSpanIds(spans);
+    const spansByTrace = new Map<string, ReadableSpan[]>();
+    for (const span of spans) {
+      const traceId = span.spanContext().traceId;
+      const traceSpans = spansByTrace.get(traceId);
+      if (traceSpans) traceSpans.push(span);
+      else spansByTrace.set(traceId, [span]);
+    }
+    const routesByTrace = new Map<string, string>();
+    for (const [traceId, traceSpans] of spansByTrace) {
+      const route = traceRouteFor(traceSpans);
+      if (route !== undefined) routesByTrace.set(traceId, route);
+    }
     this.inner.export(
-      spans.map((span) => sanitizeReadableSpan(span, known)),
+      spans.map((span) =>
+        sanitizeReadableSpan(span, known, routesByTrace.get(span.spanContext().traceId)),
+      ),
       resultCallback,
     );
   }
