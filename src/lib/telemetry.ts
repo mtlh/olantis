@@ -1,6 +1,7 @@
 import type { Attributes, Span } from "@opentelemetry/api";
 import type { ReadableSpan, SpanExporter, SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { ExportResult } from "@opentelemetry/core";
+import { readCommitSha } from "./deployment.ts";
 
 /**
  * Opt-in OpenTelemetry tracing for the Node.js server runtime.
@@ -56,6 +57,10 @@ export interface TelemetryHandle {
 type SpanRunner = <T>(name: string, attributes: Attributes, fn: () => T | Promise<T>) => Promise<T>;
 
 const DEFAULT_SERVICE_NAME = "olantis";
+// Keep in sync with package.json "version"; used only as the base when
+// OTEL_RESOURCE_ATTRIBUTES does not configure service.version.
+const DEFAULT_SERVICE_VERSION = "0.1.0";
+const VERCEL_DEPLOYMENT_ID_PATTERN = /^dpl_([A-Za-z0-9]{4,40})$/;
 const MAX_ATTRIBUTE_LENGTH = 512;
 const MAX_ATTRIBUTES = 32;
 const MAX_SPAN_NAME_LENGTH = 256;
@@ -375,6 +380,29 @@ export function parseOtlpHeaders(env: TelemetryEnv): Record<string, string> {
   return headers;
 }
 
+function deploymentVersionSuffix(env: TelemetryEnv): string | null {
+  // Vercel exposes the deployed commit SHA (7-40 hex chars); the short SHA
+  // makes every git-backed deployment distinguishable in pulse-trace.
+  const sha = readCommitSha(env.VERCEL_GIT_COMMIT_SHA);
+  if (sha) return sha.slice(0, 7).toLowerCase();
+  // CLI/non-git deployments have no commit SHA; fall back to a validated
+  // deployment id instead of trusting arbitrary env text.
+  const deploymentId = env.VERCEL_DEPLOYMENT_ID?.trim();
+  if (!deploymentId) return null;
+  const match = VERCEL_DEPLOYMENT_ID_PATTERN.exec(deploymentId);
+  return match?.[1] ? `dpl-${match[1]}` : null;
+}
+
+function withDeploymentVersion(baseVersion: string, env: TelemetryEnv): string {
+  const suffix = deploymentVersionSuffix(env);
+  if (!suffix) return baseVersion;
+  const plus = baseVersion.indexOf("+");
+  if (plus === -1) return `${baseVersion}+${suffix}`;
+  const core = baseVersion.slice(0, plus);
+  const metadata = baseVersion.slice(plus + 1);
+  return metadata.length > 0 ? `${core}+${metadata}.${suffix}` : `${core}+${suffix}`;
+}
+
 export function parseResourceAttributes(env: TelemetryEnv): Record<string, string> {
   const parsed = parseKeyValueList(env.OTEL_RESOURCE_ATTRIBUTES);
   const attributes: Record<string, string> = {};
@@ -390,6 +418,10 @@ export function parseResourceAttributes(env: TelemetryEnv): Record<string, strin
         ? resourceName
         : DEFAULT_SERVICE_NAME;
   attributes["service.name"] = serviceName;
+  const configuredVersion = attributes["service.version"];
+  const trimmedVersion = configuredVersion ? configuredVersion.trim() : "";
+  const baseVersion = trimmedVersion.length > 0 ? trimmedVersion : DEFAULT_SERVICE_VERSION;
+  attributes["service.version"] = withDeploymentVersion(baseVersion, env);
   return attributes;
 }
 
