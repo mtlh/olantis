@@ -1256,6 +1256,8 @@ export const Sidebar = memo(function Sidebar({
 
   useEffect(() => {
     if (!mobileOpen) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const menu = mobileMenuRef.current;
     const trigger = mobileMenuTriggerRef.current;
     const getFocusableItems = () =>
@@ -1295,6 +1297,7 @@ export const Sidebar = memo(function Sidebar({
     menu?.querySelector<HTMLElement>('[aria-label="Close menu"]')?.focus();
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.body.style.overflow = previousBodyOverflow;
       document.removeEventListener("keydown", handleKeyDown);
       trigger?.focus();
     };
