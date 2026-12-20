@@ -411,14 +411,12 @@ export const ValueTimeChart = memo(function ValueTimeChart({
       </Card>
 
       <Dialog open={expanded} onOpenChange={setExpanded}>
-        {/* The chart itself is the first tabbable element, so the default
-            autofocus lands on it and draws its focus ring around the whole
-            plot. Opening with a pointer should not move focus there; keyboard
-            users still get the chart, where the ring is meaningful. */}
-        <DialogContent
-          className="max-w-[95vw] sm:max-w-[95vw]"
-          initialFocus={(openType) => openType === "keyboard"}
-        >
+        {/* Keep the default initial focus: the dialog is opened from an
+            external button, so Base UI cannot infer an interaction type and
+            openType is never "keyboard" here. Moving focus inside the dialog
+            on every open is what activates its focus trap. The chart accepts
+            :focus-visible only, so a pointer-opened dialog stays ring-free. */}
+        <DialogContent className="max-w-[95vw] sm:max-w-[95vw]">
           <DialogHeader className="flex-row items-center justify-between gap-3 pr-10">
             <DialogTitle>{title}</DialogTitle>
             {chartZoom.zoomed && <ZoomResetButton onReset={chartZoom.reset} label="Reset" />}

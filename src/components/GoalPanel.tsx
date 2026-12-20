@@ -391,7 +391,7 @@ export function GoalPanel({
                     ? focusGoal.targetDate < todayISODate()
                       ? "Target date passed"
                       : "Due today"
-                    : `${focusStats.daysLeft} days left`
+                    : `${focusStats.daysLeft.toLocaleString("en-GB")} ${focusStats.daysLeft === 1 ? "day" : "days"} left`
               }
             />
           </>
