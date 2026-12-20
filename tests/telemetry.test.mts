@@ -256,6 +256,25 @@ test("filters low-value Next bootstrap/proxy spans and keeps failures and app wo
     routeLessFailure,
   ]);
 
+  // A route-less BaseServer.handleRequest is kept when it is the only server
+  // wrapper around real work (Next lost the root context before tagging the
+  // route), so route-handler spans do not export as route-less orphans.
+  const routeLessRoot = span("GET", {
+    "http.method": "GET",
+    "http.status_code": 200,
+    "next.span_type": "BaseServer.handleRequest",
+  });
+  const orphanExecution = span("executing api route (app) /api/charts", {
+    "next.route": "/api/charts",
+    "next.span_type": "AppRouteRouteHandlers.runHandler",
+  });
+  assert.deepEqual(filterTraceSpans([routeLessRoot, orphanExecution]), [
+    routeLessRoot,
+    orphanExecution,
+  ]);
+  assert.deepEqual(filterTraceSpans([routeLessRoot]), []);
+  assert.deepEqual(filterTraceSpans([routeLessRoot, routeSpan, execution]), [routeSpan, execution]);
+
   // Even a low-value span is kept when it records a failure.
   const failedBootstrap = span(
     "prepare route module",
@@ -619,6 +638,108 @@ test("drops noise-only traces and filters bootstrap/proxy spans before export", 
     const failedAttrs = new Map(failed.attributes.map((entry) => [entry.key, entry.value]));
     assert.deepEqual(failedAttrs.get("error.type"), { stringValue: "500" });
     assert.deepEqual(failedAttrs.get("http.status_code"), { intValue: 500 });
+  } finally {
+    await handle.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("keeps a route-less root for orphan route-handler traces and propagates the route", async () => {
+  const requests: Buffer[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push(Buffer.concat(chunks));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+
+  const handle = await startTelemetry({
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `http://127.0.0.1:${address.port}/v1/traces`,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_SERVICE_NAME: "olantis-test",
+    OTEL_TRACES_SAMPLER: "always_on",
+    OTEL_BSP_SCHEDULE_DELAY: "60000",
+    OTEL_BSP_MAX_EXPORT_BATCH_SIZE: "16",
+  });
+
+  try {
+    const tracer = trace.getTracer("orphan-route-handler-test");
+
+    // Reproduce Next losing the root context before tagging the route: the
+    // BaseServer.handleRequest root has no route, and only its runHandler child
+    // carries next.route.
+    await tracer.startActiveSpan(
+      "GET",
+      {
+        kind: SpanKind.SERVER,
+        attributes: {
+          "http.method": "GET",
+          "http.target": "/api/charts",
+          "next.span_type": "BaseServer.handleRequest",
+        },
+      },
+      async (root) => {
+        await tracer.startActiveSpan(
+          "executing api route (app) /api/charts",
+          {
+            kind: SpanKind.INTERNAL,
+            attributes: {
+              "next.route": "/api/charts",
+              "next.span_type": "AppRouteRouteHandlers.runHandler",
+            },
+          },
+          (runHandler) => {
+            runHandler.end();
+          },
+        );
+        root.setAttribute("http.status_code", 200);
+        root.end();
+      },
+    );
+    await handle.flush();
+
+    assert.equal(requests.length, 1, "orphan route-handler trace should export once");
+    const payload = JSON.parse(requests[0]?.toString("utf8") ?? "{}") as {
+      resourceSpans: Array<{
+        scopeSpans: Array<{
+          spans: Array<{
+            name: string;
+            spanId: string;
+            parentSpanId?: string;
+            attributes: Array<{ key: string; value: Record<string, unknown> }>;
+          }>;
+        }>;
+      }>;
+    };
+    const resourceSpans = payload.resourceSpans[0];
+    assert.ok(resourceSpans);
+    const spans = resourceSpans.scopeSpans.flatMap((scope) => scope.spans);
+    assert.deepEqual(spans.map((span) => span.name).sort(), [
+      "GET",
+      "executing api route (app) /api/charts",
+    ]);
+
+    const root = spans.find((span) => span.name === "GET");
+    assert.ok(root);
+    assert.equal(root.parentSpanId, undefined, "route-less root stays the trace root");
+    const rootAttrs = new Map(root.attributes.map((entry) => [entry.key, entry.value]));
+    assert.deepEqual(rootAttrs.get("http.method"), { stringValue: "GET" });
+    assert.deepEqual(rootAttrs.get("http.status_code"), { intValue: 200 });
+    assert.deepEqual(rootAttrs.get("next.route"), { stringValue: "/api/charts" });
+    assert.deepEqual(rootAttrs.get("http.route"), { stringValue: "/api/charts" });
+
+    const runHandler = spans.find((span) => span.name.includes("/api/charts"));
+    assert.ok(runHandler);
+    assert.equal(runHandler.parentSpanId, root.spanId);
+    const runHandlerAttrs = new Map(runHandler.attributes.map((entry) => [entry.key, entry.value]));
+    assert.deepEqual(runHandlerAttrs.get("next.route"), { stringValue: "/api/charts" });
+    assert.deepEqual(runHandlerAttrs.get("http.route"), { stringValue: "/api/charts" });
   } finally {
     await handle.shutdown();
     await new Promise<void>((resolve) => server.close(() => resolve()));
