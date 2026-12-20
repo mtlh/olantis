@@ -45,6 +45,65 @@ function percent(value: number) {
 const FIELD_LABEL_CLASS = "text-[10px] font-normal text-zinc-400";
 const FIELD_INPUT_CLASS = "mt-1 h-8 border-white/10 bg-white/[0.04] px-2 text-xs tabular-nums";
 
+/**
+ * Percentage input that keeps its raw text while editing. Deriving the value
+ * straight from the plan turned every clear into 0, so typing 6.5 afterwards
+ * produced "06.5" and briefly autosaved a 0% assumption.
+ */
+function PercentField({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  title,
+  ariaLabel,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  title?: string;
+  ariaLabel?: string;
+  onChange: (next: number) => void;
+}) {
+  const formatted = () => String(Number((value * 100).toFixed(1)));
+  const [draft, setDraft] = useState(formatted);
+
+  const commit = (text: string) => {
+    const numeric = Number(text);
+    if (text.trim() !== "" && Number.isFinite(numeric)) onChange(numeric / 100);
+  };
+
+  return (
+    <div>
+      <Label htmlFor={id} className={FIELD_LABEL_CLASS} title={title}>
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        aria-label={ariaLabel}
+        className={FIELD_INPUT_CLASS}
+        value={draft}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          commit(next);
+        }}
+        onBlur={() => setDraft(formatted())}
+      />
+    </div>
+  );
+}
+
 export function RetirementSidebarPanel({
   plans,
   currentValue,
@@ -588,62 +647,38 @@ export function RetirementSidebarPanel({
                 <div className="space-y-1.5 border-t border-white/[0.06] pt-3 first:border-t-0 first:pt-0">
                   {groupHeading("Assumptions", Percent)}
                   <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <Label htmlFor="sidebar-retirement-growth" className={FIELD_LABEL_CLASS}>
-                        Growth %
-                      </Label>
-                      <Input
-                        id="sidebar-retirement-growth"
-                        type="number"
-                        min="-5"
-                        max="15"
-                        step="0.5"
-                        className={FIELD_INPUT_CLASS}
-                        value={Number((plan.growthRate * 100).toFixed(1))}
-                        onChange={(event) =>
-                          onPlanChange({ growthRate: Number(event.target.value) / 100 })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="sidebar-retirement-inflation" className={FIELD_LABEL_CLASS}>
-                        Inflation %
-                      </Label>
-                      <Input
-                        id="sidebar-retirement-inflation"
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.5"
-                        className={FIELD_INPUT_CLASS}
-                        value={Number((plan.inflationRate * 100).toFixed(1))}
-                        onChange={(event) =>
-                          onPlanChange({ inflationRate: Number(event.target.value) / 100 })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label
-                        htmlFor="sidebar-retirement-withdrawal"
-                        className={FIELD_LABEL_CLASS}
-                        title="Withdrawal rate (%/yr)"
-                      >
-                        Withdrawal %
-                      </Label>
-                      <Input
-                        id="sidebar-retirement-withdrawal"
-                        type="number"
-                        min="0"
-                        max="20"
-                        step="0.1"
-                        aria-label="Withdrawal rate (% per year)"
-                        className={FIELD_INPUT_CLASS}
-                        value={Number((plan.withdrawalRate * 100).toFixed(1))}
-                        onChange={(event) =>
-                          onPlanChange({ withdrawalRate: Number(event.target.value) / 100 })
-                        }
-                      />
-                    </div>
+                    <PercentField
+                      key={`${plan.id}:growth`}
+                      id="sidebar-retirement-growth"
+                      label="Growth %"
+                      value={plan.growthRate}
+                      min={-5}
+                      max={15}
+                      step={0.5}
+                      onChange={(growthRate) => onPlanChange({ growthRate })}
+                    />
+                    <PercentField
+                      key={`${plan.id}:inflation`}
+                      id="sidebar-retirement-inflation"
+                      label="Inflation %"
+                      value={plan.inflationRate}
+                      min={0}
+                      max={10}
+                      step={0.5}
+                      onChange={(inflationRate) => onPlanChange({ inflationRate })}
+                    />
+                    <PercentField
+                      key={`${plan.id}:withdrawal`}
+                      id="sidebar-retirement-withdrawal"
+                      label="Withdrawal %"
+                      value={plan.withdrawalRate}
+                      min={0}
+                      max={20}
+                      step={0.1}
+                      title="Withdrawal rate (%/yr)"
+                      ariaLabel="Withdrawal rate (% per year)"
+                      onChange={(withdrawalRate) => onPlanChange({ withdrawalRate })}
+                    />
                   </div>
                 </div>
               )}
