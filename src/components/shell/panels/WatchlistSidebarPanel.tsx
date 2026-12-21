@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ type SearchResult = {
 const EMPTY_ITEMS: WatchItem[] = [];
 const EMPTY_RESULTS: SearchResult[] = [];
 const FALLBACK_COLOR = "#60a5fa";
+const SEARCH_DEBOUNCE_MS = 260;
 
 function matchesFilter(item: WatchItem, query: string) {
   if (!query) return true;
@@ -75,8 +76,12 @@ export function WatchlistSidebarPanel({
   const [symbolQuery, setSymbolQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>(EMPTY_RESULTS);
   const [searching, setSearching] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [formError, setFormError] = useState("");
   const [addedSymbol, setAddedSymbol] = useState("");
+  const searchTimer = useRef<number | null>(null);
+  const searchAbort = useRef<AbortController | null>(null);
+  const searchSeq = useRef(0);
 
   const isLoading = storedItems === null && loading;
   const loadFailed = storedItems === null && !loading;
@@ -93,17 +98,35 @@ export function WatchlistSidebarPanel({
       ? `${addedSymbol} added to your watchlist.`
       : "";
 
-  const runSearch = async (event: FormEvent) => {
-    event.preventDefault();
-    const q = symbolQuery.trim();
+  const cancelPendingSearch = () => {
+    if (searchTimer.current != null) {
+      window.clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+    searchAbort.current?.abort();
+    searchAbort.current = null;
+  };
+
+  const runSearch = async (rawQuery: string, explicit: boolean) => {
+    cancelPendingSearch();
+    const q = rawQuery.trim();
     if (!q) return;
+    const seq = ++searchSeq.current;
+    const controller = new AbortController();
+    searchAbort.current = controller;
     setSearching(true);
-    setFormError("");
-    setAddedSymbol("");
-    setResults(EMPTY_RESULTS);
+    if (explicit) {
+      setFormError("");
+      setAddedSymbol("");
+      setResults(EMPTY_RESULTS);
+      setActiveIndex(-1);
+    }
     try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const response = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+        signal: controller.signal,
+      });
       const data: unknown = response.ok ? await response.json() : [];
+      if (seq !== searchSeq.current) return;
       const existing = new Set(items.map((item) => item.symbol.toUpperCase()));
       const matches = Array.isArray(data)
         ? (data as SearchResult[])
@@ -114,12 +137,50 @@ export function WatchlistSidebarPanel({
             .slice(0, 5)
         : [];
       setResults(matches);
-      if (matches.length === 0) setFormError(`No new symbols found for “${q}”.`);
+      setActiveIndex(-1);
+      if (matches.length === 0 && explicit) setFormError(`No new symbols found for “${q}”.`);
     } catch {
+      if (seq !== searchSeq.current) return;
       setFormError("Could not search symbols right now.");
     } finally {
-      setSearching(false);
+      if (seq === searchSeq.current) {
+        setSearching(false);
+        if (searchAbort.current === controller) searchAbort.current = null;
+      }
     }
+  };
+
+  const handleQueryChange = (value: string) => {
+    setSymbolQuery(value);
+    clearWatchlistError();
+    setFormError("");
+    setAddedSymbol("");
+    setResults(EMPTY_RESULTS);
+    setActiveIndex(-1);
+    cancelPendingSearch();
+    searchSeq.current += 1;
+    const q = value.trim();
+    if (q.length < 2) {
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    searchTimer.current = window.setTimeout(() => {
+      searchTimer.current = null;
+      void runSearch(value, false);
+    }, SEARCH_DEBOUNCE_MS);
+  };
+
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const chosen = activeIndex >= 0 ? results.at(activeIndex) : undefined;
+    if (chosen) {
+      void add(chosen);
+      return;
+    }
+    const q = symbolQuery.trim();
+    if (!q) return;
+    void runSearch(q, true);
   };
 
   const add = async (result: SearchResult) => {
@@ -135,6 +196,10 @@ export function WatchlistSidebarPanel({
       setFormError(outcome.error);
       return;
     }
+    cancelPendingSearch();
+    searchSeq.current += 1;
+    setSearching(false);
+    setActiveIndex(-1);
     setSymbolQuery("");
     setResults(EMPTY_RESULTS);
     clearWatchlistError();
@@ -175,20 +240,38 @@ export function WatchlistSidebarPanel({
       <PanelTop title="Watchlist" meta={items.length > 0 ? `${shownCount} on chart` : undefined} />
 
       <form
-        onSubmit={(event) => {
-          void runSearch(event);
-        }}
+        onSubmit={submitSearch}
         className="mb-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2"
       >
         <div className="flex items-center gap-1.5">
           <Input
             value={symbolQuery}
-            onChange={(event) => {
-              setSymbolQuery(event.target.value);
-              clearWatchlistError();
+            onChange={(event) => handleQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (results.length === 0) return;
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setActiveIndex((index) => (index + 1) % results.length);
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setActiveIndex((index) => (index <= 0 ? results.length - 1 : index - 1));
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setResults(EMPTY_RESULTS);
+                setActiveIndex(-1);
+              }
             }}
             placeholder="Ticker or company"
             aria-label="Search symbols to add"
+            role="combobox"
+            aria-expanded={results.length > 0}
+            aria-autocomplete="list"
+            aria-controls={results.length > 0 ? "watchlist-symbol-suggestions" : undefined}
+            aria-activedescendant={
+              activeIndex >= 0 && activeIndex < results.length
+                ? `watchlist-symbol-option-${activeIndex}`
+                : undefined
+            }
             autoComplete="off"
             className="h-8 min-w-0 flex-1 border-white/10 bg-white/[0.04] text-xs"
           />
@@ -202,16 +285,29 @@ export function WatchlistSidebarPanel({
           </Button>
         </div>
         {results.length > 0 && (
-          <div className="mt-1.5 space-y-0.5">
-            {results.map((result) => (
+          <div
+            id="watchlist-symbol-suggestions"
+            role="listbox"
+            aria-label="Symbol suggestions"
+            className="mt-1.5 space-y-0.5"
+          >
+            {results.map((result, index) => (
               <button
                 key={`${result.symbol}:${result.exchange ?? ""}`}
+                id={`watchlist-symbol-option-${index}`}
                 type="button"
+                role="option"
+                aria-selected={index === activeIndex}
                 disabled={saving}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   void add(result);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-50"
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-50",
+                  index === activeIndex && "bg-white/[0.07]",
+                )}
               >
                 <BrandIcon
                   symbol={result.symbol}
@@ -235,6 +331,9 @@ export function WatchlistSidebarPanel({
               </button>
             ))}
           </div>
+        )}
+        {searching && results.length === 0 && symbolQuery.trim().length >= 2 && (
+          <p className="mt-1.5 px-1 text-[10px] text-zinc-500">Searching symbols…</p>
         )}
         {alert && (
           <p role="alert" className="mt-1.5 px-1 text-[10px] leading-snug text-amber-300">
@@ -308,14 +407,6 @@ export function WatchlistSidebarPanel({
                     !visible && "opacity-55 hover:opacity-100",
                   )}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: visible ? color : "transparent",
-                      boxShadow: visible ? undefined : `inset 0 0 0 1.5px ${color}`,
-                    }}
-                  />
                   <span className="shrink-0">
                     <BrandIcon
                       symbol={item.symbol}
@@ -358,7 +449,7 @@ export function WatchlistSidebarPanel({
                       {change == null ? "—" : fmtPct(change)}
                     </span>
                   </span>
-                  <PanelSwitch on={visible} />
+                  <PanelSwitch on={visible} color={color} />
                 </PanelRowButton>
                 <button
                   type="button"
