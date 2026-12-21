@@ -2,132 +2,102 @@
 
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { fmtGBP, fmtPct, fmtSignedGBP } from "@/lib/format";
+import { fmtPct } from "@/lib/format";
 import { clamp, cn } from "@/lib/utils";
 
-const RING_RADIUS = 14;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const PIE_CENTER = 16;
+const PIE_RADIUS = 15;
+
+/** A wedge from 12 o'clock clockwise, as a fraction of the full circle. */
+function wedgePath(fraction: number) {
+  const angle = fraction * 2 * Math.PI;
+  const startX = PIE_CENTER;
+  const startY = PIE_CENTER - PIE_RADIUS;
+  const endX = PIE_CENTER + PIE_RADIUS * Math.sin(angle);
+  const endY = PIE_CENTER - PIE_RADIUS * Math.cos(angle);
+  const largeArc = fraction > 0.5 ? 1 : 0;
+  return `M ${PIE_CENTER} ${PIE_CENTER} L ${startX} ${startY} A ${PIE_RADIUS} ${PIE_RADIUS} 0 ${largeArc} 1 ${endX} ${endY} Z`;
+}
 
 /**
- * Portfolio weight is drawn as a ring with no resting percentage label; the
- * share and value split appear on hover/focus.
+ * The plain signed unrealized return beside the hero value; colour carries the
+ * direction, and the pie next to it shows how much of the value is cost basis
+ * versus gain/loss.
  */
-export function PortfolioWeightRing({
-  value,
-  portfolioValue,
-  weightPct,
-}: {
-  value: number;
-  portfolioValue: number;
-  weightPct: number;
-}) {
-  const arc = clamp(weightPct, 0, 100) * 0.01 * RING_CIRCUMFERENCE;
+export function GainPercent({ gain, pct }: { gain: number; pct: number }) {
+  const positive = gain > 0;
+  const negative = gain < 0;
+  const Icon = positive ? ArrowUpRight : negative ? ArrowDownRight : Minus;
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        type="button"
-        aria-label={`Portfolio weight: ${weightPct.toFixed(1)}% of portfolio`}
-        className="-m-[3px] inline-flex shrink-0 cursor-help items-center justify-center rounded-full p-[3px] text-zinc-300 transition-colors hover:bg-white/[0.055] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 data-popup-open:bg-white/[0.055] data-popup-open:text-white"
-      >
-        <svg viewBox="0 0 36 36" className="h-[30px] w-[30px] -rotate-90" aria-hidden="true">
-          <circle
-            cx="18"
-            cy="18"
-            r={RING_RADIUS}
-            fill="none"
-            strokeWidth="3.2"
-            className="stroke-white/[0.09]"
-          />
-          {arc > 0 && (
-            <circle
-              cx="18"
-              cy="18"
-              r={RING_RADIUS}
-              fill="none"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-              strokeDasharray={`${arc} ${RING_CIRCUMFERENCE}`}
-              className="stroke-current transition-colors"
-            />
-          )}
-        </svg>
-      </TooltipTrigger>
-      <TooltipContent className="w-[186px]">
-        <span className="block text-[11px] leading-none text-zinc-400">Portfolio weight</span>
-        <span className="mt-1.5 block text-[19px] font-semibold leading-none tracking-[-0.025em] text-white tabular-nums">
-          {weightPct.toFixed(1)}%
-        </span>
-        <span className="mt-1.5 block text-[11px] leading-tight text-zinc-500 tabular-nums">
-          {fmtGBP(value)} of {fmtGBP(portfolioValue)}
-        </span>
-      </TooltipContent>
-    </Tooltip>
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 text-[14px] font-medium leading-none tabular-nums",
+        positive && "text-emerald-300",
+        negative && "text-red-300",
+        !positive && !negative && "text-zinc-300",
+      )}
+      aria-label={`${negative ? "Unrealized loss" : "Unrealized gain"}: ${fmtPct(pct)}`}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {fmtPct(pct)}
+    </span>
   );
 }
 
 /**
- * The holding's unrealized gain sits as a quiet pill beside the hero value; the
- * £ amount, % and cost-basis comparison appear on hover/focus.
+ * Cost-basis-vs-gain pie: white is the invested base, the coloured slice is
+ * the unrealized gain (green) or loss (red). Portfolio weight stays available
+ * from the hover/focus tooltip.
  */
-export function GainChip({
+export function CostBasisPie({
   value,
   cost,
-  gain,
-  pct,
+  weightPct,
 }: {
   value: number;
   cost: number;
-  gain: number;
-  pct: number;
+  weightPct?: number | null;
 }) {
-  const positive = gain > 0;
-  const negative = gain < 0;
-  const Icon = positive ? ArrowUpRight : negative ? ArrowDownRight : Minus;
-  const label = positive ? "Gain" : negative ? "Loss" : "Flat";
-  const title = negative ? "Unrealized loss" : "Unrealized gain";
-  const chipTone = positive
-    ? "bg-emerald-400/10 text-emerald-300 hover:bg-emerald-400/[0.17] data-popup-open:bg-emerald-400/[0.17]"
-    : negative
-      ? "bg-red-400/10 text-red-300 hover:bg-red-400/[0.17] data-popup-open:bg-red-400/[0.17]"
-      : "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.1] data-popup-open:bg-white/[0.1]";
-  const pillTone = positive
-    ? "bg-emerald-400/10 text-emerald-300"
-    : negative
-      ? "bg-red-400/10 text-red-300"
-      : "bg-white/[0.06] text-zinc-300";
+  const total = Math.max(value, cost, 0);
+  const gain = value - cost;
+  const sliceShare = total > 0 ? clamp(Math.abs(gain) / total, 0, 1) : 0;
+  const hasSlice = sliceShare > 0.0005;
+  const isFull = sliceShare >= 0.999;
+  const sliceTone = gain >= 0 ? "fill-emerald-400" : "fill-red-400";
+
+  const pie = (
+    <svg viewBox="0 0 32 32" className="h-[28px] w-[28px]" aria-hidden="true">
+      <circle
+        cx={PIE_CENTER}
+        cy={PIE_CENTER}
+        r={PIE_RADIUS}
+        className={total > 0 ? "fill-white" : "fill-white/[0.08]"}
+      />
+      {total > 0 && hasSlice && isFull && (
+        <circle cx={PIE_CENTER} cy={PIE_CENTER} r={PIE_RADIUS} className={sliceTone} />
+      )}
+      {total > 0 && hasSlice && !isFull && <path d={wedgePath(sliceShare)} className={sliceTone} />}
+    </svg>
+  );
+
+  if (weightPct == null || !Number.isFinite(weightPct)) {
+    return <span className="inline-flex shrink-0 items-center justify-center">{pie}</span>;
+  }
 
   return (
     <Tooltip>
       <TooltipTrigger
         type="button"
-        aria-label={`${title}: ${fmtSignedGBP(gain)}, ${fmtPct(pct)}`}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-medium leading-none tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30",
-          chipTone,
-        )}
+        aria-label={`Gain versus cost basis. Portfolio weight: ${weightPct.toFixed(1)}% of portfolio`}
+        className="-m-[3px] inline-flex shrink-0 cursor-help items-center justify-center rounded-full p-[3px] transition-colors hover:bg-white/[0.055] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 data-popup-open:bg-white/[0.055]"
       >
-        <Icon className="h-3 w-3" aria-hidden="true" />
-        <span>{label}</span>
+        {pie}
       </TooltipTrigger>
-      <TooltipContent className="w-[236px]">
-        <span className="block text-[11px] leading-none text-zinc-400">{title}</span>
-        <span className="mt-1.5 flex items-center gap-2">
-          <span className="text-[19px] font-semibold leading-none tracking-[-0.025em] text-white tabular-nums">
-            {fmtSignedGBP(gain)}
-          </span>
-          <span
-            className={cn(
-              "inline-flex items-center gap-0.5 rounded-full px-1.5 py-1 text-[10.5px] font-medium leading-none tabular-nums",
-              pillTone,
-            )}
-          >
-            <Icon className="h-3 w-3" aria-hidden="true" />
-            {fmtPct(pct)}
-          </span>
-        </span>
-        <span className="mt-1.5 block text-[11px] leading-tight text-zinc-500 tabular-nums">
-          Value {fmtGBP(value)} − cost basis {fmtGBP(cost)}
+      <TooltipContent className="w-[150px]">
+        <span className="block text-[11px] leading-none text-zinc-400">Portfolio weight</span>
+        <span className="mt-1.5 block text-[19px] font-semibold leading-none tracking-[-0.025em] text-white tabular-nums">
+          {weightPct.toFixed(1)}%
         </span>
       </TooltipContent>
     </Tooltip>

@@ -42,7 +42,7 @@ type SummaryHeaderProps = {
   /** Hero label in sentence case, e.g. "Total value". */
   label: string;
   value: ReactNode;
-  /** Inline controls beside the hero value (e.g. holding weight ring + gain chip). */
+  /** Inline controls beside the hero value (e.g. holding gain % + cost-basis pie). */
   valueAddon?: ReactNode;
   /** Supporting line (or block) under the hero value, e.g. the cost-basis line. */
   sub?: ReactNode;
@@ -55,8 +55,8 @@ type SummaryHeaderProps = {
   metrics: SummaryMetric[];
   /**
    * `default` is the shared hero + side-metric row. `ledger` is the holding
-   * layout: hover ring + gain chip beside the value, with the side facts
-   * sitting to the right at a wide container and stacking below when narrow.
+   * layout: plain gain % + cost-basis pie beside the value, with the side
+   * facts sitting to the right at a wide container and stacking below when narrow.
    */
   layout?: "default" | "ledger";
   className?: string;
@@ -198,7 +198,7 @@ export type SummaryHeaderSkeletonMetric = {
  * Loading frame with the hero + side-metric shape, so a late chunk cannot
  * shift the band. Pass `metrics` for pages whose side metrics differ in pill
  * or supporting-line shape; the default matches the overview's two metrics.
- * `layout="ledger"` reserves the holding's hover ring + gain chip beside the
+ * `layout="ledger"` reserves the holding's gain % + cost-basis pie beside the
  * value and the three side facts on the right at a wide container.
  */
 const SIDE_SKELETON_SLOTS = ["side-1", "side-2", "side-3", "side-4", "side-5", "side-6"] as const;
@@ -245,8 +245,8 @@ export function SummaryHeaderSkeleton({
               <p className="text-[42px] font-semibold leading-none tracking-[-0.035em] text-white tabular-nums">
                 <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
               </p>
-              <Skeleton className="h-[30px] w-[30px] shrink-0 rounded-full bg-white/5" />
-              <Skeleton className="h-[20px] w-14 shrink-0 rounded-full bg-white/5" />
+              <Skeleton className="h-[16px] w-14 shrink-0 rounded-md bg-white/5" />
+              <Skeleton className="h-[28px] w-[28px] shrink-0 rounded-full bg-white/5" />
             </div>
             <p className="mt-[11px] text-[12px]">
               <InlineSkeleton className="h-[0.75em] w-28 bg-white/5" />
