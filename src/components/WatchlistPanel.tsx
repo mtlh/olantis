@@ -15,14 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  chartDateLabel,
-  evenAxisTicks,
-  fmtPct,
-  lookupQuote,
-  percentAxisTick,
-  pluralWord,
-} from "@/lib/format";
+import { evenAxisTicks, fmtPct, lookupQuote, percentAxisTick, pluralWord } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { useChartAnimation } from "@/lib/use-chart-animation";
@@ -38,23 +31,17 @@ import {
   useWatchlistState,
   type WatchItem,
   type WatchPricePoint,
-  type WatchStat,
 } from "@/lib/watchlist-store";
+import { buildWatchlistChartModel, type WatchlistChartRow } from "@/lib/watchlist-chart";
 
 type WatchSeries = { id: string; symbol: string; name: string; color: string };
-type WatchChartRow = {
-  date: string;
-  label: string;
-  [key: string]: string | number | null;
-};
 
 const FALLBACK_COLOR = "#60a5fa";
 const EMPTY_CHARTS: Partial<Record<string, WatchPricePoint[]>> = {};
-const EMPTY_STATS: Partial<Record<string, WatchStat>> = {};
 const EMPTY_ITEMS: WatchItem[] = [];
 
 type WatchlistChartProps = {
-  data: WatchChartRow[];
+  data: WatchlistChartRow[];
   series: WatchSeries[];
   loading: boolean;
   emptyMessage: string;
@@ -192,7 +179,6 @@ export function WatchlistPanel() {
     quotes,
     range,
     charts: chartsState,
-    stats: statsState,
   } = useWatchlistState();
   const items = storedItems ?? EMPTY_ITEMS;
   const loading = storedItems === null && storeLoading;
@@ -214,7 +200,8 @@ export function WatchlistPanel() {
   }, [items]);
 
   // Fetch every watched symbol's history for the shared range; toggling
-  // visibility only filters the finished series, it never refetches.
+  // visibility refilters the finished series (and recomputes the shared MAX
+  // window) without refetching.
   useEffect(() => {
     if (!items.length) return;
     void loadWatchlistCharts();
@@ -222,7 +209,6 @@ export function WatchlistPanel() {
 
   const charts =
     chartsState?.range === range && chartsState.ids === itemsKey ? chartsState.rows : EMPTY_CHARTS;
-  const stats = charts === EMPTY_CHARTS ? EMPTY_STATS : statsState;
   const chartsLoading = items.length > 0 && charts === EMPTY_CHARTS;
 
   const series = useMemo<WatchSeries[]>(
@@ -241,43 +227,11 @@ export function WatchlistPanel() {
   );
   const visibleCount = visibleSeries.length;
 
-  const chartModel = useMemo(() => {
-    type PreparedSeries = { points: Map<string, number>; base: number };
-    const dates = new Set<string>();
-    const prepared = new Map<string, PreparedSeries>();
-    for (const item of items) {
-      const raw: WatchPricePoint[] | undefined = charts[item.id];
-      if (!raw || raw.length === 0) continue;
-      const points = new Map<string, number>();
-      let first: WatchPricePoint | null = null;
-      for (const point of raw) {
-        if (!Number.isFinite(point.price) || point.price <= 0) continue;
-        points.set(point.date, point.price);
-        dates.add(point.date);
-        first ??= point;
-      }
-      if (!first) continue;
-      prepared.set(item.id, { points, base: first.price });
-    }
-
-    const rows: WatchChartRow[] = [...dates]
-      .sort((a, b) => a.localeCompare(b))
-      .map((date) => {
-        const row: WatchChartRow = { date, label: chartDateLabel(date) };
-        for (const item of items) {
-          const entry = prepared.get(item.id);
-          if (!entry) {
-            row[item.id] = null;
-            continue;
-          }
-          const price = entry.points.get(date);
-          row[item.id] = price == null ? null : (price / entry.base - 1) * 100;
-        }
-        return row;
-      });
-
-    return { rows };
-  }, [charts, items]);
+  const chartModel = useMemo(
+    () => buildWatchlistChartModel(items, hiddenIds, charts, range),
+    [charts, hiddenIds, items, range],
+  );
+  const stats = chartModel.stats;
 
   const visibleChanges = visibleSeries.flatMap((entry) => {
     const change = stats[entry.id]?.change;
