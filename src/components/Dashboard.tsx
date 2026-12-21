@@ -539,6 +539,7 @@ function StockFallback() {
       />
 
       <SummaryHeaderSkeleton
+        diagram="ring"
         metrics={[
           { pill: true },
           { pill: false, sub: true },
