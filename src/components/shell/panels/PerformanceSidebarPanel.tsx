@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { fmtPct } from "@/lib/format";
 import { signedTone } from "@/components/shared/SignedValue";
 import {
+  BENCHMARK_COLOR,
   BENCHMARK_OPTIONS,
   NO_BENCHMARK,
   benchmarkLabel,
@@ -115,11 +116,17 @@ export function PerformanceSidebarPanel({
   rail?: boolean;
 }) {
   const totalVisible = !hiddenSeries.has("total");
-  const totalCount = series.length + 1;
+  const benchmarkSelected = benchmark !== NO_BENCHMARK;
+  const benchmarkVisible = benchmarkSelected && !hiddenSeries.has("benchmark");
+  const totalCount = series.length + 1 + (benchmarkSelected ? 1 : 0);
   const shownCount =
-    (totalVisible ? 1 : 0) + series.filter((item) => !hiddenSeries.has(item.key)).length;
+    (totalVisible ? 1 : 0) +
+    series.filter((item) => !hiddenSeries.has(item.key)).length +
+    (benchmarkVisible ? 1 : 0);
   const hiddenSeriesCount =
-    (totalVisible ? 0 : 1) + series.filter((item) => hiddenSeries.has(item.key)).length;
+    (totalVisible ? 0 : 1) +
+    series.filter((item) => hiddenSeries.has(item.key)).length +
+    (benchmarkSelected && !benchmarkVisible ? 1 : 0);
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => text.toLowerCase().includes(needle);
   const showTotal = needle === "" || matches("Total portfolio");
@@ -139,10 +146,17 @@ export function PerformanceSidebarPanel({
             matches(option.value) ||
             (option.brand != null && matches(option.brand.name)),
         );
-  const hasScopeMatches = showTotal || visibleSeries.length > 0;
-  const hasMatches = hasScopeMatches || visibleBenchmarks.length > 0;
   const selectedBenchmark =
     BENCHMARK_OPTIONS.find((option) => option.value === benchmark) ?? BENCHMARK_OPTIONS[0];
+  const showBenchmarkRow =
+    benchmarkSelected &&
+    (needle === "" ||
+      matches(selectedBenchmark.label) ||
+      matches(selectedBenchmark.value) ||
+      matches("benchmark") ||
+      (selectedBenchmark.brand != null && matches(selectedBenchmark.brand.name)));
+  const hasScopeMatches = showTotal || visibleSeries.length > 0 || showBenchmarkRow;
+  const hasMatches = hasScopeMatches || visibleBenchmarks.length > 0;
 
   const cycleBenchmark = () => {
     const current = BENCHMARK_OPTIONS.findIndex((option) => option.value === benchmark);
@@ -350,6 +364,35 @@ export function PerformanceSidebarPanel({
                     </PanelRowButton>
                   );
                 })}
+
+                {showBenchmarkRow && (
+                  <PanelRowButton
+                    role="switch"
+                    aria-checked={benchmarkVisible}
+                    aria-label={`${selectedBenchmark.label} benchmark on chart`}
+                    onClick={() => onToggleSeries("benchmark")}
+                    className={cn(
+                      "gap-2 px-2 py-2.5",
+                      !benchmarkVisible && "opacity-55 hover:opacity-100",
+                    )}
+                  >
+                    <BenchmarkIcon option={selectedBenchmark} size={28} />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={cn(
+                          "block truncate text-[13px] font-medium",
+                          benchmarkVisible ? "text-zinc-100" : "text-zinc-400",
+                        )}
+                      >
+                        {selectedBenchmark.label}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
+                        Benchmark · Price only
+                      </span>
+                    </span>
+                    <PanelSwitch on={benchmarkVisible} color={BENCHMARK_COLOR} />
+                  </PanelRowButton>
+                )}
 
                 {series.length === 0 && needle === "" && (
                   <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">

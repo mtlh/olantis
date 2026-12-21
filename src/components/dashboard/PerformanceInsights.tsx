@@ -78,7 +78,7 @@ export function PerformanceInsights({
         data: returns?.byPortfolio[item.key] ?? EMPTY_RETURNS,
       });
     }
-    if (benchmarkName && benchmarkPoints.length) {
+    if (benchmarkName && benchmarkPoints.length && !hiddenSeries.has("benchmark")) {
       rows.push({ key: "benchmark", name: benchmarkName, data: benchmarkPoints });
     }
     return rows.map((row) => ({

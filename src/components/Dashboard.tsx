@@ -1363,6 +1363,15 @@ export function Dashboard({
   // Held here rather than in PerformanceChart so the pick survives navigating
   // between sections, which unmounts the chart.
   const [benchmark, setBenchmark] = useState(isDemo ? "VWRL.L" : "__none__");
+  const changeBenchmark = useCallback((value: string) => {
+    setBenchmark(value);
+    setHiddenPerformanceSeries((previous) => {
+      if (!previous.has("benchmark")) return previous;
+      const next = new Set(previous);
+      next.delete("benchmark");
+      return next;
+    });
+  }, []);
   const [allocMode, setAllocMode] = useState<AllocationMode>("holding");
   const active = useMemo(
     () => portfolios.find((p) => p.id === activeId) ?? null,
@@ -2094,7 +2103,7 @@ export function Dashboard({
           onTogglePerformanceSeries={togglePerformanceSeries}
           onResetPerformanceSeries={resetPerformanceSeries}
           benchmark={benchmark}
-          onBenchmarkChange={setBenchmark}
+          onBenchmarkChange={changeBenchmark}
           performanceChanges={performanceChanges}
           retirementPlans={retirementPlans}
           onRetirementPlanChange={changeRetirementPlan}
