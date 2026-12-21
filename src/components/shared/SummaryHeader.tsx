@@ -42,6 +42,8 @@ type SummaryHeaderProps = {
   /** Hero label in sentence case, e.g. "Total value". */
   label: string;
   value: ReactNode;
+  /** Inline controls beside the hero value (e.g. holding weight ring + gain chip). */
+  valueAddon?: ReactNode;
   /** Supporting line (or block) under the hero value, e.g. the cost-basis line. */
   sub?: ReactNode;
   /**
@@ -51,12 +53,21 @@ type SummaryHeaderProps = {
    */
   bar?: { value: number; cost: number };
   metrics: SummaryMetric[];
+  /**
+   * `default` is the shared hero + side-metric row. `ledger` is the holding
+   * layout: hover ring + gain chip beside the value, with the side facts
+   * sitting to the right at a wide container and stacking below when narrow.
+   */
+  layout?: "default" | "ledger";
   className?: string;
 };
 
 const SUMMARY_ROW_CLASS = "flex flex-wrap items-end justify-between gap-x-12 gap-y-6";
 const SUMMARY_SIDE_CLASS =
   "flex flex-wrap gap-x-8 gap-y-6 sm:gap-x-10 lg:border-l lg:border-white/[0.06] lg:pl-10 xl:gap-x-12";
+const LEDGER_SECTION_CLASS = "@container";
+const LEDGER_GRID_CLASS =
+  "grid grid-cols-1 gap-x-5 gap-y-5 @min-[21rem]:grid-cols-2 @min-[54rem]:grid-cols-[minmax(0,2.25fr)_repeat(3,minmax(0,1fr))] @min-[54rem]:items-end @min-[54rem]:gap-x-[26px]";
 
 /**
  * The standard top section for the dashboard and every portfolio, account,
@@ -70,9 +81,11 @@ export function SummaryHeader({
   ariaLabel,
   label,
   value,
+  valueAddon,
   sub,
   bar,
   metrics,
+  layout = "default",
   className,
 }: SummaryHeaderProps) {
   // Statement bar shares: the smaller of value/cost is the base slice and
@@ -83,6 +96,47 @@ export function SummaryHeader({
   const costShare = barTotal > 0 && bar ? clamp((bar.cost / barTotal) * 100, 0, 100) : 0;
   const baseShare = barGain >= 0 ? costShare : valueShare;
   const deltaShare = Math.abs(costShare - valueShare);
+
+  if (layout === "ledger") {
+    return (
+      <section aria-label={ariaLabel} className={cn(LEDGER_SECTION_CLASS, className)}>
+        <div className={LEDGER_GRID_CLASS}>
+          <div className="col-span-full min-w-0 @min-[54rem]:col-span-1">
+            <p className="text-[12.5px] leading-none text-zinc-500">{label}</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+              <p className="text-[42px] font-semibold leading-none tracking-[-0.035em] text-white tabular-nums">
+                {value}
+              </p>
+              {valueAddon}
+            </div>
+            {sub != null && (
+              <div className="mt-[11px] text-[12px] leading-[1.35] text-zinc-500">{sub}</div>
+            )}
+          </div>
+
+          {metrics.map((metric) => (
+            <dl key={metric.label} className={cn("min-w-0", metric.className)}>
+              <dt className="text-[12.5px] leading-none text-zinc-500">{metric.label}</dt>
+              <dd className="mt-2.5 flex items-center gap-2">
+                <span
+                  className={cn(
+                    "text-[21px] font-medium leading-none tracking-[-0.02em] text-white tabular-nums",
+                    metric.tone,
+                  )}
+                >
+                  {metric.value}
+                </span>
+                {metric.pillPercent != null && <DeltaPill percent={metric.pillPercent} />}
+              </dd>
+              {metric.sub != null && (
+                <dd className="mt-[9px] text-[11.5px] leading-[1.3] text-zinc-500">{metric.sub}</dd>
+              )}
+            </dl>
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-label={ariaLabel} className={cn(SUMMARY_ROW_CLASS, className)}>
@@ -144,33 +198,86 @@ export type SummaryHeaderSkeletonMetric = {
  * Loading frame with the hero + side-metric shape, so a late chunk cannot
  * shift the band. Pass `metrics` for pages whose side metrics differ in pill
  * or supporting-line shape; the default matches the overview's two metrics.
- * `diagram="ring"` reserves the holding's weight-ring + cost-meter block
- * instead of the plain caption line and bar.
+ * `layout="ledger"` reserves the holding's hover ring + gain chip beside the
+ * value and the three side facts on the right at a wide container.
  */
 const SIDE_SKELETON_SLOTS = ["side-1", "side-2", "side-3", "side-4", "side-5", "side-6"] as const;
+const LEDGER_DEFAULT_METRICS: readonly SummaryHeaderSkeletonMetric[] = [
+  { pill: false, sub: true },
+  { pill: false, sub: true },
+  { pill: false, sub: true },
+];
 
 export function SummaryHeaderSkeleton({
   sideCount = 2,
   metrics,
-  diagram = "bar",
+  layout = "default",
   className,
 }: {
   sideCount?: number;
   metrics?: readonly SummaryHeaderSkeletonMetric[];
-  /** Left-block shape under the hero value: caption + bar or the holding ring diagram. */
-  diagram?: "bar" | "ring";
+  /** Match the rendered header's layout frame. */
+  layout?: "default" | "ledger";
   className?: string;
 }) {
   const items: readonly SummaryHeaderSkeletonMetric[] =
     metrics ??
-    Array.from({ length: sideCount }, (_, index) => ({
-      pill: true,
-      sub: index === sideCount - 1,
-    }));
+    (layout === "ledger"
+      ? LEDGER_DEFAULT_METRICS
+      : Array.from({ length: sideCount }, (_, index) => ({
+          pill: true,
+          sub: index === sideCount - 1,
+        })));
   const slots = items.map((item, index) => ({
     item,
     slot: SIDE_SKELETON_SLOTS[index] ?? "side-overflow",
   }));
+
+  if (layout === "ledger") {
+    return (
+      <div className={cn(LEDGER_SECTION_CLASS, className)} aria-busy="true">
+        <div className={LEDGER_GRID_CLASS}>
+          <div className="col-span-full min-w-0 @min-[54rem]:col-span-1">
+            <p className="text-[12.5px] leading-none text-zinc-500">
+              <InlineSkeleton className="h-[0.75em] w-10 bg-white/5" />
+            </p>
+            <div className="mt-2.5 flex items-center gap-2.5">
+              <p className="text-[42px] font-semibold leading-none tracking-[-0.035em] text-white tabular-nums">
+                <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
+              </p>
+              <Skeleton className="h-[30px] w-[30px] shrink-0 rounded-full bg-white/5" />
+              <Skeleton className="h-[20px] w-14 shrink-0 rounded-full bg-white/5" />
+            </div>
+            <p className="mt-[11px] text-[12px]">
+              <InlineSkeleton className="h-[0.75em] w-28 bg-white/5" />
+            </p>
+          </div>
+          {slots.map(({ item, slot }) => (
+            <dl key={slot} className="min-w-0">
+              <dt className="text-[12.5px] leading-none text-zinc-500">
+                <InlineSkeleton className="h-[0.75em] w-14 bg-white/5" />
+              </dt>
+              <dd className="mt-2.5 flex items-center gap-2">
+                <span className="text-[21px] font-medium leading-none tracking-[-0.02em] text-white tabular-nums">
+                  <InlineSkeleton className="h-[1em] w-16 bg-white/5" />
+                </span>
+                {item.pill === true && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-medium">
+                    <InlineSkeleton className="h-[1.2em] w-8 bg-white/5" />
+                  </span>
+                )}
+              </dd>
+              {item.sub !== false && (
+                <dd className="mt-[9px] text-[11.5px] text-zinc-500">
+                  <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
+                </dd>
+              )}
+            </dl>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={cn(SUMMARY_ROW_CLASS, className)} aria-busy="true">
@@ -181,43 +288,15 @@ export function SummaryHeaderSkeleton({
         <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
           <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
         </p>
-        {diagram === "ring" ? (
-          <div className="mt-2.5 flex w-full max-w-[340px] items-center gap-3.5" aria-hidden="true">
-            <div className="flex shrink-0 items-center gap-2.5">
-              <Skeleton className="h-9 w-9 rounded-full bg-white/5" />
-              <div>
-                <div className="text-[15px] font-medium leading-none">
-                  <InlineSkeleton className="h-[1em] w-10 bg-white/5" />
-                </div>
-                <div className="mt-1 text-[11px] leading-none">
-                  <InlineSkeleton className="h-[0.75em] w-14 bg-white/5" />
-                </div>
-              </div>
-            </div>
-            <div className="h-9 w-px shrink-0 bg-white/[0.06]" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-2 text-[12px]">
-                <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
-                <InlineSkeleton className="h-[0.75em] w-16 bg-white/5" />
-              </div>
-              <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
-                <Skeleton className="h-full w-2/3 bg-white/5" />
-              </div>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className="mt-2.5 text-[13px] text-zinc-500">
-              <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
-            </p>
-            <div
-              className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
-              aria-hidden="true"
-            >
-              <Skeleton className="h-full w-2/3 bg-white/5" />
-            </div>
-          </>
-        )}
+        <p className="mt-2.5 text-[13px] text-zinc-500">
+          <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
+        </p>
+        <div
+          className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
+          aria-hidden="true"
+        >
+          <Skeleton className="h-full w-2/3 bg-white/5" />
+        </div>
       </div>
       {items.length > 0 && (
         <dl className={SUMMARY_SIDE_CLASS}>
