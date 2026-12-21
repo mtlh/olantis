@@ -82,3 +82,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Fast worktree setup: `npm run dev:setup` (hardlinks `node_modules` and `electron/node_modules` from a sibling checkout with a matching lockfile, and copies `.env.local`). `npm run dev:clean` removes `.dev/`.
 - Desktop + web automation: `npm run electron:demo` opens Electron signed into the demo workspace with an isolated `.dev/electron-profile` and `--low-memory`; add `--cdp` (`npm run electron:dev -- --demo --cdp --low-memory`) to expose CDP on 9222. `npm run dev:browser -- --demo ...` drives the web app headlessly (or `--cdp 9222` attaches to Electron): ordered `--wait-for`, `--wait-text`, `--click`, `--fill <selector> <value>`, `--eval`, `--screenshot`, `--size WxH`; cached signed demo session lives in `.dev/demo-session.json`, browser profile in `.dev/browser-profile`.
 - Don't commit `.env.local`, `.neon`, `.vercel` (in `.gitignore` after `d52a6d6` adds `.vercel`), or `.dev/`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
