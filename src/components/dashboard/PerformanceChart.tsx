@@ -25,7 +25,12 @@ import {
   seriesCursor,
   type SeriesCursor,
 } from "@/lib/format";
-import { NO_BENCHMARK, benchmarkLabel, type PerformanceSeries } from "@/lib/performance";
+import {
+  BENCHMARK_COLOR,
+  NO_BENCHMARK,
+  benchmarkLabel,
+  type PerformanceSeries,
+} from "@/lib/performance";
 import type { ReturnPoint, ReturnSeriesMap } from "@/lib/returns";
 import { PerformanceInsights } from "@/components/dashboard/PerformanceInsights";
 import {
@@ -195,13 +200,14 @@ export const PerformanceChart = memo(function PerformanceChart({
   const chartZoom = useChartZoom(data);
   const animateSeries = useChartAnimation(chartZoom.visible.length);
   const benchmarkName = benchmark === NO_BENCHMARK ? null : benchmarkLabel(benchmark);
+  const benchmarkVisible = benchmarkName != null && !hiddenSeries.has("benchmark");
   const visibleKeys = useMemo(() => {
     const keys = new Set<string>();
     if (!hiddenSeries.has("total")) keys.add("total");
     for (const item of series) if (!hiddenSeries.has(item.key)) keys.add(item.key);
-    if (benchmark !== NO_BENCHMARK) keys.add("benchmark");
+    if (benchmarkVisible) keys.add("benchmark");
     return keys;
-  }, [series, hiddenSeries, benchmark]);
+  }, [series, hiddenSeries, benchmarkVisible]);
   const periodSummary = useMemo(() => {
     const candidates = [
       { key: "total", name: "Total portfolio" },
@@ -410,12 +416,12 @@ export const PerformanceChart = memo(function PerformanceChart({
                       isAnimationActive={animateSeries}
                     />
                   )}
-                  {benchmarkName && (
+                  {benchmarkVisible && (
                     <Area
                       type="monotone"
                       dataKey="benchmark"
                       name={benchmarkName}
-                      stroke="#fbbf24"
+                      stroke={BENCHMARK_COLOR}
                       fill="transparent"
                       strokeWidth={2}
                       dot={false}

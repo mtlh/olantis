@@ -2307,7 +2307,10 @@ export const Sidebar = memo(function Sidebar({
             onToggleSeries={(key) => onTogglePerformanceSeries?.(key)}
             onResetSeries={() => onResetPerformanceSeries?.()}
             benchmark={benchmark}
-            onBenchmarkChange={(value) => onBenchmarkChange?.(value)}
+            onBenchmarkChange={(value) => {
+              onBenchmarkChange?.(value);
+              if (hiddenSeries.has("benchmark")) onTogglePerformanceSeries?.("benchmark");
+            }}
             changes={performanceChanges}
             {...queryProps}
           />

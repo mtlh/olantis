@@ -9,6 +9,9 @@ export type PerformanceSeries = {
 
 export const NO_BENCHMARK = "__none__";
 
+/** Chart line and scope-toggle colour shared by the benchmark series. */
+export const BENCHMARK_COLOR = "#fbbf24";
+
 export type BenchmarkOption = {
   value: string;
   label: string;
