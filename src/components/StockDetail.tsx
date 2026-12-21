@@ -14,7 +14,6 @@ import {
   fmtGBP,
   fmtPrice,
   fmtRelative,
-  fmtSignedGBP,
   holdingCostGBP,
   holdingCurrency,
   holdingValueGBP,
@@ -42,7 +41,8 @@ import { buildReturnChartRows, type ReturnPoint } from "@/lib/returns";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { HoldingKindBadge } from "@/components/shared/HoldingKindBadge";
 import { SummaryHeader } from "@/components/shared/SummaryHeader";
-import { CostBasisDiagram } from "@/components/shared/CostBasisDiagram";
+import { GainChip, PortfolioWeightRing } from "@/components/shared/HoldingSummaryExtras";
+import { SignedValue } from "@/components/shared/SignedValue";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TradeRow } from "@/components/shared/TradeRow";
@@ -421,15 +421,27 @@ export function StockDetail({
 
       <SummaryHeader
         ariaLabel="Holding summary"
+        layout="ledger"
         label="Value"
         value={fmtGBP(val)}
-        sub={<CostBasisDiagram value={val} cost={cost} weightPct={weightPct} />}
+        valueAddon={
+          <>
+            {weightPct != null && (
+              <PortfolioWeightRing
+                value={val}
+                portfolioValue={portfolioValue}
+                weightPct={weightPct}
+              />
+            )}
+            <GainChip value={val} cost={cost} gain={gain} pct={pct} />
+          </>
+        }
+        sub={
+          <>
+            Cost basis <span className="text-zinc-300 tabular-nums">{fmtGBP(cost)}</span>
+          </>
+        }
         metrics={[
-          {
-            label: "Unrealized gain",
-            value: fmtSignedGBP(gain),
-            pillPercent: pct,
-          },
           {
             label: "Price",
             value: fmtPrice(holding.currentPrice, currency),
@@ -445,10 +457,14 @@ export function StockDetail({
             value: latestMarketMove
               ? `${latestMarketMove.amount >= 0 ? "+" : "−"}${fmtPrice(Math.abs(latestMarketMove.amount), currency)}`
               : "—",
-            pillPercent: latestMarketMove?.percent ?? null,
-            sub: latestMarketMove
-              ? shortDate(latestMarketMove.date, settings.dateFormat)
-              : "No recent quote history",
+            sub: latestMarketMove ? (
+              <>
+                <SignedValue value={latestMarketMove.percent} format="pct" /> ·{" "}
+                {shortDate(latestMarketMove.date, settings.dateFormat)}
+              </>
+            ) : (
+              "No recent quote history"
+            ),
           },
         ]}
       />

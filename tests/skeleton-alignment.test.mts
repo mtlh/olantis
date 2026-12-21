@@ -506,7 +506,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.match(stockFallback, /<SummaryHeaderSkeleton/);
   assert.match(
     stockFallback,
-    /metrics=\{\[\s*\{ pill: true \},\s*\{ pill: false, sub: true \},\s*\{ pill: false, sub: true \},\s*\{ pill: true, sub: true \},?\s*\]\}/,
+    /<SummaryHeaderSkeleton\s+layout="ledger"\s+metrics=\{\[\s*\{ pill: false, sub: true \},\s*\{ pill: false, sub: true \},\s*\{ pill: false, sub: true \},?\s*\]\}/,
   );
   assert.match(
     stockFallback,
