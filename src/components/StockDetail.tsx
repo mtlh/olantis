@@ -42,6 +42,7 @@ import { buildReturnChartRows, type ReturnPoint } from "@/lib/returns";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { HoldingKindBadge } from "@/components/shared/HoldingKindBadge";
 import { SummaryHeader } from "@/components/shared/SummaryHeader";
+import { CostBasisDiagram } from "@/components/shared/CostBasisDiagram";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { TradeRow } from "@/components/shared/TradeRow";
@@ -422,13 +423,7 @@ export function StockDetail({
         ariaLabel="Holding summary"
         label="Value"
         value={fmtGBP(val)}
-        sub={
-          <>
-            Cost basis {fmtGBP(cost)}
-            {weightPct == null ? "" : ` · ${weightPct.toFixed(1)}% weight`}
-          </>
-        }
-        bar={{ value: val, cost }}
+        sub={<CostBasisDiagram value={val} cost={cost} weightPct={weightPct} />}
         metrics={[
           {
             label: "Unrealized gain",

@@ -42,7 +42,7 @@ type SummaryHeaderProps = {
   /** Hero label in sentence case, e.g. "Total value". */
   label: string;
   value: ReactNode;
-  /** Supporting line under the hero value, e.g. the cost-basis line. */
+  /** Supporting line (or block) under the hero value, e.g. the cost-basis line. */
   sub?: ReactNode;
   /**
    * GBP value/cost pair for the thin cost-vs-value bar under the hero sub.
@@ -91,7 +91,7 @@ export function SummaryHeader({
         <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
           {value}
         </p>
-        {sub != null && <p className="mt-2.5 text-[13px] text-zinc-500">{sub}</p>}
+        {sub != null && <div className="mt-2.5 text-[13px] text-zinc-500">{sub}</div>}
         {bar != null && barTotal > 0 && (
           <div
             className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
@@ -144,16 +144,21 @@ export type SummaryHeaderSkeletonMetric = {
  * Loading frame with the hero + side-metric shape, so a late chunk cannot
  * shift the band. Pass `metrics` for pages whose side metrics differ in pill
  * or supporting-line shape; the default matches the overview's two metrics.
+ * `diagram="ring"` reserves the holding's weight-ring + cost-meter block
+ * instead of the plain caption line and bar.
  */
 const SIDE_SKELETON_SLOTS = ["side-1", "side-2", "side-3", "side-4", "side-5", "side-6"] as const;
 
 export function SummaryHeaderSkeleton({
   sideCount = 2,
   metrics,
+  diagram = "bar",
   className,
 }: {
   sideCount?: number;
   metrics?: readonly SummaryHeaderSkeletonMetric[];
+  /** Left-block shape under the hero value: caption + bar or the holding ring diagram. */
+  diagram?: "bar" | "ring";
   className?: string;
 }) {
   const items: readonly SummaryHeaderSkeletonMetric[] =
@@ -176,15 +181,43 @@ export function SummaryHeaderSkeleton({
         <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
           <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
         </p>
-        <p className="mt-2.5 text-[13px] text-zinc-500">
-          <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
-        </p>
-        <div
-          className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
-          aria-hidden="true"
-        >
-          <Skeleton className="h-full w-2/3 bg-white/5" />
-        </div>
+        {diagram === "ring" ? (
+          <div className="mt-2.5 flex w-full max-w-[340px] items-center gap-3.5" aria-hidden="true">
+            <div className="flex shrink-0 items-center gap-2.5">
+              <Skeleton className="h-9 w-9 rounded-full bg-white/5" />
+              <div>
+                <div className="text-[15px] font-medium leading-none">
+                  <InlineSkeleton className="h-[1em] w-10 bg-white/5" />
+                </div>
+                <div className="mt-1 text-[11px] leading-none">
+                  <InlineSkeleton className="h-[0.75em] w-14 bg-white/5" />
+                </div>
+              </div>
+            </div>
+            <div className="h-9 w-px shrink-0 bg-white/[0.06]" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2 text-[12px]">
+                <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
+                <InlineSkeleton className="h-[0.75em] w-16 bg-white/5" />
+              </div>
+              <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                <Skeleton className="h-full w-2/3 bg-white/5" />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="mt-2.5 text-[13px] text-zinc-500">
+              <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
+            </p>
+            <div
+              className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
+              aria-hidden="true"
+            >
+              <Skeleton className="h-full w-2/3 bg-white/5" />
+            </div>
+          </>
+        )}
       </div>
       {items.length > 0 && (
         <dl className={SUMMARY_SIDE_CLASS}>
