@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { buildWatchlistStats } from "@/lib/watchlist-chart";
 
 export type WatchItem = {
   id: string;
@@ -219,7 +220,7 @@ export async function loadWatchlistQuotes({
 
 /**
  * Fetch price history for every watched symbol at the shared range, then
- * publish the raw rows plus first-to-last stats for the sidebar rows.
+ * publish the raw rows plus period stats for the sidebar rows.
  */
 export async function loadWatchlistCharts(): Promise<void> {
   const items = snapshot.items ?? [];
@@ -251,21 +252,7 @@ export async function loadWatchlistCharts(): Promise<void> {
     rows = {};
   }
   if (token !== chartsToken) return;
-  const stats: Partial<Record<string, WatchStat>> = {};
-  for (const item of items) {
-    const points = rows[item.id] ?? [];
-    let first: number | null = null;
-    let last: number | null = null;
-    for (const point of points) {
-      if (!Number.isFinite(point.price) || point.price <= 0) continue;
-      first ??= point.price;
-      last = point.price;
-    }
-    stats[item.id] =
-      first != null && last != null
-        ? { change: (last / first - 1) * 100, lastPrice: last }
-        : { change: null, lastPrice: null };
-  }
+  const stats = buildWatchlistStats(items, snapshot.hiddenIds, rows, range);
   publish({ charts: { range, ids, rows }, stats });
 }
 
@@ -351,16 +338,30 @@ export async function removeWatchlistItem(id: string): Promise<boolean> {
   }
 }
 
+function statsForVisibility(hiddenIds: ReadonlySet<string>) {
+  const items = snapshot.items ?? [];
+  const charts = snapshot.charts;
+  if (!charts) return null;
+  const ids = items.map((item) => item.id).join("|");
+  if (charts.range !== snapshot.range || charts.ids !== ids) return null;
+  return buildWatchlistStats(items, hiddenIds, charts.rows, charts.range);
+}
+
 export function toggleWatchlistVisibility(id: string) {
   const next = new Set(snapshot.hiddenIds);
   if (next.has(id)) next.delete(id);
   else next.add(id);
-  publish({ hiddenIds: next });
+  // On MAX the shared start moves with the visible set, so the stats need
+  // recomputing from the already-fetched histories.
+  const stats = statsForVisibility(next);
+  publish(stats ? { hiddenIds: next, stats } : { hiddenIds: next });
 }
 
 export function showAllWatchlist() {
   if (snapshot.hiddenIds.size === 0) return;
-  publish({ hiddenIds: new Set() });
+  const next = new Set<string>();
+  const stats = statsForVisibility(next);
+  publish(stats ? { hiddenIds: next, stats } : { hiddenIds: next });
 }
 
 export function clearWatchlistError() {
