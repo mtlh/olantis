@@ -41,7 +41,7 @@ import { buildReturnChartRows, type ReturnPoint } from "@/lib/returns";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { HoldingKindBadge } from "@/components/shared/HoldingKindBadge";
 import { SummaryHeader } from "@/components/shared/SummaryHeader";
-import { GainChip, PortfolioWeightRing } from "@/components/shared/HoldingSummaryExtras";
+import { CostBasisPie, GainPercent } from "@/components/shared/HoldingSummaryExtras";
 import { SignedValue } from "@/components/shared/SignedValue";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -426,14 +426,8 @@ export function StockDetail({
         value={fmtGBP(val)}
         valueAddon={
           <>
-            {weightPct != null && (
-              <PortfolioWeightRing
-                value={val}
-                portfolioValue={portfolioValue}
-                weightPct={weightPct}
-              />
-            )}
-            <GainChip value={val} cost={cost} gain={gain} pct={pct} />
+            <GainPercent gain={gain} pct={pct} />
+            <CostBasisPie value={val} cost={cost} weightPct={weightPct} />
           </>
         }
         sub={
