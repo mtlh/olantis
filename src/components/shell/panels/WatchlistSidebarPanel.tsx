@@ -308,14 +308,6 @@ export function WatchlistSidebarPanel({
                     !visible && "opacity-55 hover:opacity-100",
                   )}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: visible ? color : "transparent",
-                      boxShadow: visible ? undefined : `inset 0 0 0 1.5px ${color}`,
-                    }}
-                  />
                   <span className="shrink-0">
                     <BrandIcon
                       symbol={item.symbol}
@@ -358,7 +350,7 @@ export function WatchlistSidebarPanel({
                       {change == null ? "—" : fmtPct(change)}
                     </span>
                   </span>
-                  <PanelSwitch on={visible} />
+                  <PanelSwitch on={visible} color={color} />
                 </PanelRowButton>
                 <button
                   type="button"
