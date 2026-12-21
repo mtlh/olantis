@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -243,7 +243,7 @@ export function WatchlistSidebarPanel({
         onSubmit={submitSearch}
         className="mb-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-2"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="relative flex items-center">
           <Input
             value={symbolQuery}
             onChange={(event) => handleQueryChange(event.target.value)}
@@ -273,16 +273,20 @@ export function WatchlistSidebarPanel({
                 : undefined
             }
             autoComplete="off"
-            className="h-8 min-w-0 flex-1 border-white/10 bg-white/[0.04] text-xs"
+            className="h-8 min-w-0 flex-1 border-white/10 bg-white/[0.04] pr-8 text-xs"
           />
-          <Button
-            type="submit"
-            size="sm"
-            disabled={!symbolQuery.trim() || searching}
-            className="shrink-0"
-          >
-            {searching ? "Finding…" : "Find"}
-          </Button>
+          {searching && (
+            <span className="pointer-events-none absolute right-2.5 flex items-center">
+              <Loader2
+                className="size-3.5 animate-spin text-zinc-400"
+                aria-hidden="true"
+                data-testid="watchlist-search-spinner"
+              />
+              <span className="sr-only" role="status">
+                Searching symbols…
+              </span>
+            </span>
+          )}
         </div>
         {results.length > 0 && (
           <div
@@ -331,9 +335,6 @@ export function WatchlistSidebarPanel({
               </button>
             ))}
           </div>
-        )}
-        {searching && results.length === 0 && symbolQuery.trim().length >= 2 && (
-          <p className="mt-1.5 px-1 text-[10px] text-zinc-500">Searching symbols…</p>
         )}
         {alert && (
           <p role="alert" className="mt-1.5 px-1 text-[10px] leading-snug text-amber-300">
