@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildWatchlistChartModel, buildWatchlistStats } from "../src/lib/watchlist-chart.ts";
+import {
+  WATCHLIST_FALLBACK_COLOR,
+  watchlistColor,
+  watchlistItemsKey,
+} from "../src/lib/watchlist-ui.ts";
 
 const items = [{ id: "A" }, { id: "B" }];
 const charts = {
@@ -101,4 +106,11 @@ test("invalid and missing series do not block the shared start", () => {
 
   const stats = buildWatchlistStats(extraItems, new Set(["A"]), extraCharts, "MAX");
   assert.equal(stats.B?.change, 300);
+});
+
+test("watchlist UI helpers share palette fallback and item keys", () => {
+  assert.equal(watchlistItemsKey([{ id: "a" }, { id: "b" }]), "a|b");
+  assert.equal(watchlistItemsKey([]), "");
+  assert.equal(watchlistColor([{ value: "#111" }, { value: "#222" }], 3), "#222");
+  assert.equal(watchlistColor([], 0), WATCHLIST_FALLBACK_COLOR);
 });

@@ -30,6 +30,13 @@ import { useWorkspaceBootstrap, type Goal, type Snapshot } from "@/lib/store";
 import { setStoredGoals, useStoredGoals } from "@/lib/goals-store";
 import { useGoalFocus } from "@/lib/goal-focus";
 import {
+  GOAL_FALLBACK_COLOR,
+  formatGoalDate,
+  goalColorFor,
+  goalStats,
+  sortGoals,
+} from "@/lib/goals";
+import {
   ChartRangeSelector,
   type ChartRange,
 } from "@/components/dashboard/shared/ChartRangeSelector";
@@ -37,22 +44,8 @@ import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 
 const EMPTY_GOALS: Goal[] = [];
-const FALLBACK_COLOR = "#34d399";
 
 type GoalChartRow = { date: string; value: number; [key: string]: number | string };
-type GoalStats = {
-  progress: number;
-  remaining: number;
-  daysLeft: number;
-  monthlyPace: number;
-  reached: boolean;
-};
-
-function sortGoals(goals: Goal[]): Goal[] {
-  return [...goals].sort(
-    (a, b) => a.targetDate.localeCompare(b.targetDate) || a.name.localeCompare(b.name),
-  );
-}
 
 export function GoalPanel({
   currentValue,
@@ -106,29 +99,6 @@ export function GoalPanel({
     };
   }, [serverGoals]);
 
-  const goalColor = (index: number) => palette[index % palette.length]?.value ?? FALLBACK_COLOR;
-
-  const goalStats = (goal: Goal): GoalStats => {
-    const progress = pctOf(currentValue, goal.targetValue);
-    const remaining = Math.max(0, goal.targetValue - currentValue);
-    const daysLeft = Math.max(
-      0,
-      Math.ceil(
-        (new Date(`${goal.targetDate}T00:00:00`).getTime() -
-          new Date(`${todayISODate()}T00:00:00`).getTime()) /
-          86400000,
-      ),
-    );
-    const monthsLeft = Math.max(daysLeft / 30.4375, 1 / 30.4375);
-    return {
-      progress,
-      remaining,
-      daysLeft,
-      monthlyPace: remaining / monthsLeft,
-      reached: remaining === 0,
-    };
-  };
-
   // A goal pinned from the sidebar panel focuses the hero and chart. Without a
   // pin the metric band follows the most urgent goal that is still open, so
   // adding a long-range goal never hides the next milestone.
@@ -144,7 +114,7 @@ export function GoalPanel({
     () => (pinnedGoal ? [pinnedGoal] : sortedGoals),
     [pinnedGoal, sortedGoals],
   );
-  const focusStats = focusGoal ? goalStats(focusGoal) : null;
+  const focusStats = focusGoal ? goalStats(focusGoal, currentValue) : null;
 
   const allHistory = useMemo(() => {
     const byDate = new Map(history.map((row) => [row.date, row.value]));
@@ -188,18 +158,15 @@ export function GoalPanel({
 
   const firstChartGoal = chartGoals.at(0);
   const primaryChartColor = firstChartGoal
-    ? goalColor(sortedGoals.findIndex((goal) => goal.id === firstChartGoal.id))
-    : FALLBACK_COLOR;
+    ? goalColorFor(
+        palette,
+        sortedGoals.findIndex((goal) => goal.id === firstChartGoal.id),
+      )
+    : GOAL_FALLBACK_COLOR;
   const startRow = chartRows.at(0);
   const endRow = chartRows.at(-1);
   const periodChange =
     startRow && endRow && chartRows.length > 1 ? endRow.value - startRow.value : null;
-  const shortDate = (iso: string) =>
-    new Date(`${iso}T00:00:00`).toLocaleDateString(dateFormat, {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
   const rangeLabel = range === "MAX" ? "All" : range;
   const changeLabel = periodChange === null ? "—" : fmtSignedGBP(periodChange);
   const changeTone = signedTone(periodChange, "positive");
@@ -238,7 +205,7 @@ export function GoalPanel({
                 width={chartGoals.length ? 48 : 64}
               />
               <Tooltip
-                labelFormatter={(label) => shortDate(label as string)}
+                labelFormatter={(label) => formatGoalDate(label as string, dateFormat)}
                 formatter={(value, name) =>
                   chartGoals.length
                     ? [`${Number(value).toFixed(1)}%`, String(name)]
@@ -266,7 +233,10 @@ export function GoalPanel({
               )}
               {chartGoals.length > 0 ? (
                 chartGoals.map((goal) => {
-                  const color = goalColor(sortedGoals.findIndex((entry) => entry.id === goal.id));
+                  const color = goalColorFor(
+                    palette,
+                    sortedGoals.findIndex((entry) => entry.id === goal.id),
+                  );
                   return (
                     <Area
                       key={goal.id}
@@ -287,11 +257,16 @@ export function GoalPanel({
                   type="monotone"
                   dataKey="value"
                   name="Portfolio value"
-                  stroke={FALLBACK_COLOR}
+                  stroke={GOAL_FALLBACK_COLOR}
                   fill={`url(#${fillId})`}
                   strokeWidth={2}
-                  dot={chartRows.length === 1 ? { r: 4, fill: FALLBACK_COLOR } : false}
-                  activeDot={{ r: 5, fill: FALLBACK_COLOR, stroke: "#09090b", strokeWidth: 2 }}
+                  dot={chartRows.length === 1 ? { r: 4, fill: GOAL_FALLBACK_COLOR } : false}
+                  activeDot={{
+                    r: 5,
+                    fill: GOAL_FALLBACK_COLOR,
+                    stroke: "#09090b",
+                    strokeWidth: 2,
+                  }}
                 />
               )}
             </AreaChart>
@@ -370,7 +345,11 @@ export function GoalPanel({
               label="Still to go"
               value={focusStats.reached ? "Reached" : fmtGBP(focusStats.remaining)}
               tone={focusStats.reached ? "text-emerald-400" : "text-white"}
-              sub={focusStats.reached ? "Target met" : `By ${shortDate(focusGoal.targetDate)}`}
+              sub={
+                focusStats.reached
+                  ? "Target met"
+                  : `By ${formatGoalDate(focusGoal.targetDate, dateFormat)}`
+              }
             />
             <Metric
               position="last"
@@ -405,14 +384,18 @@ export function GoalPanel({
               sub={
                 periodChange === null || !startRow
                   ? "More history needed"
-                  : `Since ${shortDate(startRow.date)}`
+                  : `Since ${formatGoalDate(startRow.date, dateFormat)}`
               }
             />
             <Metric
               position="last"
               label="Snapshots"
               value={String(history.length)}
-              sub={history[0] ? `Since ${shortDate(history[0].date)}` : "No history yet"}
+              sub={
+                history[0]
+                  ? `Since ${formatGoalDate(history[0].date, dateFormat)}`
+                  : "No history yet"
+              }
             />
           </>
         )}

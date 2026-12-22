@@ -293,6 +293,16 @@ export function fmtSignedGBP(n: number): string {
   return `${n >= 0 ? "+" : "−"}${fmtGBP(Math.abs(n))}`;
 }
 
+/** Rounded whole-pound formatting for projected or estimated money figures. */
+export function fmtRoundGBP(n: number): string {
+  return fmtGBP(Math.round(n));
+}
+
+/** A fractional rate (0.05) formatted as a one-decimal percent ("5.0%"). */
+export function fmtRatePercent(fraction: number): string {
+  return `${(fraction * 100).toFixed(1)}%`;
+}
+
 /** Currencies offered for new holdings/trades, from the user's settings. */
 export const SUPPORTED_CURRENCIES = ["GBP", "USD", "EUR"] as const;
 

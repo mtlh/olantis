@@ -19,10 +19,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
-import { fmtGBP } from "@/lib/format";
+import { fmtRoundGBP } from "@/lib/format";
 import {
   normalizeRetirementPlanName,
   projectRetirement,
+  retirementCurrentPot,
   retirementPlanError,
   type RetirementPlan,
   type RetirementPlanProfile,
@@ -38,6 +39,8 @@ import {
   PanelTop,
 } from "@/components/shell/panel-ui";
 
+// Compact assumption labels trim a trailing ".0" ("5%"), while the projection
+// figures keep one decimal.
 function percent(value: number) {
   return `${Number((value * 100).toFixed(1))}%`;
 }
@@ -140,12 +143,12 @@ export function RetirementSidebarPanel({
   const plan = plans.find((entry) => entry.isActive) ?? plans[0];
   const planError = retirementPlanError(plan);
   const projection = useMemo(
-    () => projectRetirement({ ...plan, currentPot: Math.max(0, currentValue) }),
+    () => projectRetirement({ ...plan, currentPot: retirementCurrentPot(currentValue) }),
     [plan, currentValue],
   );
-  const incomeLabel =
-    planError ??
-    `Retire at ${plan.retireAge} · ${fmtGBP(Math.round(projection.withdrawalMonthlyToday))}/mo`;
+  const incomeSummary = (age: number, withdrawalMonthly: number) =>
+    `Retire at ${age} · ${fmtRoundGBP(withdrawalMonthly)}/mo`;
+  const incomeLabel = planError ?? incomeSummary(plan.retireAge, projection.withdrawalMonthlyToday);
   const fullPension = statePensionMonthly(projection.ruleset);
 
   const [planFormOpen, setPlanFormOpen] = useState(false);
@@ -158,9 +161,12 @@ export function RetirementSidebarPanel({
   const outcomeFor = (profile: RetirementPlanProfile) => {
     const error = retirementPlanError(profile);
     if (error) return { label: error, error: true };
-    const result = projectRetirement({ ...profile, currentPot: Math.max(0, currentValue) });
+    const result = projectRetirement({
+      ...profile,
+      currentPot: retirementCurrentPot(currentValue),
+    });
     return {
-      label: `Retire at ${profile.retireAge} · ${fmtGBP(Math.round(result.withdrawalMonthlyToday))}/mo`,
+      label: incomeSummary(profile.retireAge, result.withdrawalMonthlyToday),
       error: false,
     };
   };
@@ -269,7 +275,7 @@ export function RetirementSidebarPanel({
   const statePensionVisible =
     needle === "" ||
     matches(
-      `state pension ${plan.includeStatePension ? "on" : "off"} ${fmtGBP(Math.round(plan.statePensionMonthly ?? fullPension))}`,
+      `state pension ${plan.includeStatePension ? "on" : "off"} ${fmtRoundGBP(plan.statePensionMonthly ?? fullPension)}`,
     );
   const targetVisible =
     needle === "" ||
@@ -330,7 +336,7 @@ export function RetirementSidebarPanel({
     {
       key: "contributions",
       icon: Coins,
-      title: `Contributions — ${fmtGBP(Math.round(plan.monthlyContribution))}/mo`,
+      title: `Contributions — ${fmtRoundGBP(plan.monthlyContribution)}/mo`,
     },
     {
       key: "assumptions",
@@ -345,7 +351,7 @@ export function RetirementSidebarPanel({
     {
       key: "target",
       icon: Target,
-      title: `Target income — ${plan.targetIncomeMonthly != null ? `${fmtGBP(Math.round(plan.targetIncomeMonthly))}/mo` : "Not set"}`,
+      title: `Target income — ${plan.targetIncomeMonthly != null ? `${fmtRoundGBP(plan.targetIncomeMonthly)}/mo` : "Not set"}`,
     },
   ];
 
@@ -713,7 +719,7 @@ export function RetirementSidebarPanel({
                           step="10"
                           className={FIELD_INPUT_CLASS}
                           value={plan.statePensionMonthly ?? ""}
-                          placeholder={fmtGBP(Math.round(fullPension))}
+                          placeholder={fmtRoundGBP(fullPension)}
                           onChange={(event) =>
                             onPlanChange({
                               statePensionMonthly:

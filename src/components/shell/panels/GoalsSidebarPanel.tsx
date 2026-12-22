@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { fmtGBP, pctOf, plural, todayISODate } from "@/lib/format";
 import { setStoredGoals, useStoredGoals } from "@/lib/goals-store";
 import { useGoalFocus } from "@/lib/goal-focus";
+import { defaultTargetDate, formatGoalDate, goalColorFor, sortGoals } from "@/lib/goals";
 import { usePalette } from "@/lib/palette";
 import type { Goal } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -22,26 +23,6 @@ import {
 } from "@/components/shell/panel-ui";
 
 const EMPTY_GOALS: Goal[] = [];
-const FALLBACK_COLOR = "#34d399";
-
-function sortGoals(goals: Goal[]) {
-  return [...goals].sort(
-    (a, b) => a.targetDate.localeCompare(b.targetDate) || a.name.localeCompare(b.name),
-  );
-}
-
-function defaultTargetDate() {
-  const date = new Date();
-  date.setUTCFullYear(date.getUTCFullYear() + 1);
-  return date.toISOString().slice(0, 10);
-}
-
-function shortDate(iso: string, dateFormat: string) {
-  const date = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleDateString(dateFormat, { day: "numeric", month: "short", year: "numeric" });
-}
 
 function GoalRing({ progress, color }: { progress: number; color: string }) {
   const radius = 14;
@@ -107,11 +88,11 @@ export function GoalsSidebarPanel({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
 
-  const colorFor = (goal: Goal) => {
-    const index = sorted.findIndex((entry) => entry.id === goal.id);
-    if (palette.length === 0) return FALLBACK_COLOR;
-    return palette[index % palette.length]?.value ?? FALLBACK_COLOR;
-  };
+  const colorFor = (goal: Goal) =>
+    goalColorFor(
+      palette,
+      sorted.findIndex((entry) => entry.id === goal.id),
+    );
 
   const needle = query.trim().toLowerCase();
   const filteredGoals =
@@ -260,7 +241,7 @@ export function GoalsSidebarPanel({
             </span>
           </span>
           <span className="shrink-0 text-right text-[10px] tabular-nums leading-tight text-zinc-500">
-            {shortDate(goal.targetDate, dateFormat)}
+            {formatGoalDate(goal.targetDate, dateFormat)}
           </span>
         </PanelRowButton>
         <div className="flex shrink-0 items-center">

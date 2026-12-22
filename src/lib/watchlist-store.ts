@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { buildWatchlistStats } from "@/lib/watchlist-chart";
+import { watchlistItemsKey } from "@/lib/watchlist-ui";
 
 export type WatchItem = {
   id: string;
@@ -231,7 +232,7 @@ export async function loadWatchlistCharts(): Promise<void> {
     return;
   }
   const token = ++chartsToken;
-  const ids = items.map((item) => item.id).join("|");
+  const ids = watchlistItemsKey(items);
   let rows: Partial<Record<string, WatchPricePoint[]>> = {};
   try {
     const response = await fetch("/api/charts", {
@@ -342,7 +343,7 @@ function statsForVisibility(hiddenIds: ReadonlySet<string>) {
   const items = snapshot.items ?? [];
   const charts = snapshot.charts;
   if (!charts) return null;
-  const ids = items.map((item) => item.id).join("|");
+  const ids = watchlistItemsKey(items);
   if (charts.range !== snapshot.range || charts.ids !== ids) return null;
   return buildWatchlistStats(items, hiddenIds, charts.rows, charts.range);
 }

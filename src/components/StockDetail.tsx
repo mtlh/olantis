@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
 import {
+  fmtDayMonth,
   fmtGBP,
   fmtPrice,
   fmtRelative,
@@ -49,13 +50,6 @@ import { TradeRow } from "@/components/shared/TradeRow";
 
 type PriceRow = { date: string; price: number };
 type QuoteInfo = { price: number; previousClose?: number; marketTime?: number };
-
-function shortDate(iso: string, locale: string) {
-  const date = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleDateString(locale, { day: "numeric", month: "short" });
-}
 
 function ChartPlaceholder({
   title,
@@ -454,7 +448,7 @@ export function StockDetail({
             sub: latestMarketMove ? (
               <>
                 <SignedValue value={latestMarketMove.percent} format="pct" /> ·{" "}
-                {shortDate(latestMarketMove.date, settings.dateFormat)}
+                {fmtDayMonth(latestMarketMove.date, settings.dateFormat)}
               </>
             ) : (
               "No recent quote history"

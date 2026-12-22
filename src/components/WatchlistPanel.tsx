@@ -29,16 +29,19 @@ import {
   loadWatchlistQuotes,
   setWatchlistRange,
   useWatchlistState,
-  type WatchItem,
   type WatchPricePoint,
 } from "@/lib/watchlist-store";
 import { buildWatchlistChartModel, type WatchlistChartRow } from "@/lib/watchlist-chart";
+import {
+  EMPTY_WATCH_ITEMS,
+  WATCHLIST_LOAD_ERROR_FALLBACK,
+  watchlistColor,
+  watchlistItemsKey,
+} from "@/lib/watchlist-ui";
 
 type WatchSeries = { id: string; symbol: string; name: string; color: string };
 
-const FALLBACK_COLOR = "#60a5fa";
 const EMPTY_CHARTS: Partial<Record<string, WatchPricePoint[]>> = {};
-const EMPTY_ITEMS: WatchItem[] = [];
 
 type WatchlistChartProps = {
   data: WatchlistChartRow[];
@@ -180,7 +183,7 @@ export function WatchlistPanel() {
     range,
     charts: chartsState,
   } = useWatchlistState();
-  const items = storedItems ?? EMPTY_ITEMS;
+  const items = storedItems ?? EMPTY_WATCH_ITEMS;
   const loading = storedItems === null && storeLoading;
   const loadFailed = storedItems === null && !storeLoading;
   const [refreshError, setRefreshError] = useState("");
@@ -192,7 +195,7 @@ export function WatchlistPanel() {
     void loadWatchlist();
   }, []);
 
-  const itemsKey = items.map((item) => item.id).join("|");
+  const itemsKey = watchlistItemsKey(items);
 
   useEffect(() => {
     if (!items.length) return;
@@ -217,7 +220,7 @@ export function WatchlistPanel() {
         id: item.id,
         symbol: item.symbol,
         name: item.name || item.symbol,
-        color: palette[index % Math.max(1, palette.length)]?.value ?? FALLBACK_COLOR,
+        color: watchlistColor(palette, index),
       })),
     [items, palette],
   );
@@ -320,7 +323,7 @@ export function WatchlistPanel() {
         <EmptyState
           bordered="top"
           title="Watchlist unavailable"
-          description={storeError || "Could not load your watchlist."}
+          description={storeError || WATCHLIST_LOAD_ERROR_FALLBACK}
           action={
             <Button
               variant="ghost"
