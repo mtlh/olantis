@@ -174,14 +174,16 @@ test("new demo sessions skip the existence query and overlap quotes with history
 
 test("workspace hooks are wired to the route-aware payload flags", () => {
   const dashboard = read("src/components/dashboard/useWorkspaceState.tsx");
-  assert.match(dashboard, /workspaceDataNeeds\(section,/);
-  assert.match(dashboard, /useDashboards\(\{ enabled: dataNeeds\.dashboards \}\)/);
+  assert.match(dashboard, /useWorkspaceData\(\)/);
+  const workspaceData = read("src/components/dashboard/workspace/useWorkspaceData.ts");
+  assert.match(workspaceData, /workspaceDataNeeds\(section,/);
+  assert.match(workspaceData, /useDashboards\(\{ enabled: dataNeeds\.dashboards \}\)/);
   assert.match(
-    dashboard,
+    workspaceData,
     /useSnapshots\(\s*portfolios,\s*directHoldings,\s*settings\.fxRates,\s*\{\s*enabled: dataNeeds\.snapshots,?\s*\},?\s*\)/,
   );
   assert.match(
-    dashboard,
+    workspaceData,
     /useTransactions\(null, null, null, \{ enabled: dataNeeds\.transactions \}\)/,
   );
   const store = read("src/lib/store.ts");

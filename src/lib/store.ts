@@ -203,17 +203,19 @@ function useVisibilityRefresh(refresh: () => void) {
 }
 
 function useAsyncInit(load: () => Promise<void>, key = "") {
+  // Effect Event keeps the latest loader without retriggering on its identity;
+  // the effect only reruns when the key changes.
+  const onLoad = useEffectEvent(load);
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
-      if (!cancelled) await load();
+      if (!cancelled) await onLoad();
     };
     const p = Promise.resolve().then(run);
     void p;
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 }
 
@@ -563,7 +565,6 @@ export function useTransactions(
     boot?.transactions && !hasFilter ? boot.transactions : [],
   );
   const [ready, setReady] = useState(Boolean(boot?.transactions) && !hasFilter);
-  const key = `${portfolioId ?? ""}:${symbol ?? ""}:${holdingId ?? ""}:${enabled ? "1" : "0"}`;
   const refresh = useCallback(async () => {
     if (!enabled) return;
     try {
@@ -577,21 +578,22 @@ export function useTransactions(
       setTransactions([]);
     }
     setReady(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  useEffect(() => {
+  }, [enabled, portfolioId, symbol, holdingId]);
+  const fetchIfNeeded = useEffectEvent(async () => {
     if (!enabled) return;
     if (boot?.transactions && !hasFilter) return;
+    await refresh();
+  });
+  useEffect(() => {
     let cancelled = false;
     const p = Promise.resolve().then(async () => {
       if (cancelled) return;
-      await refresh();
+      await fetchIfNeeded();
     });
     void p;
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
   const create = async (payload: {
     portfolioId?: string | null;

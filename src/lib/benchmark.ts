@@ -47,14 +47,14 @@ export async function earliestPortfolioDate(): Promise<string> {
   const run = (async () => {
     try {
       const db = getDb();
-      const rows = (await db.execute(sql`
+      const result = await db.execute(sql`
         SELECT MIN(d) AS date FROM (
           SELECT MIN(date) AS d FROM snapshots
           UNION ALL
           SELECT to_timestamp(MIN(created_at))::date::text AS d FROM portfolios
         ) AS starts
-      `)) as unknown as { rows?: Array<{ date: string | null }> };
-      const value = rows.rows?.[0]?.date;
+      `);
+      const value = result.rows.at(0)?.date;
       const resolved =
         typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "2020-01-01";
       earliestCache = { at: Date.now(), value: resolved };

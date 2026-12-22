@@ -8,7 +8,7 @@ async function GET_unwrapped(_req: Request, userId: string) {
   const db = getDb();
   // Portfolios and their holdings are independent reads; one batch keeps this
   // to a single Neon round trip.
-  const [ps, hs] = (await db.batch([
+  const [ps, hs] = await db.batch([
     db.select().from(portfolios).where(eq(portfolios.userId, userId)),
     // Holdings are scoped through their portfolio, so the subquery form keeps
     // the ownership rule in the database instead of a second request.
@@ -21,7 +21,7 @@ async function GET_unwrapped(_req: Request, userId: string) {
           db.select({ id: portfolios.id }).from(portfolios).where(eq(portfolios.userId, userId)),
         ),
       ),
-  ])) as unknown as [Array<typeof portfolios.$inferSelect>, Array<typeof holdings.$inferSelect>];
+  ]);
   if (ps.length === 0) return Response.json([]);
   const byPid = new Map<string, typeof hs>();
   for (const h of hs) {

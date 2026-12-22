@@ -160,7 +160,7 @@ async function POST_unwrapped(req: Request, userId: string) {
   // Conditional INSERT: the ownership checks ride inside the statement's WHERE
   // clause, so creating a holding is one round trip instead of one read wave
   // (portfolio/provider/account, in sequence) plus the insert.
-  const inserted = (await db.execute(sql`
+  const inserted = await db.execute(sql`
     INSERT INTO holdings (
       id, portfolio_id, provider_id, account_id, user_id, symbol, name,
       shares, avg_price, current_price, currency, sector, purchase_date,
@@ -183,8 +183,8 @@ async function POST_unwrapped(req: Request, userId: string) {
         SELECT 1 FROM accounts WHERE id = ${accountId ?? null} AND user_id = ${userId}
       ))
     RETURNING id
-  `)) as unknown as { rows?: Array<{ id?: string }> };
-  if (!inserted.rows?.length) {
+  `);
+  if (!inserted.rows.length) {
     const [pRows, prRows, aRows] = await Promise.all([
       hasPortfolio
         ? db
