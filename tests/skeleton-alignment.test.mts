@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 // Source-level guards for the loading skeletons. The workspace renders the
@@ -764,7 +764,11 @@ test("footer and empty frames reuse the real shared primitives", () => {
 
 test("sidebar skeleton mirrors the real sidebar search, rail and loading cards", () => {
   const overview = read("src/components/dashboard/OverviewSkeleton.tsx");
-  const sidebar = read("src/components/Sidebar.tsx");
+  const sidebarDir = new URL("../src/components/sidebar/", import.meta.url);
+  const sidebar = [
+    read("src/components/Sidebar.tsx"),
+    ...readdirSync(sidebarDir).map((name) => readFileSync(new URL(name, sidebarDir), "utf8")),
+  ].join("\n");
   const start = overview.indexOf("export function SidebarSkeleton(");
   assert.ok(start >= 0, "SidebarSkeleton is defined");
   const skeleton = overview.slice(start);

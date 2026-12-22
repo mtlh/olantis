@@ -140,7 +140,7 @@ test("a download is offered only when the shell itself changed", () => {
 });
 
 test("the refresh control shows recent releases with timestamps", () => {
-  const sidebar = read("src/components/Sidebar.tsx");
+  const sidebar = read("src/components/sidebar/SidebarToolRow.tsx");
   const panel = read("src/components/DesktopChangesPanel.tsx");
   const changes = read("src/components/useDesktopChanges.ts");
 
@@ -202,7 +202,7 @@ test("the refresh control shows recent releases with timestamps", () => {
 });
 
 test("a pending deployment update shows on the web refresh control, anchored above it", () => {
-  const sidebar = read("src/components/Sidebar.tsx");
+  const sidebar = read("src/components/sidebar/SidebarToolRow.tsx");
   const banner = read("src/components/DeploymentUpdateBanner.tsx");
   const panel = read("src/components/DesktopChangesPanel.tsx");
   const watcher = read("src/components/useDeploymentUpdate.ts");
