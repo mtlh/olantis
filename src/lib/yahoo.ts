@@ -8,31 +8,19 @@ import { DAILY_HISTORY_DAYS } from "@/lib/backfill-series";
 import { windowSeries } from "@/lib/snapshot-window";
 import { withSpan } from "@/lib/telemetry";
 import { sectorForSymbol } from "@/lib/sectors";
+import {
+  parseYahooChartQuotes,
+  parseYahooQuoteResults,
+  parseYahooSearchResults,
+  parseYahooSectorProfile,
+  type YahooQuoteResult,
+} from "@/lib/yahoo-parse";
 
 // lookupQuote/QuoteMap live in the pure format module so client components can
 // share them; re-exported here for the existing server-side importers.
 export { lookupQuote, type QuoteMap };
 
 const yf = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
-
-interface YahooQuoteResult {
-  regularMarketPrice?: number | null;
-  regularMarketPreviousClose?: number | null;
-  regularMarketTime?: Date | number | string | null;
-  currency?: string | null;
-}
-
-interface YahooSearchQuote {
-  symbol?: string;
-  longname?: string;
-  shortname?: string;
-  longName?: string;
-  shortName?: string;
-  exchange?: string;
-  exchDisp?: string;
-  quoteType?: string;
-  quotedType?: string;
-}
 
 function toYahooSymbol(symbol: string, exchange?: string) {
   if (symbol.includes(".")) {
@@ -136,10 +124,8 @@ export async function fetchQuotes(
             () => yf.quote(ysList),
           ),
         );
-        const arr = Array.isArray(res) ? res : Object.values(res);
-        for (const r of arr as unknown as YahooQuoteResult[]) {
-          const s = (r as unknown as { symbol?: string }).symbol;
-          if (s) rawBySymbol[String(s).toUpperCase()] = r;
+        for (const { symbol: s, quote } of parseYahooQuoteResults(res)) {
+          rawBySymbol[s.toUpperCase()] = quote;
         }
       } catch {
         rawBySymbol = {};
@@ -244,11 +230,6 @@ function scheduleQuoteWrite(entries: Array<{ symbol: string; price: number; curr
 
 export type SectorMap = Record<string, string>;
 
-interface YahooProfileResult {
-  assetProfile?: { sector?: string | null } | null;
-  fundProfile?: { categoryName?: string | null } | null;
-}
-
 /**
  * Sector/asset class for symbols, keyed by uppercase ticker. Uses Yahoo's
  * `quoteSummary` profile modules — one throttled, cached call per symbol. Funds
@@ -280,12 +261,10 @@ export async function fetchSectors(
           { "olantis.provider": "yahoo", "olantis.operation": "quoteSummary" },
           async () => {
             try {
-              const res = (await yf.quoteSummary(ys, {
+              const res = await yf.quoteSummary(ys, {
                 modules: ["assetProfile", "fundProfile"],
-              })) as unknown as YahooProfileResult;
-              const assetSector = res.assetProfile?.sector?.trim() ?? "";
-              const fundCategory = res.fundProfile?.categoryName?.trim() ?? "";
-              return assetSector || fundCategory || null;
+              });
+              return parseYahooSectorProfile(res);
             } catch {
               // A missing profile is a normal miss for funds/indices; keep the
               // span OK so the daily sector-enrichment pass does not look failed.
@@ -347,11 +326,9 @@ async function fetchChartWindow(
       { "olantis.provider": "yahoo", "olantis.operation": "chart" },
       () => yf.chart(ys, { period1, period2, interval: window.interval, return: "array" }),
     );
-    type RawChart = { quotes?: Array<{ date?: string | number; close?: number | null }> };
-    const quotes = (res as unknown as RawChart).quotes ?? [];
+    const quotes = parseYahooChartQuotes(res);
     const out: ChartPoint[] = [];
     for (const q of quotes) {
-      if (q.close == null || q.date == null) continue;
       const d = typeof q.date === "number" ? new Date(q.date * 1000) : new Date(q.date);
       out.push({ date: isoDateOf(d), price: q.close });
     }
@@ -408,11 +385,9 @@ const getCachedHistory = unstable_cache(
         { "olantis.provider": "yahoo", "olantis.operation": "chart" },
         () => yf.chart(ys, { period1, period2, interval, return: "array" }),
       );
-      type RawChart = { quotes?: Array<{ date?: string | number | Date; close?: number | null }> };
-      const quotes = (res as unknown as RawChart).quotes ?? [];
+      const quotes = parseYahooChartQuotes(res);
       const out: Array<{ date: string; close: number }> = [];
       for (const q of quotes) {
-        if (q.close == null) continue;
         const date = chartPointDate(q.date);
         if (!date || !Number.isFinite(q.close) || q.close <= 0) continue;
         out.push({ date, close: q.close });
@@ -454,52 +429,17 @@ export async function fetchDailyHistory(
   return history.map((p) => ({ date: p.date, price: p.close }));
 }
 
-const EXCHANGE_MAP: Record<string, string> = {
-  NMS: "NASDAQ",
-  NGM: "NASDAQ",
-  NCM: "NASDAQ",
-  NYQ: "NYSE",
-  NYS: "NYSE",
-  ASE: "AMEX",
-  AMX: "AMEX",
-  LSE: "LSE",
-  LON: "LSE",
-  PNK: "OTC",
-  OTC: "OTC",
-};
-
 export async function searchSymbols(query: string) {
   const q = query.trim();
   if (!q) return [];
   return cached("search", q.toLowerCase(), async () => {
     try {
-      const res = (await withSpan(
+      const res = await withSpan(
         "yahoo.search",
         { "olantis.provider": "yahoo", "olantis.operation": "search" },
         () => yf.search(q),
-      )) as unknown as { quotes?: YahooSearchQuote[] };
-      const quotes = res.quotes ?? [];
-      const arr = Array.isArray(quotes) ? quotes : [];
-      return arr
-        .slice(0, 8)
-        .map((item: YahooSearchQuote) => {
-          const symbol = item.symbol ?? "";
-          const name = item.longname ?? item.shortname ?? item.longName ?? item.shortName ?? symbol;
-          const rawExchange = item.exchange ?? item.exchDisp ?? "";
-          const exchDisp = item.exchDisp ?? item.exchange ?? "";
-          const type = item.quoteType ?? item.quotedType ?? "";
-          const normExchange = EXCHANGE_MAP[String(rawExchange).toUpperCase()] ?? rawExchange;
-          return {
-            symbol,
-            name,
-            exchange: normExchange,
-            rawExchange,
-            exchDisp,
-            type,
-            longname: name,
-          };
-        })
-        .filter((r) => r.symbol);
+      );
+      return parseYahooSearchResults(res);
     } catch {
       return [];
     }

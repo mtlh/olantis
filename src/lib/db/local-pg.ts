@@ -117,16 +117,27 @@ async function runBatch(pool: Pool, queries: readonly LocalQuery[]): Promise<Loc
   }
 }
 
+/**
+ * Structural shape of the two client methods Drizzle's Neon HTTP session
+ * invokes. `NeonQueryFunction` is assignable to this marker, so the adapter
+ * assertion below is an explicit narrowing from a shared contract rather than
+ * an opaque double cast.
+ */
+type LocalPgClient = {
+  query: (...args: never[]) => unknown;
+  transaction: (...args: never[]) => unknown;
+};
+
 export function createLocalPgDb(url: string): NeonHttpDatabase<typeof schema> {
   const pool = new Pool({ connectionString: url });
-  const query = (sql: string, params: unknown[] = [], options: LocalQueryOptions = {}) =>
-    new LocalQuery(pool, sql, params, options);
-  const client = Object.assign(query, {
-    query,
+  const client: LocalPgClient = {
+    query: (sql: string, params: unknown[] = [], options: LocalQueryOptions = {}) =>
+      new LocalQuery(pool, sql, params, options),
     transaction: (queries: readonly LocalQuery[]) => runBatch(pool, queries),
-  });
+  };
   // Drizzle's neon-http driver only invokes `query` and `transaction` on this
-  // object at runtime; the cast bridges its NeonQueryFunction type to our pg
-  // implementation without widening the app's database types.
-  return drizzle(client as unknown as NeonQueryFunction<false, false>, { schema });
+  // object at runtime; the adapter bridge is confined to this boundary so the
+  // rest of the app keeps the production `NeonHttpDatabase` type.
+  const neonClient = client as NeonQueryFunction<false, false>;
+  return drizzle(neonClient, { schema });
 }

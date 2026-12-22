@@ -251,15 +251,7 @@ async function seedDemo(
       existingWatchlistRows,
       existingRetirementRows,
       snapshotCountRows,
-    ] = batch as unknown as [
-      Array<{ id: string }>,
-      ExistingHolding[],
-      Array<{ id: string }>,
-      Array<{ id: string }>,
-      Array<{ symbol: string }>,
-      Array<{ id: string }>,
-      Array<{ value: number }>,
-    ];
+    ] = batch;
     existing = existingRows;
     existingHoldings = existingHoldingRows;
     existingDashboards = existingDashboardRows;
