@@ -33,9 +33,9 @@ import { cn } from "@/lib/utils";
  *
  * Every skeleton here reuses the real component's outer grid, card and padding
  * classes, with compact blocks sized to the same line boxes. Keeping the
- * markup small matters as much as matching heights: the fallback is serialized
- * into the streamed HTML before the dashboard chunk swaps in, and a huge
- * skeleton makes mobile parse/paint the real content noticeably later.
+ * markup small matters as much as matching heights: a late chunk swaps in over
+ * these placeholders, and a huge skeleton makes mobile parse/paint the real
+ * content noticeably later.
  */
 
 type PageHeaderSkeletonProps = {
