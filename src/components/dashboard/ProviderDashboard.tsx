@@ -283,10 +283,9 @@ export function ProviderDashboard({
             allocation={allocation}
             mode="holding"
             onModeChange={NOOP}
-            layout="fill"
             showModeSelector={false}
-            compactChart
             surface="panel"
+            className="h-full"
             emptyMessage="No holdings in this provider yet"
           />
         </div>
