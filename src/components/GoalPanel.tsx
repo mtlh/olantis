@@ -26,9 +26,14 @@ import {
 } from "@/lib/format";
 import { signedTone } from "@/components/shared/SignedValue";
 import { usePalette } from "@/lib/palette";
-import { useWorkspaceBootstrap, type Goal, type Snapshot } from "@/lib/store";
+import {
+  useWorkspaceBootstrap,
+  useGoals,
+  useSetGoals,
+  type Goal,
+  type Snapshot,
+} from "@/lib/store";
 import { apiJson } from "@/lib/api-client";
-import { setStoredGoals, useStoredGoals } from "@/lib/goals-store";
 import { useGoalFocus } from "@/lib/goal-focus";
 import {
   GOAL_FALLBACK_COLOR,
@@ -63,7 +68,8 @@ export function GoalPanel({
   const boot = useWorkspaceBootstrap();
   const serverGoals = boot?.goals;
   const palette = usePalette();
-  const storedGoals = useStoredGoals();
+  const storedGoals = useGoals();
+  const setStoredGoals = useSetGoals();
   const { goalId: pinnedGoalId } = useGoalFocus();
   // One list shared with the Goals sidebar panel (list, editor, delete). The
   // page only analyses the pinned/focused goal and history.
@@ -94,7 +100,7 @@ export function GoalPanel({
     return () => {
       cancelled = true;
     };
-  }, [serverGoals]);
+  }, [serverGoals, setStoredGoals]);
 
   // A goal pinned from the sidebar panel focuses the hero and chart. Without a
   // pin the metric band follows the most urgent goal that is still open, so
