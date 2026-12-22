@@ -12,7 +12,9 @@ import {
   fmtDateTime,
   fmtPct,
   fmtPrice,
+  fmtRatePercent,
   fmtRelative,
+  fmtRoundGBP,
   fmtSignedGBP,
   fmtSnapshotDate,
   fmtTimestamp,
@@ -337,6 +339,14 @@ test("cached date formatters match the uncached Intl output", () => {
     }).format(new Date(iso)),
   );
   assert.equal(fmtDateTime("nope"), "nope");
+});
+
+test("rounded GBP and rate percent helpers keep projection formatting", () => {
+  assert.equal(fmtRoundGBP(1234.567), "£1,235");
+  assert.equal(fmtRoundGBP(1234.4), "£1,234");
+  assert.equal(fmtRoundGBP(Number.NaN), "—");
+  assert.equal(fmtRatePercent(0.05), "5.0%");
+  assert.equal(fmtRatePercent(0.1234), "12.3%");
 });
 
 test("count labels and shares use one pluralisation and percent rule", () => {

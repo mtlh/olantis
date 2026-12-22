@@ -19,6 +19,12 @@ import {
   type WatchItem,
 } from "@/lib/watchlist-store";
 import {
+  EMPTY_WATCH_ITEMS,
+  WATCHLIST_LOAD_ERROR_FALLBACK,
+  watchlistColor,
+  watchlistItemsKey,
+} from "@/lib/watchlist-ui";
+import {
   PanelEmpty,
   PanelNote,
   PanelRailButton,
@@ -38,9 +44,7 @@ type SearchResult = {
   currency?: string | null;
 };
 
-const EMPTY_ITEMS: WatchItem[] = [];
 const EMPTY_RESULTS: SearchResult[] = [];
-const FALLBACK_COLOR = "#60a5fa";
 const SEARCH_DEBOUNCE_MS = 260;
 
 function matchesFilter(item: WatchItem, query: string) {
@@ -72,7 +76,7 @@ export function WatchlistSidebarPanel({
     stats,
   } = useWatchlistState();
   const palette = usePalette();
-  const items = storedItems ?? EMPTY_ITEMS;
+  const items = storedItems ?? EMPTY_WATCH_ITEMS;
   const [symbolQuery, setSymbolQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>(EMPTY_RESULTS);
   const [searching, setSearching] = useState(false);
@@ -88,7 +92,7 @@ export function WatchlistSidebarPanel({
   const shownCount = items.filter((item) => !hiddenIds.has(item.id)).length;
   const visibleItems = items.filter((item) => matchesFilter(item, query));
   const alert = formError || error;
-  const itemsKey = items.map((item) => item.id).join("|");
+  const itemsKey = watchlistItemsKey(items);
   // Stats are only valid for the same items and chart range they were fetched for.
   const statsCurrent = charts?.range === range && charts.ids === itemsKey;
   // Only confirm an add while the symbol is still in the list, so removing
@@ -359,7 +363,7 @@ export function WatchlistSidebarPanel({
         ) : loadFailed ? (
           <PanelEmpty
             title="Watchlist unavailable"
-            description={error || "Could not load your watchlist."}
+            description={error || WATCHLIST_LOAD_ERROR_FALLBACK}
             action={
               <Button
                 variant="ghost"
@@ -391,7 +395,7 @@ export function WatchlistSidebarPanel({
           visibleItems.map((item) => {
             const visible = !hiddenIds.has(item.id);
             const index = items.findIndex((entry) => entry.id === item.id);
-            const color = palette[index % Math.max(1, palette.length)]?.value ?? FALLBACK_COLOR;
+            const color = watchlistColor(palette, index);
             const quote = lookupQuote(quotes, item.symbol, item.exchange);
             const stat = statsCurrent ? stats[item.id] : undefined;
             const price = quote?.price ?? stat?.lastPrice ?? null;

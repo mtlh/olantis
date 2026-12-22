@@ -108,6 +108,11 @@ export const DEFAULT_RETIREMENT_PLAN: RetirementPlan = {
   rulesetVersion: CURRENT_RULESET_VERSION,
 };
 
+/** Current pot passed to projections: a negative portfolio value counts as zero. */
+export function retirementCurrentPot(currentValue: number): number {
+  return Math.max(0, currentValue);
+}
+
 /** A named, switchable retirement what-if profile stored per user. */
 export type RetirementPlanProfile = RetirementPlan & {
   id: string;

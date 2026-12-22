@@ -20,6 +20,16 @@ export const PALETTE: readonly PaletteColor[] = [
   { id: "zinc", label: "Zinc", value: "#71717a" },
 ];
 
+/** Colour for a 0-based item index, wrapping the palette and falling back when it is empty. */
+export function paletteColorAt<T extends { value: string }>(
+  palette: readonly T[],
+  index: number,
+  fallback: string,
+): string {
+  if (palette.length === 0 || index < 0) return fallback;
+  return palette.at(index % palette.length)?.value ?? fallback;
+}
+
 export function tintColor(color: string, amount: number) {
   try {
     const hexMatch = /^#([\da-f]{6})$/i.exec(color);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   PALETTE,
+  paletteColorAt,
   portfolioTint,
   resolveAccountColor,
   resolvePortfolioColor,
@@ -74,6 +75,14 @@ test("resolveProviderColor tints the account colour by sibling sortOrder", () =>
     resolveProviderColor({ id: "pz", color: null, accountId: "ghost" }, providers, accounts),
     "rgb(96, 165, 250)",
   );
+});
+
+test("paletteColorAt wraps the palette and falls back when empty or negative", () => {
+  const palette = [{ value: "#111111" }, { value: "#222222" }];
+  assert.equal(paletteColorAt(palette, 0, "#fallback"), "#111111");
+  assert.equal(paletteColorAt(palette, 3, "#fallback"), "#222222");
+  assert.equal(paletteColorAt([], 0, "#fallback"), "#fallback");
+  assert.equal(paletteColorAt(palette, -1, "#fallback"), "#fallback");
 });
 
 test("resolvePortfolioColor chains provider, then account, then palette", () => {

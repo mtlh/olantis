@@ -15,6 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   evenAxisTicks,
   fmtGBP,
+  fmtRatePercent,
+  fmtRoundGBP,
   gbpAxisFormatter,
   holdingCostGBP,
   holdingValueGBP,
@@ -27,6 +29,7 @@ import { useChartAnimation } from "@/lib/use-chart-animation";
 import {
   classifyRetirementAccount,
   projectRetirement,
+  retirementCurrentPot,
   retirementPlanError,
   type RetirementBucketInput,
   type RetirementPlan,
@@ -42,14 +45,6 @@ import { SectionHeading } from "@/components/shared/SectionHeading";
 type MoneyMode = "today" | "nominal";
 
 const FALLBACK_COLORS = ["#34d399", "#a1a1aa", "#60a5fa"] as const;
-
-function roundMoney(value: number): number {
-  return Math.round(value);
-}
-
-function percent(fraction: number): string {
-  return `${(fraction * 100).toFixed(1)}%`;
-}
 
 export function RetirementPanel({
   currentValue,
@@ -113,7 +108,7 @@ export function RetirementPanel({
     () =>
       projectRetirement({
         ...plan,
-        currentPot: Math.max(0, currentValue),
+        currentPot: retirementCurrentPot(currentValue),
         buckets: accountBuckets,
       }),
     [plan, currentValue, accountBuckets],
@@ -124,7 +119,7 @@ export function RetirementPanel({
     const later = projectRetirement({
       ...plan,
       retireAge: plan.retireAge + 3,
-      currentPot: Math.max(0, currentValue),
+      currentPot: retirementCurrentPot(currentValue),
       buckets: accountBuckets,
     });
     return later.valid ? later : null;
@@ -174,15 +169,15 @@ export function RetirementPanel({
                 className="group relative mt-2 w-full max-w-md cursor-help"
                 tabIndex={0}
                 role="img"
-                aria-label={`Total projected gross income ${fmtGBP(roundMoney(valid.totalMonthlyToday))} per month in today’s money (${valid.incomeBreakdown
+                aria-label={`Total projected gross income ${fmtRoundGBP(valid.totalMonthlyToday)} per month in today’s money (${valid.incomeBreakdown
                   .filter((entry) => entry.grossMonthlyToday > 0)
-                  .map((entry) => `${entry.label} ${fmtGBP(roundMoney(entry.grossMonthlyToday))}`)
+                  .map((entry) => `${entry.label} ${fmtRoundGBP(entry.grossMonthlyToday)}`)
                   .join(
                     ", ",
-                  )}), estimated tax ${fmtGBP(roundMoney(valid.estimatedTaxMonthlyToday))} per month, net ${fmtGBP(roundMoney(valid.netMonthlyToday))} per month, at ${(plan.withdrawalRate * 100).toFixed(1)}% of the pot at ${plan.retireAge} a year, rising with inflation`}
+                  )}), estimated tax ${fmtRoundGBP(valid.estimatedTaxMonthlyToday)} per month, net ${fmtRoundGBP(valid.netMonthlyToday)} per month, at ${fmtRatePercent(plan.withdrawalRate)}% of the pot at ${plan.retireAge} a year, rising with inflation`}
               >
                 <p className="text-[28px] font-medium leading-none tracking-tight tabular-nums text-white sm:text-[32px]">
-                  {fmtGBP(roundMoney(valid.totalMonthlyToday))}
+                  {fmtRoundGBP(valid.totalMonthlyToday)}
                   <span className="ml-1 text-sm font-normal text-zinc-500">/mo</span>
                 </p>
                 {valid.totalMonthlyToday > 0 && (
@@ -220,42 +215,40 @@ export function RetirementPanel({
                                 : ""}
                             </span>
                             <span className="tabular-nums text-zinc-200">
-                              {fmtGBP(roundMoney(entry.grossMonthlyToday))}/mo
+                              {fmtRoundGBP(entry.grossMonthlyToday)}/mo
                             </span>
                           </div>
                         ))}
                       <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-2.5 text-[11px]">
                         <span className="text-zinc-400">Gross total</span>
                         <span className="font-medium tabular-nums text-white">
-                          {fmtGBP(roundMoney(valid.totalMonthlyToday))}/mo
+                          {fmtRoundGBP(valid.totalMonthlyToday)}/mo
                         </span>
                       </div>
                       <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px]">
                         <span className="text-zinc-400">
-                          Estimated tax ({percent(valid.effectiveTaxRate)})
+                          Estimated tax ({fmtRatePercent(valid.effectiveTaxRate)})
                         </span>
                         <span className="tabular-nums text-amber-300">
-                          −{fmtGBP(roundMoney(valid.estimatedTaxMonthlyToday))}/mo
+                          −{fmtRoundGBP(valid.estimatedTaxMonthlyToday)}/mo
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-3 text-[11px]">
                         <span className="text-zinc-400">After tax</span>
                         <span className="font-medium tabular-nums text-emerald-400">
-                          {fmtGBP(roundMoney(valid.netMonthlyToday))}/mo
+                          {fmtRoundGBP(valid.netMonthlyToday)}/mo
                         </span>
                       </div>
                       <p className="mt-2 text-[10px] leading-snug text-zinc-500">
-                        In today’s money — {(plan.withdrawalRate * 100).toFixed(1)}% of the pot at{" "}
+                        In today’s money — {fmtRatePercent(plan.withdrawalRate)}% of the pot at{" "}
                         {plan.retireAge} a year, rising with inflation. Full split below in the
                         visualisations.
                       </p>
                     </div>
                     <p className="mt-2 text-[11px] leading-snug text-zinc-500">
                       After estimated tax:{" "}
-                      <span className="text-zinc-300">
-                        {fmtGBP(roundMoney(valid.netMonthlyToday))}/mo
-                      </span>{" "}
-                      ({percent(valid.effectiveTaxRate)} effective)
+                      <span className="text-zinc-300">{fmtRoundGBP(valid.netMonthlyToday)}/mo</span>{" "}
+                      ({fmtRatePercent(valid.effectiveTaxRate)} effective)
                     </p>
                   </>
                 )}
@@ -275,21 +268,21 @@ export function RetirementPanel({
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">Pot at {plan.retireAge}</p>
             <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
-              {valid ? fmtGBP(roundMoney(valid.potAtRetirement)) : "—"}
+              {valid ? fmtRoundGBP(valid.potAtRetirement) : "—"}
             </p>
             <p className="mt-1 text-[11px] leading-snug text-zinc-500">
-              {valid ? `${fmtGBP(roundMoney(valid.potAtRetirementToday))} in today’s money` : "—"}
+              {valid ? `${fmtRoundGBP(valid.potAtRetirementToday)} in today’s money` : "—"}
             </p>
           </div>
 
           <div className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
             <p className="text-[11px] text-zinc-500">You have now</p>
             <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
-              {fmtGBP(roundMoney(Math.max(0, currentValue)))}
+              {fmtRoundGBP(retirementCurrentPot(currentValue))}
             </p>
             <p className="mt-1 text-[11px] leading-snug text-zinc-500">
               {plan.monthlyContribution > 0
-                ? `Growing with ${fmtGBP(roundMoney(plan.monthlyContribution))}/mo added`
+                ? `Growing with ${fmtRoundGBP(plan.monthlyContribution)}/mo added`
                 : "No monthly contributions set yet"}
             </p>
           </div>
@@ -308,8 +301,8 @@ export function RetirementPanel({
             <p className="mt-1 text-[11px] leading-snug text-zinc-500">
               {hasWithdrawal && valid
                 ? lastsToAge == null
-                  ? `At ${(plan.withdrawalRate * 100).toFixed(1)}%/yr, ${fmtGBP(roundMoney(valid.potAtPlanAgeToday))} left at ${plan.planToAge}`
-                  : `Runs out at ${(plan.withdrawalRate * 100).toFixed(1)}%/yr, before ${plan.planToAge}`
+                  ? `At ${fmtRatePercent(plan.withdrawalRate)}%/yr, ${fmtRoundGBP(valid.potAtPlanAgeToday)} left at ${plan.planToAge}`
+                  : `Runs out at ${fmtRatePercent(plan.withdrawalRate)}%/yr, before ${plan.planToAge}`
                 : "—"}
             </p>
           </div>
@@ -447,7 +440,7 @@ export function RetirementPanel({
                   </ResponsiveContainer>
                 </div>
                 <p className="mt-3 text-[11px] text-zinc-400">
-                  Each scenario withdraws {(plan.withdrawalRate * 100).toFixed(1)}% of its pot at
+                  Each scenario withdraws {fmtRatePercent(plan.withdrawalRate)}% of its pot at
                   retirement each year, rising with inflation. A line reaching £0 has run out before{" "}
                   {plan.planToAge} — the height of the peak is the difference.
                 </p>
@@ -478,23 +471,21 @@ export function RetirementPanel({
                       <>
                         {" "}
                         — save{" "}
-                        <span className="text-amber-300">
-                          +{fmtGBP(roundMoney(extraNeeded))}/mo
-                        </span>{" "}
-                        instead of {fmtGBP(roundMoney(plan.monthlyContribution))}
+                        <span className="text-amber-300">+{fmtRoundGBP(extraNeeded)}/mo</span>{" "}
+                        instead of {fmtRoundGBP(plan.monthlyContribution)}
                       </>
                     )}
                     {extraNeeded != null && extraNeeded <= 0 && (
                       <>
                         {" "}
                         — you are <span className="text-emerald-400">on track</span> at{" "}
-                        {fmtGBP(roundMoney(plan.monthlyContribution))}/mo
+                        {fmtRoundGBP(plan.monthlyContribution)}/mo
                       </>
                     )}
                     {extraNeeded == null && <> — not reachable even at £100,000/mo in this model</>}
                   </span>
                   <span className="tabular-nums text-zinc-400">
-                    {required != null ? `${fmtGBP(roundMoney(required))}/mo needed` : ""}
+                    {required != null ? `${fmtRoundGBP(required)}/mo needed` : ""}
                   </span>
                 </li>
               ) : (
@@ -508,15 +499,13 @@ export function RetirementPanel({
                     Retiring at <span className="text-white">{plan.retireAge + 3}</span> instead of{" "}
                     {plan.retireAge} — income rises to{" "}
                     <span className="text-emerald-400">
-                      {fmtGBP(roundMoney(laterProjection.withdrawalMonthlyToday))}/mo
+                      {fmtRoundGBP(laterProjection.withdrawalMonthlyToday)}/mo
                     </span>
                   </span>
                   <span className="tabular-nums text-zinc-400">
                     +
-                    {fmtGBP(
-                      roundMoney(
-                        laterProjection.withdrawalMonthlyToday - valid.withdrawalMonthlyToday,
-                      ),
+                    {fmtRoundGBP(
+                      laterProjection.withdrawalMonthlyToday - valid.withdrawalMonthlyToday,
                     )}
                     /mo
                   </span>
@@ -525,8 +514,7 @@ export function RetirementPanel({
               {valid.lastsToAge != null && (
                 <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                   <span className="text-zinc-300">
-                    At{" "}
-                    <span className="text-white">{(plan.withdrawalRate * 100).toFixed(1)}%/yr</span>{" "}
+                    At <span className="text-white">{fmtRatePercent(plan.withdrawalRate)}%/yr</span>{" "}
                     the pot runs out at <span className="text-amber-300">{valid.lastsToAge}</span> —
                     lower the withdrawal rate, retire later, or save more.
                   </span>
@@ -539,10 +527,8 @@ export function RetirementPanel({
                 <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                   <span className="text-zinc-300">
                     With State Pension from age {ruleset.statePensionAge} — total income{" "}
-                    <span className="text-white">
-                      {fmtGBP(roundMoney(valid.totalMonthlyToday))}/mo
-                    </span>{" "}
-                    in today’s money
+                    <span className="text-white">{fmtRoundGBP(valid.totalMonthlyToday)}/mo</span> in
+                    today’s money
                   </span>
                   <span className="tabular-nums text-zinc-400">{ruleset.label}</span>
                 </li>
@@ -575,15 +561,15 @@ export function RetirementPanel({
                       {scenario.label}
                     </span>
                     <span className="text-[11px] tabular-nums text-zinc-500">
-                      {(scenario.growthRate * 100).toFixed(1)}% growth
+                      {fmtRatePercent(scenario.growthRate)}% growth
                     </span>
                   </div>
                   <p className="mt-3 text-lg font-medium tabular-nums leading-none text-white">
-                    {fmtGBP(roundMoney(scenario.withdrawalMonthlyToday))}
+                    {fmtRoundGBP(scenario.withdrawalMonthlyToday)}
                     <span className="ml-1 text-[11px] font-normal text-zinc-500">/mo today</span>
                   </p>
                   <p className="mt-1.5 text-[11px] tabular-nums text-zinc-500">
-                    {fmtGBP(roundMoney(scenario.potAtRetirement))} pot at {plan.retireAge}
+                    {fmtRoundGBP(scenario.potAtRetirement)} pot at {plan.retireAge}
                   </p>
                 </div>
               ))}
