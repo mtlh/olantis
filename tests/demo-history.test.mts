@@ -207,11 +207,17 @@ test("demoBootstrapRepairMode only blocks sparse or incomplete histories", () =>
   );
 });
 
-test("bootstrap keeps complete demo repairs off the render path", () => {
-  const source = readFileSync(new URL("../src/lib/bootstrap.ts", import.meta.url), "utf8");
+test("demo bootstrap repair keeps complete repairs off the render path", () => {
+  const source = readFileSync(new URL("../src/lib/demo-bootstrap.ts", import.meta.url), "utf8");
   assert.match(source, /demoBootstrapRepairMode\(\{/);
   assert.match(source, /if \(repairMode === "blocking"\)/);
   assert.match(source, /after\(run\)/);
+  const bootstrap = readFileSync(new URL("../src/lib/bootstrap.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(
+    bootstrap,
+    /isDemoUserId|demoHistoryNeedsDailyRebuild|demoBootstrapRepairMode|refreshDemoSeedPrices|ensureDemoMarketHistory/,
+    "generic bootstrap delegates demo repair to demo-bootstrap",
+  );
 });
 
 /** Daily closes over the demo window, shaped like the stored benchmark series. */

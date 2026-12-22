@@ -14,6 +14,16 @@
 import { DAILY_HISTORY_DAYS, isoWeekKey } from "./backfill-series.ts";
 import { isoDateOf } from "./format.ts";
 
+/**
+ * First date kept at daily granularity; rows on or after this date are always
+ * kept, while older rows are downsampled to one per ISO week. Expressed as an
+ * ISO day so the same boundary can be passed straight to a Postgres `date`
+ * lower-bound predicate.
+ */
+export function snapshotWindowCutoff(now: number = Date.now()): string {
+  return isoDateOf(new Date(now - DAILY_HISTORY_DAYS * 86400000));
+}
+
 export function windowSeries<T extends { date: string; value: number }>(rows: readonly T[]): T[] {
   if (rows.length === 0) return [];
 
@@ -28,7 +38,7 @@ export function windowSeries<T extends { date: string; value: number }>(rows: re
   }
   const sorted = ascending ? rows : [...rows].sort((a, b) => a.date.localeCompare(b.date));
 
-  const cutoff = isoDateOf(new Date(Date.now() - DAILY_HISTORY_DAYS * 86400000));
+  const cutoff = snapshotWindowCutoff();
 
   // Older points grouped by ISO week; keep the last (latest) point per week.
   const olderByWeek = new Map<string, T>();

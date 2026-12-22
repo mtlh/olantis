@@ -1,11 +1,9 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { verifyDemoSessionToken } from "@/lib/demo-session";
-import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
+import { logServerError } from "@/lib/api-error";
 import { DemoButton } from "@/components/DemoButton";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/Logo";
 import { LandingNav } from "@/components/LandingNav";
 import "./landing.css";
@@ -50,34 +48,10 @@ export default async function Home() {
       const { withAuth } = await import("@workos-inc/authkit-nextjs");
       const auth = await withAuth({ ensureSignedIn: false });
       user = auth.user ?? null;
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (!msg.includes("isn't covered by the AuthKit")) throw e;
-      const h = await headers();
-      const c = await cookies();
-      const hasSession = c.getAll().some((x) => x.name === "wos-session");
-      if (hasSession) {
-        return (
-          <div className="min-h-screen flex items-center justify-center p-6">
-            <Card className="glass-card max-w-lg w-full">
-              <CardHeader>
-                <CardTitle className="text-white">Restart dev server</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-zinc-400">
-                  Proxy not covering /. Restart <code className="text-white">npm run dev</code>.
-                </p>
-                <pre className="text-xs mt-3 p-3 rounded-xl bg-black/50 text-zinc-300">
-                  hasMiddleware: {String(Boolean(h.get("x-workos-middleware")))}
-                </pre>
-                <Link href="/" className={buttonVariants({ className: "mt-4" })}>
-                  Retry
-                </Link>
-              </CardContent>
-            </Card>
-          </div>
-        );
-      }
+    } catch (error: unknown) {
+      // Treat a failed session lookup as anonymous: the landing page still
+      // renders and the login flow can recover. Log only a bounded summary.
+      logServerError("landing:auth", error);
     }
   }
   if (user) redirect("/dashboard");
