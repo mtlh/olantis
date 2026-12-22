@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildWatchlistChartModel, buildWatchlistStats } from "../src/lib/watchlist-chart.ts";
 import {
   WATCHLIST_FALLBACK_COLOR,
+  rankWatchlistRows,
   watchlistColor,
   watchlistItemsKey,
 } from "../src/lib/watchlist-ui.ts";
@@ -113,4 +114,34 @@ test("watchlist UI helpers share palette fallback and item keys", () => {
   assert.equal(watchlistItemsKey([]), "");
   assert.equal(watchlistColor([{ value: "#111" }, { value: "#222" }], 3), "#222");
   assert.equal(watchlistColor([], 0), WATCHLIST_FALLBACK_COLOR);
+});
+
+test("watchlist rows rank by return and size bars against the largest move", () => {
+  const ranked = rankWatchlistRows([
+    { id: "A", change: -10 },
+    { id: "B", change: null },
+    { id: "C", change: 20 },
+    { id: "D", change: null },
+    { id: "E", change: 0 },
+    { id: "F", change: 10 },
+  ]);
+  assert.deepEqual(
+    ranked.map((row) => row.id),
+    ["C", "F", "E", "A", "B", "D"],
+  );
+  assert.deepEqual(
+    ranked.map((row) => row.barWidth),
+    [50, 25, 0, 25, 0, 0],
+  );
+});
+
+test("watchlist rows keep zero-only returns finite", () => {
+  const ranked = rankWatchlistRows([
+    { id: "A", change: 0 },
+    { id: "B", change: 0 },
+  ]);
+  assert.deepEqual(
+    ranked.map((row) => row.barWidth),
+    [0, 0],
+  );
 });
