@@ -200,14 +200,11 @@ export function MetricStripSkeleton({
   variant = "performance",
   cells,
   className,
-  hideLastOnMobile = false,
 }: {
   variant?: MetricStripVariant;
   /** Non-hero cells to draw; defaults match each variant's real metric count. */
   cells?: number;
   className?: string;
-  /** @deprecated The real bands show every cell on mobile; kept for callers. */
-  hideLastOnMobile?: boolean;
 }) {
   if (variant === "settings") {
     const count = cells ?? 4;
@@ -241,10 +238,7 @@ export function MetricStripSkeleton({
           <MetricSkeleton
             key={slot}
             position={isLast ? "last" : "middle"}
-            className={cn(
-              isPerformance && isLast && "col-span-2 sm:col-span-1",
-              hideLastOnMobile && isLast && "hidden lg:block",
-            )}
+            className={isPerformance && isLast ? "col-span-2 sm:col-span-1" : undefined}
           />
         );
       })}

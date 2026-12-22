@@ -2390,9 +2390,8 @@ export function Dashboard({
                         allocation={allocation}
                         mode={allocMode}
                         onModeChange={setAllocMode}
-                        layout="fill"
-                        compactChart
                         surface="panel"
+                        className="h-full"
                       />
                     </div>
                   </div>

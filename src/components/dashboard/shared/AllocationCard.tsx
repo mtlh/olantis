@@ -20,15 +20,12 @@ type AllocationCardProps = {
   allocation: AllocationItem[];
   mode: AllocationMode;
   onModeChange: (mode: AllocationMode) => void;
-  /** @deprecated The card always stacks now; kept so callers need not change. */
-  layout?: "fill" | "stacked";
   showModeSelector?: boolean;
-  /** @deprecated Ignored — see `layout`. */
-  compactChart?: boolean;
   emptyMessage?: string;
   emptyContent?: ReactNode;
   /** `panel` uses the quieter overview surface; `glass` keeps the classic card. */
   surface?: "glass" | "panel";
+  className?: string;
 };
 
 const MODES: Array<{ value: AllocationMode; label: string }> = [
@@ -41,16 +38,12 @@ export const AllocationCard = memo(function AllocationCard({
   allocation,
   mode,
   onModeChange,
-  layout = "stacked",
   showModeSelector = true,
   emptyMessage = "No holdings — add one to see allocation",
   emptyContent,
   surface = "glass",
+  className,
 }: AllocationCardProps) {
-  // One stacked layout everywhere: the old "fill" side-by-side variant shrank
-  // the donut into a half-ring and left the legend floating in empty space.
-  // Keeping `layout` in the props preserves every call site.
-  const fillsCard = layout === "fill";
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const activeItem = activeIndex === null ? undefined : allocation.at(activeIndex);
   const total = allocation.reduce((sum, item) => sum + item.value, 0);
@@ -66,7 +59,7 @@ export const AllocationCard = memo(function AllocationCard({
       className={cn(
         "flex min-h-0 flex-col [--card-spacing:--spacing(5)]",
         surface === "panel" ? "panel" : "glass-card",
-        fillsCard && "h-full",
+        className,
       )}
     >
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
