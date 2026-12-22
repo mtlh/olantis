@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 // Source-level guards for the loading skeletons. The workspace renders the
@@ -31,7 +31,20 @@ function assertShared(
   }
 }
 
-test("workspace loading mirrors the dashboard shell and overview grids", () => {
+test("workspace layout awaits bootstrap without a route loading boundary", () => {
+  const groupDir = new URL("../src/app/(workspace)/", import.meta.url);
+  const rootLoadingFiles = readdirSync(groupDir).filter((name) => /^loading\.[jt]sx?$/.test(name));
+  assert.deepEqual(
+    rootLoadingFiles,
+    [],
+    "no route-level loading file may wrap AuthenticatedDashboardLayout in Suspense",
+  );
+  assert.equal(
+    existsSync(new URL("loading.tsx", groupDir)),
+    false,
+    "the workspace loading shell is gone",
+  );
+
   const layout = read("src/components/AuthenticatedDashboardLayout.tsx");
   assert.match(
     layout,
@@ -49,45 +62,14 @@ test("workspace loading mirrors the dashboard shell and overview grids", () => {
     read("src/components/dashboard/sections/DashboardOverview.tsx"),
     read("src/components/dashboard/fallbacks.tsx"),
   ].join("\n");
-  const loading = read("src/app/(workspace)/loading.tsx");
   const level = read("src/components/dashboard/shared/DashboardLevel.tsx");
 
-  assertShared(
+  assert.match(
     dashboard,
-    loading,
-    [
-      'className="flex min-h-screen"',
-      'className="flex-1 min-w-0 pt-12 xl:pt-0"',
-      'className="w-full max-w-[1600px] mx-auto px-4 md:px-8 lg:px-10 py-4 md:py-5 space-y-5"',
-      'className="grid grid-cols-1 gap-4 lg:grid-cols-3"',
-      'className="grid grid-cols-1 gap-8 xl:grid-cols-3 xl:gap-0"',
-      'className="flex flex-col divide-y divide-white/[0.06] xl:col-span-1 xl:border-l xl:border-white/[0.06] xl:pl-8"',
-    ],
-    "workspace frame",
+    /<ChartCardSkeleton className="lg:col-span-2" \/>/,
+    "overview chart fallback uses the chart slot",
   );
-
-  assert.match(loading, /<div className="space-y-6">/, "loading body uses DashboardLevel spacing");
   assert.match(level, /className="space-y-6"/, "DashboardLevel owns the 24px stack");
-  assert.match(
-    loading,
-    /<SidebarSkeleton \/>/,
-    "the loading shell shows the mobile menu trigger like the real sidebar",
-  );
-  assert.match(
-    loading,
-    /<ChartCardSkeleton className="lg:col-span-2" \/>/,
-    "loading chart shares the overview chart slot",
-  );
-  assert.match(
-    dashboard,
-    /<ChartCardSkeleton className="lg:col-span-2" \/>/,
-    "overview chart fallback uses the same slot",
-  );
-  assert.match(
-    loading,
-    /<SummaryHeaderSkeleton sideCount=\{2\} \/>/,
-    "loading summary matches the overview's two side metrics",
-  );
 });
 
 test("summary header skeleton shares the real row and side-metric frame", () => {

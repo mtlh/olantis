@@ -43,10 +43,11 @@ export async function AuthenticatedDashboardLayout({ children }: { children: Rea
   const route = workspaceRouteForPathname(requestHeaders.get(WORKSPACE_PATHNAME_HEADER));
   const needs = route ? bootstrapNeedsForSection(route.section) : FULL_WORKSPACE_BOOTSTRAP_NEEDS;
 
-  // Resolve the workspace before returning the page. Keeping the bootstrap in
-  // a Suspense boundary streamed the skeleton in a hidden React template that
-  // only swapped in after the hydration scripts ran; Lighthouse's simulated
-  // mobile LCP waited for that swap (~3.2s) even though the data arrived in
+  // Resolve the workspace before returning the page. Keep this await free of
+  // any route-level loading.tsx/Suspense boundary above it: streaming the
+  // skeleton put the real dashboard in a hidden React template that only
+  // swapped in after the hydration scripts ran; Lighthouse's simulated mobile
+  // LCP waited for that swap (~1.25s-3.2s) even though the data arrived in
   // ~200ms. Awaiting it here ships the real SummaryHeader value in the first
   // HTML, so FCP and LCP paint before the client chunks execute.
   const bootstrap = await loadWorkspaceBootstrap(user.id, needs).catch(() => null);
