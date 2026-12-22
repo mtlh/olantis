@@ -145,6 +145,26 @@ export function PanelSwitch({ on, color }: { on: boolean; color?: string }) {
   );
 }
 
+export function PanelShowAllButton({
+  onReset,
+  label = "Show all",
+}: {
+  onReset: () => void;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onReset}
+      aria-label={label}
+      title={label}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+    >
+      Show all
+    </button>
+  );
+}
+
 export function PanelRadio({ selected }: { selected: boolean }) {
   return (
     <span
