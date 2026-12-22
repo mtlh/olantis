@@ -13,3 +13,32 @@ export function watchlistColor(palette: ReadonlyArray<{ value: string }>, index:
 export function watchlistItemsKey(items: ReadonlyArray<{ id: string }>): string {
   return items.map((item) => item.id).join("|");
 }
+
+/**
+ * Rank symbols by period return (descending) and size each bar against the
+ * largest absolute move. Symbols without history keep their original order at
+ * the bottom with an empty bar; zero-only lists never divide by zero.
+ */
+export function rankWatchlistRows<T extends { change: number | null }>(
+  rows: readonly T[],
+): Array<T & { barWidth: number }> {
+  const sorted = rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      const aChange = a.row.change;
+      const bChange = b.row.change;
+      if (aChange == null && bChange == null) return a.index - b.index;
+      if (aChange == null) return 1;
+      if (bChange == null) return -1;
+      return bChange - aChange || a.index - b.index;
+    })
+    .map(({ row }) => row);
+  const maxAbs = sorted.reduce(
+    (max, row) => (row.change == null ? max : Math.max(max, Math.abs(row.change))),
+    0,
+  );
+  return sorted.map((row) => ({
+    ...row,
+    barWidth: row.change == null || maxAbs === 0 ? 0 : (Math.abs(row.change) / maxAbs) * 50,
+  }));
+}

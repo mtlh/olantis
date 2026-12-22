@@ -9,14 +9,13 @@ export const METRIC_LABEL = "text-[11px] font-normal text-zinc-500";
 export const METRIC_SUB = "mt-1 text-[11px] leading-snug text-zinc-500";
 
 export type MetricStripVariant =
-  "performance" | "watchlist" | "settings" | "goals" | "goals-empty" | "retirement";
+  "performance" | "settings" | "goals" | "goals-empty" | "retirement";
 
 const STRIP_BASE =
   "grid grid-cols-2 gap-x-6 gap-y-5 border-y border-white/[0.06] py-4 sm:gap-x-10 lg:gap-0";
 
 const STRIP_VARIANTS: Record<MetricStripVariant, string> = {
   performance: "sm:grid-cols-3 lg:grid-cols-[1.35fr_1fr_1fr_1fr]",
-  watchlist: "lg:grid-cols-[1.6fr_1fr_1fr]",
   settings: "gap-y-4 sm:grid-cols-4 sm:gap-x-0",
   goals: "sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_1fr_1fr]",
   "goals-empty": "sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr]",
@@ -48,7 +47,7 @@ const VALUE_CLASSES = {
 type MetricStripProps = ComponentProps<"div"> & { variant?: MetricStripVariant };
 
 /**
- * The hairline metric band for the performance, watchlist, goals and settings
+ * The hairline metric band for the performance, goals, retirement and settings
  * top sections. Children should be `Metric` (or `MetricSkeleton` while
  * loading) so the label/caption/value rhythm and the vertical dividers stay
  * identical across pages. Portfolio/account/provider/holding pages use

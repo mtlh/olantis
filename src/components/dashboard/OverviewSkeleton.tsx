@@ -15,7 +15,7 @@ import {
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { MetricStripSkeleton, METRIC_LABEL } from "@/components/shared/MetricStrip";
+import { METRIC_LABEL } from "@/components/shared/MetricStrip";
 import {
   ACCOUNT_BREAKDOWN_CHILD_CLASS,
   ACCOUNT_BREAKDOWN_HEADER_CLASS,
@@ -130,6 +130,7 @@ export function RangeSelectorSkeleton({
 /** Shared panel card frame: title row, controls slot and a Content area. */
 export function PanelCardSkeleton({
   titleWidth = "w-40",
+  titleAdornment,
   subtitleWidth,
   controls,
   controlsClassName = "flex flex-wrap items-center gap-2",
@@ -138,6 +139,7 @@ export function PanelCardSkeleton({
   children,
 }: {
   titleWidth?: string;
+  titleAdornment?: ReactNode;
   subtitleWidth?: string;
   controls?: ReactNode;
   controlsClassName?: string;
@@ -149,9 +151,12 @@ export function PanelCardSkeleton({
     <Card className={cn("panel [--card-spacing:--spacing(5)]", className)} aria-busy="true">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <CardTitle className="text-[15px] font-medium text-white">
-            <InlineSkeleton className={cn("h-[0.8em] bg-white/5", titleWidth)} />
-          </CardTitle>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <CardTitle className="text-[15px] font-medium text-white">
+              <InlineSkeleton className={cn("h-[0.8em] bg-white/5", titleWidth)} />
+            </CardTitle>
+            {titleAdornment}
+          </div>
           {subtitleWidth != null && (
             <p className="mt-1 text-[11px] text-zinc-500">
               <InlineSkeleton className={cn("h-[0.8em] bg-white/[0.04]", subtitleWidth)} />
@@ -264,26 +269,46 @@ export function AllocationCardSkeleton({
   );
 }
 
+const WATCHLIST_BREAKDOWN_SKELETON_ROWS = ["row-1", "row-2", "row-3", "row-4"] as const;
+
 export function WatchlistBodySkeleton() {
   return (
-    <>
-      <MetricStripSkeleton variant="watchlist" cells={2} />
-      <PanelCardSkeleton
-        titleWidth="w-32"
-        subtitleWidth="w-48"
-        controls={
-          <>
-            <RangeSelectorSkeleton />
-            <Skeleton className="min-h-8 w-20 rounded-full border border-white/[0.06] bg-white/[0.04]" />
-            <Skeleton className="h-[26px] w-[26px] rounded-full bg-white/[0.04]" />
-          </>
-        }
-      >
-        <div className="h-[360px] w-full select-none sm:h-[440px] xl:h-[480px]">
-          <Skeleton className="h-full w-full rounded-lg bg-white/[0.04]" />
+    <PanelCardSkeleton
+      titleWidth="w-24"
+      titleAdornment={<InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />}
+      subtitleWidth="w-32"
+      controls={
+        <>
+          <RangeSelectorSkeleton />
+          <Skeleton className="min-h-8 w-20 rounded-full border border-white/[0.06] bg-white/[0.04]" />
+          <Skeleton className="h-[26px] w-[26px] rounded-full bg-white/[0.04]" />
+        </>
+      }
+    >
+      <div className="h-[360px] w-full select-none sm:h-[440px] xl:h-[480px]">
+        <Skeleton className="h-full w-full rounded-lg bg-white/[0.04]" />
+      </div>
+      <div className="mt-3 border-t border-white/[0.06] pt-2.5" aria-hidden="true">
+        <div className="flex items-center justify-between">
+          <InlineSkeleton className="h-[0.75em] w-16 bg-white/[0.04]" />
+          <InlineSkeleton className="h-[0.75em] w-16 bg-white/[0.04]" />
         </div>
-      </PanelCardSkeleton>
-    </>
+        <div className="mt-1 flex flex-col">
+          {WATCHLIST_BREAKDOWN_SKELETON_ROWS.map((slot) => (
+            <div
+              key={slot}
+              className="grid min-h-7 grid-cols-[16px_6px_minmax(0,1fr)_54px] grid-rows-[auto_auto] items-center gap-x-2.5 gap-y-1 py-1 sm:h-[27px] sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px] sm:grid-rows-1 sm:gap-y-0 sm:py-0"
+            >
+              <InlineSkeleton className="col-start-1 row-start-1 h-2 w-2 justify-self-end rounded-full bg-white/[0.04]" />
+              <Skeleton className="col-start-2 row-start-1 h-[5px] w-[5px] rounded-full bg-white/[0.06]" />
+              <InlineSkeleton className="col-start-3 row-start-1 h-[0.75em] w-24 bg-white/[0.05]" />
+              <Skeleton className="col-span-2 col-start-3 row-start-2 h-1 rounded-full bg-white/[0.04] sm:col-span-1 sm:col-start-4 sm:row-start-1" />
+              <InlineSkeleton className="col-start-4 row-start-1 h-[0.75em] w-10 justify-self-end bg-white/[0.05] sm:col-start-5" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </PanelCardSkeleton>
   );
 }
 

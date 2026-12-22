@@ -15,13 +15,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { evenAxisTicks, fmtPct, lookupQuote, percentAxisTick, pluralWord } from "@/lib/format";
+import { evenAxisTicks, fmtPct, percentAxisTick } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { useChartAnimation } from "@/lib/use-chart-animation";
 import { ChartRangeSelector } from "@/components/dashboard/shared/ChartRangeSelector";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
+import { signedTone } from "@/components/shared/SignedValue";
 import { WatchlistBodySkeleton } from "@/components/dashboard/OverviewSkeleton";
 import {
   loadWatchlist,
@@ -35,6 +35,7 @@ import { buildWatchlistChartModel, type WatchlistChartRow } from "@/lib/watchlis
 import {
   EMPTY_WATCH_ITEMS,
   WATCHLIST_LOAD_ERROR_FALLBACK,
+  rankWatchlistRows,
   watchlistColor,
   watchlistItemsKey,
 } from "@/lib/watchlist-ui";
@@ -146,26 +147,6 @@ function WatchlistChart({
           </ResponsiveContainer>
         )}
       </div>
-      {hasChart && (
-        <ul
-          aria-label="Chart legend"
-          className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]"
-        >
-          {series.map((item) => (
-            <li key={item.id} className="flex min-w-0 items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ background: item.color }}
-              />
-              <span className="font-medium text-zinc-300">{item.symbol}</span>
-              <span className="truncate text-zinc-500" title={item.name}>
-                {item.name}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
@@ -173,13 +154,12 @@ function WatchlistChart({
 export function WatchlistPanel() {
   const palette = usePalette();
   // One shared store backs the sidebar list (prices, change, add, remove,
-  // visibility) and this page (metric band and chart).
+  // visibility) and this page (average return, chart and ranked breakdown).
   const {
     items: storedItems,
     hiddenIds,
     loading: storeLoading,
     error: storeError,
-    quotes,
     range,
     charts: chartsState,
   } = useWatchlistState();
@@ -236,17 +216,21 @@ export function WatchlistPanel() {
   );
   const stats = chartModel.stats;
 
-  const visibleChanges = visibleSeries.flatMap((entry) => {
-    const change = stats[entry.id]?.change;
-    return change == null ? [] : [change];
-  });
+  const rankedRows = useMemo(
+    () =>
+      rankWatchlistRows(
+        visibleSeries.map((entry) => ({
+          ...entry,
+          change: stats[entry.id]?.change ?? null,
+        })),
+      ),
+    [stats, visibleSeries],
+  );
+  const visibleChanges = rankedRows.flatMap((row) => (row.change == null ? [] : [row.change]));
   const averageChange =
     visibleChanges.length > 0
       ? visibleChanges.reduce((sum, value) => sum + value, 0) / visibleChanges.length
       : null;
-  const pricedCount = items.filter(
-    (item) => lookupQuote(quotes, item.symbol, item.exchange)?.price != null,
-  ).length;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -265,14 +249,16 @@ export function WatchlistPanel() {
     visibleCount === 0
       ? "No symbols shown. Toggle a symbol in the Watchlist panel to add it to the chart."
       : `No price history is available for the selected period.`;
-  const heroSub =
-    loading || chartsLoading
-      ? "Loading price history…"
-      : averageChange == null
-        ? visibleCount === 0
-          ? "No symbols shown"
-          : "No price history for shown symbols"
-        : `Equal-weight · ${visibleChanges.length} of ${items.length} shown`;
+  const chartSubParts = [`${range} · Average return`];
+  if (visibleCount === 0) {
+    chartSubParts.push("No symbols shown");
+  } else if (!chartsLoading && averageChange == null) {
+    chartSubParts.push("No price history");
+  }
+  if (visibleCount > 0 && visibleCount < items.length) {
+    chartSubParts.push(`${visibleCount} of ${items.length} shown`);
+  }
+  const chartSub = chartSubParts.join(" · ");
 
   return (
     <div className="space-y-6">
@@ -287,39 +273,7 @@ export function WatchlistPanel() {
 
       {loading ? (
         <WatchlistBodySkeleton />
-      ) : items.length > 0 ? (
-        <MetricStrip variant="watchlist">
-          <Metric
-            wide
-            size="hero"
-            position="first"
-            label={`Watchlist · ${range}`}
-            value={averageChange == null ? "—" : fmtPct(averageChange)}
-            sub={heroSub}
-          />
-
-          <Metric
-            position="middle"
-            label="Tracking"
-            value={items.length}
-            sub={`${pluralWord(items.length, "Symbol")} watched`}
-          />
-
-          <Metric
-            position="last"
-            label="Live prices"
-            value={
-              <>
-                {pricedCount}{" "}
-                <span className="text-sm font-normal text-zinc-400">of {items.length}</span>
-              </>
-            }
-            sub={pricedCount === items.length ? "All up to date" : "Awaiting quotes"}
-          />
-        </MetricStrip>
-      ) : null}
-
-      {loading ? null : loadFailed ? (
+      ) : loadFailed ? (
         <EmptyState
           bordered="top"
           title="Watchlist unavailable"
@@ -347,12 +301,18 @@ export function WatchlistPanel() {
           <Card className="panel [--card-spacing:--spacing(5)]">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <CardTitle className="text-[15px] font-medium text-white">Performance</CardTitle>
-                <p className="mt-1 text-[11px] text-zinc-500">
-                  {chartsLoading
-                    ? "Loading price history…"
-                    : `${range} · Percent change from period start · ${visibleCount} of ${items.length} shown`}
-                </p>
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <CardTitle className="text-[15px] font-medium text-white">Performance</CardTitle>
+                  <span
+                    className={cn(
+                      "text-[15px] font-medium leading-snug tracking-tight tabular-nums",
+                      signedTone(averageChange),
+                    )}
+                  >
+                    {averageChange == null ? "—" : fmtPct(averageChange)}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-zinc-500">{chartSub}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <ChartRangeSelector range={range} onRangeChange={setWatchlistRange} segmented />
@@ -383,6 +343,71 @@ export function WatchlistPanel() {
                 emptyMessage={chartEmptyMessage}
                 heightClassName="h-[360px] sm:h-[440px] xl:h-[480px]"
               />
+              {rankedRows.length > 0 && (
+                <div className="mt-3 border-t border-white/[0.06] pt-2.5">
+                  <div
+                    aria-hidden="true"
+                    className="grid grid-cols-[16px_6px_minmax(0,1fr)_54px] items-center gap-x-2.5 text-[11px] leading-none text-zinc-500 sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px]"
+                  >
+                    <span className="col-span-3 col-start-1">By symbol</span>
+                    <span className="col-start-4 text-right sm:col-start-5">{range} return</span>
+                  </div>
+                  <ol
+                    className="mt-1 flex flex-col"
+                    aria-label={`Symbols ranked by ${range} return`}
+                  >
+                    {rankedRows.map((row, index) => (
+                      <li
+                        key={row.id}
+                        className="grid min-h-7 grid-cols-[16px_6px_minmax(0,1fr)_54px] grid-rows-[auto_auto] items-center gap-x-2.5 gap-y-1 py-1 sm:h-[27px] sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px] sm:grid-rows-1 sm:gap-y-0 sm:py-0"
+                      >
+                        <span className="col-start-1 row-start-1 text-right text-[11px] leading-none tabular-nums text-zinc-600">
+                          {index + 1}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="col-start-2 row-start-1 h-[5px] w-[5px] rounded-full"
+                          style={{ background: row.color }}
+                        />
+                        <span className="col-start-3 row-start-1 flex min-w-0 items-baseline gap-2">
+                          <span className="shrink-0 text-[11px] font-medium leading-none tracking-[0.005em] text-zinc-200">
+                            {row.symbol}
+                          </span>
+                          <span
+                            className="truncate text-[11px] leading-none text-zinc-500"
+                            title={row.name}
+                          >
+                            {row.name}
+                          </span>
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="relative col-span-2 col-start-3 row-start-2 h-1 rounded-full bg-white/[0.045] sm:col-span-1 sm:col-start-4 sm:row-start-1"
+                        >
+                          <span className="absolute inset-y-[-2px] left-1/2 w-px bg-white/[0.12]" />
+                          {row.change != null && row.barWidth > 0 && (
+                            <span
+                              className={cn(
+                                "absolute inset-y-0 rounded-full opacity-80",
+                                row.change >= 0 ? "left-1/2" : "right-1/2",
+                              )}
+                              style={{ width: `${row.barWidth}%`, background: row.color }}
+                            />
+                          )}
+                        </span>
+                        <span
+                          className={cn(
+                            "col-start-4 row-start-1 text-right text-[11px] font-medium leading-none tabular-nums sm:col-start-5",
+                            row.change == null ? "text-zinc-500" : signedTone(row.change),
+                          )}
+                        >
+                          {row.change == null ? "—" : fmtPct(row.change)}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
             </CardContent>
           </Card>
         </section>

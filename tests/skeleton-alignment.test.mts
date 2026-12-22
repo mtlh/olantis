@@ -155,23 +155,35 @@ test("watchlist loading and its fallback share the real panel frame", () => {
     panel,
     /import \{ WatchlistBodySkeleton \} from "@\/components\/dashboard\/OverviewSkeleton"/,
   );
-  assert.match(body, /<MetricStripSkeleton variant="watchlist" cells=\{2\} \/>/);
-  assert.match(panel, /<MetricStrip variant="watchlist">/);
+  assert.doesNotMatch(body, /MetricStripSkeleton/, "watchlist skeleton no longer draws a band");
+  assert.doesNotMatch(panel, /<MetricStrip\b/, "watchlist page no longer draws a metric band");
+  assert.doesNotMatch(panel, /Equal-weight|Tracking|"Live prices"/);
+  assert.match(panel, /rankWatchlistRows/);
+  assert.match(panel, /rankedRows\.map/, "watchlist panel renders the ranked breakdown");
   assert.match(body, /<PanelCardSkeleton/, "watchlist body uses the shared panel card skeleton");
+  assert.match(body, /titleAdornment=/, "watchlist skeleton reserves the inline average value");
   assertShared(
     overview,
     panel,
     [
       "panel [--card-spacing:--spacing(5)]",
       'className="flex flex-row flex-wrap items-center justify-between gap-3"',
+      "flex flex-wrap items-baseline gap-x-2",
     ],
     "watchlist card frame",
   );
   assertShared(
     body,
     panel,
-    ["h-[360px]", "sm:h-[440px]", "xl:h-[480px]"],
-    "watchlist chart height",
+    [
+      "h-[360px]",
+      "sm:h-[440px]",
+      "xl:h-[480px]",
+      "mt-3 border-t border-white/[0.06] pt-2.5",
+      "grid-cols-[16px_6px_minmax(0,1fr)_54px]",
+      "sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px]",
+    ],
+    "watchlist chart and ranked breakdown",
   );
   assert.match(overview, /export function WatchlistPanelSkeleton\(\)[\s\S]*?className="space-y-6"/);
   assert.match(
