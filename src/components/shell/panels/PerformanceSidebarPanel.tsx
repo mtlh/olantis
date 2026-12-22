@@ -168,38 +168,50 @@ export function PerformanceSidebarPanel({
     return (
       <div className="mt-3 flex flex-col items-center gap-1.5">
         <PanelRailButton
-          title={`Total portfolio — ${totalVisible ? "shown on chart" : "hidden from chart"}`}
+          title="Total portfolio"
+          subtitle={
+            totalVisible ? "Shown on chart — click to hide" : "Hidden — click to show on chart"
+          }
           active={totalVisible}
+          accentColor="#e4e4e7"
           onClick={() => onToggleSeries("total")}
         >
-          <TrendingUp className="h-4 w-4" />
+          <TrendingUp className="h-[17px] w-[17px]" />
         </PanelRailButton>
         {series.map((item) => {
           const visible = !hiddenSeries.has(item.key);
           return (
             <PanelRailButton
               key={item.key}
-              title={`${item.name} — ${visible ? "shown on chart" : "hidden from chart"}`}
+              title={item.name}
+              subtitle={
+                visible ? "Shown on chart — click to hide" : "Hidden — click to show on chart"
+              }
               active={visible}
+              accentColor={item.color}
               onClick={() => onToggleSeries(item.key)}
             >
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full transition-opacity"
-                style={{ backgroundColor: item.color, opacity: visible ? 1 : 0.35 }}
-              />
+              {item.provider != null ? (
+                <ProviderIcon provider={item.provider} size={20} />
+              ) : (
+                <Layers className="h-4 w-4" />
+              )}
             </PanelRailButton>
           );
         })}
         <div className="my-1 h-px w-6 bg-white/10" />
         <PanelRailButton
-          title={`Benchmark: ${benchmarkLabel(benchmark)} — click to change`}
+          title={benchmark === NO_BENCHMARK ? "No benchmark" : benchmarkLabel(benchmark)}
+          subtitle={
+            benchmark === NO_BENCHMARK
+              ? "Benchmark: none — click to choose"
+              : "Benchmark — click to change"
+          }
           active={benchmark !== NO_BENCHMARK}
+          accentColor={benchmark !== NO_BENCHMARK ? BENCHMARK_COLOR : undefined}
           onClick={cycleBenchmark}
         >
-          <span className="text-[9px] font-semibold uppercase tracking-wider">
-            {benchmark === NO_BENCHMARK ? "—" : "BM"}
-          </span>
+          <BenchmarkIcon option={selectedBenchmark} size={20} />
         </PanelRailButton>
       </div>
     );
