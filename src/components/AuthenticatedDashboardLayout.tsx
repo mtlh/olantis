@@ -4,10 +4,15 @@ import type { ReactNode } from "react";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { verifyDemoSessionToken } from "@/lib/demo-session";
 import { loadWorkspaceBootstrap } from "@/lib/bootstrap";
+import {
+  FULL_WORKSPACE_BOOTSTRAP_NEEDS,
+  WORKSPACE_PATHNAME_HEADER,
+  bootstrapNeedsForSection,
+  workspaceRouteForPathname,
+} from "@/lib/workspace-data";
+import { logServerError } from "@/lib/api-error";
 import { WorkspaceDataProvider } from "@/lib/store";
 import { WorkspaceShell } from "@/components/dashboard/WorkspaceShell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
 
 export async function AuthenticatedDashboardLayout({ children }: { children: ReactNode }) {
@@ -23,42 +28,20 @@ export async function AuthenticatedDashboardLayout({ children }: { children: Rea
   else if (jar.get("wos-session")) {
     try {
       const { withAuth } = await import("@workos-inc/authkit-nextjs");
-      const auth = await withAuth({ ensureSignedIn: false } as Record<string, unknown>);
+      const auth = await withAuth({ ensureSignedIn: false });
       user = auth.user ?? null;
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : String(e);
-      if (!message.includes("isn't covered by the AuthKit")) throw e;
-      const requestHeaders = await headers();
-      const requestCookies = await cookies();
-      const hasSession = requestCookies.getAll().some((cookie) => cookie.name === "wos-session");
-      if (hasSession) {
-        const path = "/dashboard";
-        return (
-          <div className="min-h-screen flex items-center justify-center p-6">
-            <Card className="glass-card max-w-lg w-full">
-              <CardHeader>
-                <CardTitle className="text-white">Restart dev server</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-zinc-400">
-                  Proxy not covering {path}. Restart <code className="text-white">npm run dev</code>
-                  .
-                </p>
-                <pre className="text-xs mt-3 p-3 rounded-xl bg-black/50 text-zinc-300">
-                  hasMiddleware: {String(Boolean(requestHeaders.get("x-workos-middleware")))}
-                </pre>
-                <a href={path} className={buttonVariants({ className: "mt-4" })}>
-                  Retry
-                </a>
-              </CardContent>
-            </Card>
-          </div>
-        );
-      }
+    } catch (error: unknown) {
+      // Auth failures are logged as a bounded summary and treated as
+      // unauthenticated; the normal /login redirect handles recovery.
+      logServerError("workspace:auth", error);
     }
   }
 
   if (!user) redirect("/login");
+
+  const requestHeaders = await headers();
+  const route = workspaceRouteForPathname(requestHeaders.get(WORKSPACE_PATHNAME_HEADER));
+  const needs = route ? bootstrapNeedsForSection(route.section) : FULL_WORKSPACE_BOOTSTRAP_NEEDS;
 
   // Resolve the workspace before returning the page. Keeping the bootstrap in
   // a Suspense boundary streamed the skeleton in a hidden React template that
@@ -66,7 +49,7 @@ export async function AuthenticatedDashboardLayout({ children }: { children: Rea
   // mobile LCP waited for that swap (~3.2s) even though the data arrived in
   // ~200ms. Awaiting it here ships the real SummaryHeader value in the first
   // HTML, so FCP and LCP paint before the client chunks execute.
-  const bootstrap = await loadWorkspaceBootstrap(user.id).catch(() => null);
+  const bootstrap = await loadWorkspaceBootstrap(user.id, needs).catch(() => null);
   return (
     <ToastProvider>
       <WorkspaceDataProvider value={bootstrap}>

@@ -145,6 +145,7 @@ export function useWorkspaceState(isDemo: boolean) {
     activeDashboardId,
     showCustomDashboards: settings.showCustomDashboards,
     hasBootstrap: boot !== null,
+    snapshotsOmitted: boot?.snapshotsOmitted === true,
   });
   const palette = usePalette();
   const [hiddenPerformanceSeries, setHiddenPerformanceSeries] = useState<ReadonlySet<string>>(

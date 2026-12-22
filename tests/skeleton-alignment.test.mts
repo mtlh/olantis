@@ -35,7 +35,7 @@ test("workspace loading mirrors the dashboard shell and overview grids", () => {
   const layout = read("src/components/AuthenticatedDashboardLayout.tsx");
   assert.match(
     layout,
-    /const bootstrap = await loadWorkspaceBootstrap\(user\.id\)/,
+    /const bootstrap = await loadWorkspaceBootstrap\(user\.id, needs\)/,
     "the real workspace HTML ships without a Suspense hidden-template swap",
   );
   assert.doesNotMatch(

@@ -117,6 +117,13 @@ export type WorkspaceBootstrap = {
    * refreshes via /api/snapshots after paint instead of trusting the partial.
    */
   snapshotsDeferred?: boolean;
+  /**
+   * True when the server bootstrap skipped snapshot history entirely because
+   * the route does not render it (settings/watchlist/retirement). The shell
+   * persists across soft navigation, so useSnapshots must fetch /api/snapshots
+   * once the user moves to a section that needs totals or history.
+   */
+  snapshotsOmitted?: boolean;
 };
 
 const WorkspaceBootstrapContext = createContext<WorkspaceBootstrap | null>(null);
@@ -305,7 +312,9 @@ export function useSnapshots(
   const enabled = options?.enabled ?? true;
   const boot = useWorkspaceBootstrap();
   const [data, setData] = useState<SnapResponse>(boot?.snapshots ?? { total: [], byPortfolio: {} });
-  const [loadedFull, setLoadedFull] = useState(() => Boolean(boot && !boot.snapshotsDeferred));
+  const [loadedFull, setLoadedFull] = useState(() =>
+    Boolean(boot && !boot.snapshotsDeferred && !boot.snapshotsOmitted),
+  );
   const historyLoading = enabled && !loadedFull;
   const refresh = useCallback(async () => {
     if (!enabled) return;
@@ -325,7 +334,13 @@ export function useSnapshots(
   // only; fill in the full byPortfolio/byHolding history after paint. Routes
   // that only render the bootstrapped total skip the request entirely; they
   // start it if the user navigates to a route that needs the full payload.
-  const needsFullHistory = enabled && (!boot || Boolean(boot.snapshotsDeferred)) && !loadedFull;
+  // A route whose server bootstrap omitted snapshots altogether
+  // (snapshotsOmitted) takes the same post-paint path on soft navigation, so
+  // the persistent shell never leaves a chart section with empty history.
+  const needsFullHistory =
+    enabled &&
+    (!boot || Boolean(boot.snapshotsDeferred) || Boolean(boot.snapshotsOmitted)) &&
+    !loadedFull;
   useAsyncInit(() => (needsFullHistory ? refresh() : Promise.resolve()), enabled ? "on" : "off");
   useVisibilityRefresh(refresh);
 
@@ -347,15 +362,20 @@ export function useSnapshots(
 
   const lastPosted = useRef<{ day: string; value: number } | null>(null);
   useEffect(() => {
+    // Sections that do not render history (and may have an omitted bootstrap)
+    // do not record today's snapshot; the chart sections and cron still do.
+    if (!enabled) return;
     if (!portfolios.length && !directHoldings.length) return;
     if (totalValue === 0) return;
     const day = new Date().toISOString().slice(0, 10);
     const prev = lastPosted.current;
     if (prev?.day === day && Math.abs(prev.value - totalValue) < 0.01) return;
-    if (!prev && boot?.snapshotsFresh) {
-      // The server render already contained today's snapshot, so this page view
-      // has nothing new to record. Seed the guard with the value we were given;
-      // a later price/trade change will still POST.
+    const hasTodayRow = data.total.some((row) => row.date === day);
+    if (!prev && (boot?.snapshotsFresh || hasTodayRow)) {
+      // The server render (or a post-paint /api/snapshots refresh after an
+      // omitted bootstrap) already contained today's snapshot, so this page
+      // view has nothing new to record. Seed the guard with the value we were
+      // given; a later price/trade change will still POST.
       lastPosted.current = { day, value: totalValue };
       return;
     }
@@ -384,7 +404,17 @@ export function useSnapshots(
       window.clearTimeout(timer);
       if (idleHandle !== undefined) win.cancelIdleCallback?.(idleHandle);
     };
-  }, [totalValue, portfolios.length, directHoldings.length, pfVals, hVals, refresh, boot]);
+  }, [
+    enabled,
+    totalValue,
+    data.total,
+    portfolios.length,
+    directHoldings.length,
+    pfVals,
+    hVals,
+    refresh,
+    boot,
+  ]);
 
   // Fill in history from before the account existed: if the saved series starts
   // later than the oldest purchase, ask the server to reconstruct it once. The
@@ -403,7 +433,7 @@ export function useSnapshots(
 
   const backfillRequestedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!earliestPurchase) return;
+    if (!enabled || !earliestPurchase) return;
     const firstSnapshot = data.total[0]?.date;
     if (firstSnapshot && firstSnapshot <= earliestPurchase) return;
     if (backfillRequestedFor.current === earliestPurchase) return;
@@ -462,7 +492,7 @@ export function useSnapshots(
       window.clearTimeout(timer);
       if (idleHandle !== undefined) win.cancelIdleCallback?.(idleHandle);
     };
-  }, [earliestPurchase, data.total, refresh]);
+  }, [enabled, earliestPurchase, data.total, refresh]);
 
   return {
     snapshots: data.total,
