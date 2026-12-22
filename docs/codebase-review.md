@@ -2,6 +2,8 @@
 
 _Repo snapshot: `96e0aaf` (master), 22 Dec 2026._
 
+> **Implementation status:** every prioritised item below has been implemented and merged — see [Implementation status](#implementation-status) at the end.
+
 ## Size & activity
 
 | Area             | Files |  Lines |
@@ -146,3 +148,30 @@ Plus duplicate refetch paths after mutations and legacy `useEffect`s. Replace wi
 ## Strengths to preserve
 
 Ownership-scoped queries (`lib/ownership.ts`), generic server error masking (`lib/api-error.ts`), signed per-session demo isolation, security headers, lazy OpenTelemetry, the disciplined ESLint contract, and the existing pure-logic tests + Electron tests.
+
+## Implementation status
+
+All items from this review shipped as small, independently verified PRs against `master` on 22 Dec 2026:
+
+| PR   | Change                                                                                                                                                                                                                                          |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #284 | Added this review; refreshed `AGENTS.md` drift (versions, routes, `src/proxy.ts`).                                                                                                                                                              |
+| #287 | Test runner auto-discovers `tests/**/*.test.*`; added `utils`, `sidebar-layout`, quote-cache entry tests.                                                                                                                                       |
+| #285 | Removed unused `ui/separator.tsx` + `ui/textarea.tsx` and deprecated props; dropped `tw-animate-css`; moved `shadcn`/`dotenv` to devDependencies (`sharp` kept runtime: imported by `lib/logo-image.ts`).                                       |
+| #286 | Deduped goal/retirement/watchlist helpers into `lib/goals.ts`, `lib/watchlist-ui.ts`, shared format helpers + tests.                                                                                                                            |
+| #288 | `withUser` route wrapper (`lib/api-route.ts` / `lib/api-response.ts`), consistent `serverError` masking, shared `apiFetch`/`apiJson` client (`lib/api-client.ts`), tests.                                                                       |
+| #289 | Unified per-provider workspace store (`workspace-store.ts` / `workspace-store-core.ts`), removed order/patch/settings overlays and `goals-store.ts`, SSR-safe `useState` store instance, tests.                                                 |
+| #290 | Real workspace route pages under a persistent `WorkspaceShell`; `Dashboard.tsx` (2.7k lines) split into shell, state hook, fallbacks, lazy imports, dialogs and section views.                                                                  |
+| #291 | `Sidebar.tsx` 3,304 → 588 lines: rail, tree, panels, dialogs, mobile split into `components/sidebar/*`; pure tree helpers + tests; legacy effects reduced.                                                                                      |
+| #292 | Route-scoped SQL-windowed bootstrap (section needs matrix via overwritten proxy pathname header), extracted `lib/demo-bootstrap.ts`, removed auth error-string match/dev card, honest bootstrap typing, tests.                                  |
+| #293 | `useWorkspaceState` split into four workspace hooks; all `as unknown as` casts in `src` removed; store.ts `eslint-disable`s removed via `useEffectEvent`; ownership predicate security tests with `drizzle.mock`; `yahoo-parse` guards + tests. |
+
+Test suite grew from 41 files / 350 tests to 417 tests, all pure-logic + ownership/parse coverage; `npm run check` + `npm run build` green on every PR.
+
+**Deliberately left / follow-ups:**
+
+- `pg` stays in `dependencies`: `lib/db/index.ts` statically imports the `DB_DRIVER=pg` adapter (`lib/local-pg.ts`) used by Pulse CI.
+- `@opentelemetry/*` deps and `lib/telemetry.ts` remain opt-in/lazy; isolating the exporter into a subfolder is optional tidy-up, no runtime cost when tracing is unset.
+- `electron/main.cjs` remains a single ~990-line main process file (lower priority than the web hot spots).
+- No DB-backed route integration tests yet (the `local-pg` adapter is the hook if wanted).
+- Pulse's mobile dashboard LCP check showed intermittent ~0.82s vs ~1.27s variance on identical builds while seeding a fresh demo tenant; #292 reduces the bootstrap/demo work on the hot path, and the baseline artifact may need a fresh master capture if the variance recurs.
