@@ -2,6 +2,7 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { InlineSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { RailTip } from "@/components/sidebar/Rail";
 import { cn } from "@/lib/utils";
 
 /**
@@ -98,29 +99,44 @@ export function PanelRowButton({
 
 export function PanelRailButton({
   title,
+  subtitle,
   active = false,
+  accentColor,
   onClick,
   children,
 }: {
+  /** Name shown in the hover card and used as the accessible label. */
   title: string;
+  subtitle?: string;
   active?: boolean;
+  /** Tints the tile border so collapsed icons stay distinguishable at a glance. */
+  accentColor?: string;
   onClick: () => void;
   children: ReactNode;
 }) {
+  const tinted = accentColor != null;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={title}
-      title={title}
-      aria-pressed={active}
-      className={cn(
-        "grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-transparent text-zinc-400 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30",
-        active && "bg-white/[0.09] text-white ring-1 ring-inset ring-white/10",
-      )}
-    >
-      {children}
-    </button>
+    <RailTip title={title} subtitle={subtitle} anchorClassName="mx-auto block w-fit">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={title}
+        aria-pressed={active}
+        className={cn(
+          "grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30",
+          tinted
+            ? active
+              ? "bg-white/[0.08] text-white"
+              : "border-dashed opacity-45 hover:opacity-100"
+            : active
+              ? "border-white/10 bg-white/[0.09] text-white ring-1 ring-inset ring-white/10"
+              : "border-transparent text-zinc-400",
+        )}
+        style={tinted ? { borderColor: accentColor } : undefined}
+      >
+        {children}
+      </button>
+    </RailTip>
   );
 }
 
