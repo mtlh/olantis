@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { buildWatchlistStats } from "@/lib/watchlist-chart";
 import { watchlistItemsKey } from "@/lib/watchlist-ui";
+import { apiJson } from "@/lib/api-client";
 
 export type WatchItem = {
   id: string;
@@ -98,12 +99,6 @@ function messageOf(cause: unknown, fallback: string) {
   return cause instanceof Error ? cause.message : fallback;
 }
 
-function apiError(data: unknown, fallback: string) {
-  return data && typeof data === "object" && "error" in data && typeof data.error === "string"
-    ? data.error
-    : fallback;
-}
-
 function parseItems(data: unknown): WatchItem[] {
   if (!Array.isArray(data)) return [];
   return data.flatMap((row): WatchItem[] => {
@@ -164,10 +159,10 @@ export function loadWatchlist(force = false): Promise<void> {
   if (!force && snapshot.items !== null) return Promise.resolve();
   if (!force && inflight) return inflight;
   publish({ loading: true, error: "" });
-  const run = fetch("/api/watchlist")
-    .then(async (response) => {
-      const data: unknown = await response.json();
-      if (!response.ok) throw new Error(apiError(data, "Could not load watchlist"));
+  const run = apiJson("/api/watchlist", {
+    fallbackErrorMessage: "Could not load watchlist",
+  })
+    .then((data) => {
       publish({ items: parseItems(data), loading: false, error: "" });
     })
     .catch((cause: unknown) => {
@@ -194,22 +189,16 @@ export async function loadWatchlistQuotes({
   }
   const token = ++quotesToken;
   try {
-    const response = await fetch("/api/quote", {
+    const data = await apiJson("/api/quote", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         symbols: items.map((item) => ({
           symbol: item.symbol,
           exchange: item.exchange ?? undefined,
         })),
       }),
+      fallbackErrorMessage: throwOnError ? "Could not refresh prices" : "Could not load prices",
     });
-    const data: unknown = await response.json();
-    if (!response.ok) {
-      throw new Error(
-        apiError(data, throwOnError ? "Could not refresh prices" : "Could not load prices"),
-      );
-    }
     if (token !== quotesToken) return;
     publish({ quotes: parseQuotes(data) });
   } catch (cause: unknown) {
@@ -235,9 +224,8 @@ export async function loadWatchlistCharts(): Promise<void> {
   const ids = watchlistItemsKey(items);
   let rows: Partial<Record<string, WatchPricePoint[]>> = {};
   try {
-    const response = await fetch("/api/charts", {
+    const data = await apiJson("/api/charts", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         range,
         items: items.map((item) => ({
@@ -247,7 +235,6 @@ export async function loadWatchlistCharts(): Promise<void> {
         })),
       }),
     });
-    const data: unknown = response.ok ? await response.json() : null;
     rows = parseBatchCharts(data);
   } catch {
     rows = {};
@@ -273,18 +260,16 @@ export async function addWatchlistItem(input: {
   if (snapshot.saving) return { ok: false, error: "Still adding the previous symbol…" };
   publish({ saving: true, error: "" });
   try {
-    const response = await fetch("/api/watchlist", {
+    const data = await apiJson("/api/watchlist", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         symbol: input.symbol,
         name: input.name,
         exchange: input.exchange,
         currency: input.currency,
       }),
+      fallbackErrorMessage: "Could not add symbol",
     });
-    const data: unknown = await response.json();
-    if (!response.ok) throw new Error(apiError(data, "Could not add symbol"));
     const id =
       data && typeof data === "object" && "id" in data && typeof data.id === "string"
         ? data.id
@@ -317,13 +302,10 @@ export async function removeWatchlistItem(id: string): Promise<boolean> {
   if (snapshot.removingId) return false;
   publish({ removingId: id, error: "" });
   try {
-    const response = await fetch(`/api/watchlist?id=${encodeURIComponent(id)}`, {
+    await apiJson(`/api/watchlist?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
+      fallbackErrorMessage: "Could not remove symbol",
     });
-    if (!response.ok) {
-      const data: unknown = await response.json().catch(() => null);
-      throw new Error(apiError(data, "Could not remove symbol"));
-    }
     const hidden = new Set(snapshot.hiddenIds);
     hidden.delete(id);
     publish({

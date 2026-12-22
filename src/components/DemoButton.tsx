@@ -5,6 +5,7 @@ import { ArrowRight, Loader2 } from "lucide-react";
 import type { VariantProps } from "class-variance-authority";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/api-client";
 
 type DemoButtonProps = VariantProps<typeof buttonVariants> & {
   className?: string;
@@ -78,7 +79,7 @@ export function DemoButton({
   }, [pending]);
 
   const warm = () => {
-    warmRef.current ??= fetch("/api/demo?warm=1", { headers: { Accept: "application/json" } })
+    warmRef.current ??= apiFetch("/api/demo?warm=1", { headers: { Accept: "application/json" } })
       .then((res) => res.ok)
       .catch(() => false)
       .then((ok) => {

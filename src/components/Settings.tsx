@@ -8,6 +8,7 @@ import {
   type AppSettings,
 } from "@/lib/store";
 import { useMemo, useState, type ReactNode } from "react";
+import { apiFetch, apiJson } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ColorWheel } from "@/components/ui/color-wheel";
@@ -1044,27 +1045,25 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
                           throw new Error(
                             `Row ${rowIndex + 2}: symbol and positive shares/quantity are required`,
                           );
-                        let response: Response;
+                        let path: string;
+                        let payload: Record<string, unknown>;
                         if (type === "buy" || type === "sell") {
                           const price = Number(field(row, "price", "pricepershare", "unitprice"));
                           if (!Number.isFinite(price) || price <= 0)
                             throw new Error(
                               `Row ${rowIndex + 2}: positive price is required for a trade`,
                             );
-                          response = await fetch("/api/transactions", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              portfolioId: importPortfolioId,
-                              symbol,
-                              name: field(row, "name", "description") || symbol,
-                              type,
-                              shares,
-                              price,
-                              date,
-                              currency: field(row, "currency") || "GBP",
-                            }),
-                          });
+                          path = "/api/transactions";
+                          payload = {
+                            portfolioId: importPortfolioId,
+                            symbol,
+                            name: field(row, "name", "description") || symbol,
+                            type,
+                            shares,
+                            price,
+                            date,
+                            currency: field(row, "currency") || "GBP",
+                          };
                         } else {
                           const avgPrice = Number(
                             field(row, "avgprice", "averageprice", "costbasis", "pricepershare"),
@@ -1080,27 +1079,30 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
                             throw new Error(
                               `Row ${rowIndex + 2}: positive AvgPrice (and CurrentPrice, if supplied) are required`,
                             );
-                          response = await fetch("/api/holdings", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              portfolioId: importPortfolioId,
-                              symbol,
-                              name: field(row, "name", "description") || symbol,
-                              shares,
-                              avgPrice,
-                              currentPrice,
-                              currency: field(row, "currency") || "GBP",
-                              sector: field(row, "sector", "assetclass"),
-                              purchaseDate: date,
-                              exchange: field(row, "exchange") || undefined,
-                            }),
-                          });
+                          path = "/api/holdings";
+                          payload = {
+                            portfolioId: importPortfolioId,
+                            symbol,
+                            name: field(row, "name", "description") || symbol,
+                            shares,
+                            avgPrice,
+                            currentPrice,
+                            currency: field(row, "currency") || "GBP",
+                            sector: field(row, "sector", "assetclass"),
+                            purchaseDate: date,
+                            exchange: field(row, "exchange") || undefined,
+                          };
                         }
-                        if (!response.ok)
-                          throw new Error(
-                            `Row ${rowIndex + 2}: ${(await response.text()).slice(0, 240)}`,
-                          );
+                        try {
+                          await apiJson(path, {
+                            method: "POST",
+                            body: JSON.stringify(payload),
+                          });
+                        } catch (error: unknown) {
+                          const message =
+                            error instanceof Error ? error.message : "Import request failed";
+                          throw new Error(`Row ${rowIndex + 2}: ${message.slice(0, 240)}`);
+                        }
                         imported++;
                       }
                       await refreshPortfolios();
@@ -1224,7 +1226,7 @@ export function SettingsView({ isDemo }: { isDemo?: boolean }) {
                   onClick={async () => {
                     if (!confirm("Delete ALL portfolios?")) return;
                     for (const p of portfolios) {
-                      await fetch(`/api/portfolios?id=${p.id}`, { method: "DELETE" });
+                      await apiFetch(`/api/portfolios?id=${p.id}`, { method: "DELETE" });
                     }
                     location.reload();
                   }}

@@ -41,6 +41,7 @@ import { Metric, MetricStrip } from "@/components/shared/MetricStrip";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { signedTone } from "@/components/shared/SignedValue";
 import type { Snapshot } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 
 export type PerformanceChartRow = {
   date: string;
@@ -106,14 +107,10 @@ export const PerformanceChart = memo(function PerformanceChart({
       return;
     }
     let cancelled = false;
-    fetch(
+    void apiJson<{ prices?: Array<{ date: string; price: number }> }>(
       `/api/benchmark?symbol=${encodeURIComponent(benchmark)}&from=${encodeURIComponent(dataStart)}`,
     )
-      .then(async (response) =>
-        response.ok
-          ? ((await response.json()).prices as Array<{ date: string; price: number }>)
-          : [],
-      )
+      .then((body) => (Array.isArray(body.prices) ? body.prices : []))
       .then((rows) => {
         if (rows.length) benchmarkCache.set(cacheKey, rows);
         if (!cancelled) setBenchmarkPrices({ key: cacheKey, rows });

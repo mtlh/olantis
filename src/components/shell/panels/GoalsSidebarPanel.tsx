@@ -11,6 +11,7 @@ import { useGoalFocus } from "@/lib/goal-focus";
 import { defaultTargetDate, formatGoalDate, goalColorFor, sortGoals } from "@/lib/goals";
 import { usePalette } from "@/lib/palette";
 import type { Goal } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
   PanelEmpty,
@@ -158,9 +159,8 @@ export function GoalsSidebarPanel({
     setSaving(true);
     setFormError("");
     try {
-      const response = await fetch("/api/goals", {
+      const data = await apiJson("/api/goals", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: editingId ?? undefined,
           name: trimmed,
@@ -168,16 +168,11 @@ export function GoalsSidebarPanel({
           targetDate,
         }),
       });
-      const data: unknown = await response.json();
       const id =
         data && typeof data === "object" && "id" in data && typeof data.id === "string"
           ? data.id
           : null;
-      const message =
-        data && typeof data === "object" && "error" in data && typeof data.error === "string"
-          ? data.error
-          : null;
-      if (!response.ok || !id) throw new Error(message ?? "Could not save goal");
+      if (!id) throw new Error("Could not save goal");
       const saved: Goal = { id, name: trimmed, targetValue: numericTarget, targetDate };
       setStoredGoals(
         editingId
@@ -199,10 +194,10 @@ export function GoalsSidebarPanel({
     setDeletingId(goal.id);
     setFormError("");
     try {
-      const response = await fetch(`/api/goals?id=${encodeURIComponent(goal.id)}`, {
+      await apiJson(`/api/goals?id=${encodeURIComponent(goal.id)}`, {
         method: "DELETE",
+        fallbackErrorMessage: "Could not delete goal",
       });
-      if (!response.ok) throw new Error("Could not delete goal");
       setStoredGoals(goalList.filter((item) => item.id !== goal.id));
       if (focusedId === goal.id) focusGoal(null);
       if (editingId === goal.id) closeForm();

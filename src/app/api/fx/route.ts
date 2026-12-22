@@ -1,16 +1,10 @@
 import { getLatestFxRates } from "@/lib/fx";
-import { getUserId } from "@/lib/auth";
-import { serverError } from "@/lib/api-error";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { withUser } from "@/lib/api-route";
 
 async function GET_unwrapped() {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  try {
-    return Response.json(await getLatestFxRates());
-  } catch (error) {
-    return serverError("fx:latest", error, { message: "FX rates unavailable" });
-  }
+  return Response.json(await getLatestFxRates());
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  error: { scope: "fx:latest", message: "FX rates unavailable" },
+});

@@ -11,6 +11,7 @@ import {
   applyWorkspaceOrder,
 } from "@/lib/store";
 import { sortedByOrder } from "@/lib/utils";
+import { apiJson } from "@/lib/api-client";
 import {
   SIDEBAR_COLLAPSED_WIDTH,
   SIDEBAR_DEFAULT_WIDTH,
@@ -1577,12 +1578,10 @@ export const Sidebar = memo(function Sidebar({
     // previous order back so the sidebar never disagrees with the server.
     applyWorkspaceOrder(table, ids);
     try {
-      const res = await fetch("/api/reorder", {
+      await apiJson("/api/reorder", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table, ids }),
       });
-      if (!res.ok) throw new Error((await res.text()) || `Reorder failed (${res.status})`);
     } catch (e: unknown) {
       applyWorkspaceOrder(table, previousIds);
       toast({
@@ -1941,12 +1940,10 @@ export const Sidebar = memo(function Sidebar({
     }
     setDirectSaving(true);
     try {
-      const res = await fetch("/api/holdings", {
+      await apiJson("/api/holdings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error(await res.text());
       await onRefresh?.();
       setShowDirectHolding(false);
       setDirectForm(blankDirectForm());
@@ -1991,8 +1988,7 @@ export const Sidebar = memo(function Sidebar({
     if (v.length < 2) return;
     let stale = false;
     const t = setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(v)}`)
-        .then((r) => r.json())
+      void apiJson(`/api/search?q=${encodeURIComponent(v)}`)
         .then((j) => {
           if (stale) return;
           setDirectSearchResults(Array.isArray(j) ? j : []);
@@ -2847,9 +2843,10 @@ export const Sidebar = memo(function Sidebar({
                                             aria-label={`Remove ${h.symbol}`}
                                             onClick={(e) => {
                                               e.stopPropagation();
-                                              void fetch(`/api/holdings?id=${h.id}`, {
-                                                method: "DELETE",
-                                              })
+                                              void apiJson(
+                                                `/api/holdings?id=${encodeURIComponent(h.id)}`,
+                                                { method: "DELETE" },
+                                              )
                                                 .then(async () => {
                                                   await onRefresh?.();
                                                   toast({

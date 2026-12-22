@@ -1,6 +1,4 @@
 import { and, eq, sql } from "drizzle-orm";
-import { getUserId } from "@/lib/auth";
-import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { dashboards } from "@/lib/db/schema";
 import {
@@ -9,7 +7,7 @@ import {
   parseDashboardWidgets,
   type DashboardWidget,
 } from "@/lib/dashboards";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { badRequest, notFound, parseJsonBody, withUser } from "@/lib/api-route";
 
 type DashboardBody = {
   id?: string;
@@ -18,32 +16,20 @@ type DashboardBody = {
   widgets?: unknown;
 };
 
-async function GET_unwrapped() {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  try {
-    const rows = await getDb().select().from(dashboards).where(eq(dashboards.userId, userId));
-    return Response.json(rows);
-  } catch (error) {
-    return serverError("dashboards:list", error, { message: "Unable to load dashboards" });
-  }
+async function GET_unwrapped(_req: Request, userId: string) {
+  const rows = await getDb().select().from(dashboards).where(eq(dashboards.userId, userId));
+  return Response.json(rows);
 }
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-
-  let body: DashboardBody;
-  try {
-    body = (await req.json()) as DashboardBody;
-  } catch {
-    return Response.json({ error: "invalid body" }, { status: 400 });
-  }
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<DashboardBody>(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
 
   const name = normalizeDashboardName(body.name);
-  if (!name) return Response.json({ error: "name must be 2–40 characters" }, { status: 400 });
+  if (!name) return badRequest("name must be 2–40 characters");
   const widgets = parseDashboardWidgets(body.widgets);
-  if (!widgets) return Response.json({ error: "invalid widget layout" }, { status: 400 });
+  if (!widgets) return badRequest("invalid widget layout");
 
   const db = getDb();
 
@@ -58,7 +44,7 @@ async function POST_unwrapped(req: Request) {
       .set(set)
       .where(and(eq(dashboards.id, body.id), eq(dashboards.userId, userId)))
       .returning({ id: dashboards.id });
-    if (!updated.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
+    if (!updated.length) return notFound("dashboard not found");
     return Response.json({ id: body.id });
   }
 
@@ -77,21 +63,25 @@ async function POST_unwrapped(req: Request) {
   return Response.json({ id });
 }
 
-async function DELETE_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+async function DELETE_unwrapped(req: Request, userId: string) {
   const id = new URL(req.url).searchParams.get("id");
-  if (!id) return Response.json({ error: "id required" }, { status: 400 });
+  if (!id) return badRequest("id required");
 
   const db = getDb();
   const deleted = await db
     .delete(dashboards)
     .where(and(eq(dashboards.id, id), eq(dashboards.userId, userId)))
     .returning({ id: dashboards.id });
-  if (!deleted.length) return Response.json({ error: "dashboard not found" }, { status: 404 });
+  if (!deleted.length) return notFound("dashboard not found");
   return Response.json({ ok: true });
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
-export const POST = withTelemetryFlush(POST_unwrapped);
-export const DELETE = withTelemetryFlush(DELETE_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  error: { scope: "dashboards:list", message: "Unable to load dashboards" },
+});
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "dashboards:save", message: "Unable to save dashboard" },
+});
+export const DELETE = withUser(DELETE_unwrapped, {
+  error: { scope: "dashboards:delete", message: "Unable to delete dashboard" },
+});

@@ -10,7 +10,6 @@ import {
   transactions as transactionsTable,
 } from "@/lib/db/schema";
 import { eq, inArray, and, gte, sql } from "drizzle-orm";
-import { getUserId } from "@/lib/auth";
 import {
   holdingValueGBP,
   todayISODate,
@@ -30,21 +29,12 @@ import { getLatestFxRates } from "@/lib/fx";
 import { windowSeries } from "@/lib/snapshot-window";
 import type { HoldingMoverChanges } from "@/lib/store";
 import { isIsoDate } from "@/lib/validation";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { badRequest, jsonError, parseJsonBody, withUser } from "@/lib/api-route";
 
 const MAX_SNAPSHOT_HOLDINGS = 5_000;
 const MAX_SNAPSHOT_PORTFOLIOS = 1_000;
 
-async function GET_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId)
-    return Response.json({
-      total: [],
-      byPortfolio: {},
-      byHolding: {},
-      moverChanges: {},
-      returns: emptyReturnSeriesMap(),
-    });
+async function GET_unwrapped(req: Request, userId: string) {
   const db = getDb();
   const { searchParams } = new URL(req.url);
   const holdingId = searchParams.get("holdingId");
@@ -378,24 +368,19 @@ function finiteNumber(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  let body: {
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<{
     value?: unknown;
     date?: unknown;
     portfolios?: unknown;
     portfolioId?: unknown;
     portfolioValue?: unknown;
     holdings?: unknown;
-  };
-  try {
-    body = await req.json();
-  } catch {
-    return Response.json({ error: "invalid body" }, { status: 400 });
-  }
+  }>(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
   const d = typeof body.date === "string" && body.date ? body.date : todayISODate();
-  if (!isIsoDate(d)) return Response.json({ error: "date must be YYYY-MM-DD" }, { status: 400 });
+  if (!isIsoDate(d)) return badRequest("date must be YYYY-MM-DD");
   const db = getDb();
 
   // Ownership checks and the holding rows they gate are independent reads, so
@@ -405,20 +390,14 @@ async function POST_unwrapped(req: Request) {
     value?: unknown;
   } | null>;
   if (holdingValues.length > MAX_SNAPSHOT_HOLDINGS) {
-    return Response.json(
-      { error: `maximum ${MAX_SNAPSHOT_HOLDINGS} holdings per request` },
-      { status: 413 },
-    );
+    return jsonError(`maximum ${MAX_SNAPSHOT_HOLDINGS} holdings per request`, 413);
   }
   const portfoliosBody = (Array.isArray(body.portfolios) ? body.portfolios : []) as Array<{
     id?: unknown;
     value?: unknown;
   } | null>;
   if (portfoliosBody.length > MAX_SNAPSHOT_PORTFOLIOS) {
-    return Response.json(
-      { error: `maximum ${MAX_SNAPSHOT_PORTFOLIOS} portfolios per request` },
-      { status: 413 },
-    );
+    return jsonError(`maximum ${MAX_SNAPSHOT_PORTFOLIOS} portfolios per request`, 413);
   }
   const holdingIds = holdingValues
     .map((h) => h?.id)
@@ -517,5 +496,17 @@ async function POST_unwrapped(req: Request) {
   return Response.json({ ok: true });
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
-export const POST = withTelemetryFlush(POST_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  unauthorized: () =>
+    Response.json({
+      total: [],
+      byPortfolio: {},
+      byHolding: {},
+      moverChanges: {},
+      returns: emptyReturnSeriesMap(),
+    }),
+  error: { scope: "snapshots:list", message: "Unable to load snapshots" },
+});
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "snapshots:save", message: "Unable to save snapshot" },
+});

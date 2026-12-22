@@ -1,13 +1,10 @@
 import { getDb } from "@/lib/db";
 import { portfolios, holdings, accounts, providers } from "@/lib/db/schema";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { getUserId } from "@/lib/auth";
 import { normalizeColor } from "@/lib/validation";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { badRequest, notFound, parseJsonBody, withUser } from "@/lib/api-route";
 
-async function GET_unwrapped() {
-  const userId = await getUserId();
-  if (!userId) return Response.json([]);
+async function GET_unwrapped(_req: Request, userId: string) {
   const db = getDb();
   // Portfolios and their holdings are independent reads; one batch keeps this
   // to a single Neon round trip.
@@ -45,20 +42,19 @@ function validName(name: unknown): string | null {
   return t;
 }
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const { name, type, id, accountId, providerId, color } = (await req.json()) as {
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<{
     name?: string;
     type?: string;
     id?: string;
     accountId?: string | null;
     providerId?: string | null;
     color?: string | null;
-  };
+  }>(req);
+  if (!parsed.ok) return parsed.response;
+  const { name, type, id, accountId, providerId, color } = parsed.body;
   const colorValue = normalizeColor(color);
-  if (color !== undefined && colorValue === undefined)
-    return Response.json({ error: "color must be #rrggbb" }, { status: 400 });
+  if (color !== undefined && colorValue === undefined) return badRequest("color must be #rrggbb");
   const db = getDb();
   if (id) {
     type PortfolioSet = {
@@ -67,12 +63,11 @@ async function POST_unwrapped(req: Request) {
     const set: PortfolioSet = {};
     if (name !== undefined) {
       const n = validName(name);
-      if (!n) return Response.json({ error: "name must be 2-64 characters" }, { status: 400 });
+      if (!n) return badRequest("name must be 2-64 characters");
       set.name = n;
     }
     if (type !== undefined) {
-      if (type !== "live" && type !== "manual")
-        return Response.json({ error: "type must be live or manual" }, { status: 400 });
+      if (type !== "live" && type !== "manual") return badRequest("type must be live or manual");
       set.type = type;
     }
     if (color !== undefined) set.color = colorValue ?? null;
@@ -92,7 +87,7 @@ async function POST_unwrapped(req: Request) {
         .select({ id: portfolios.id })
         .from(portfolios)
         .where(and(eq(portfolios.id, id), eq(portfolios.userId, userId)));
-      if (!existing.length) return Response.json({ error: "not found" }, { status: 404 });
+      if (!existing.length) return notFound();
       return Response.json({ id });
     }
     const conditions = [eq(portfolios.id, id), eq(portfolios.userId, userId)];
@@ -118,31 +113,27 @@ async function POST_unwrapped(req: Request) {
           .select({ userId: providers.userId })
           .from(providers)
           .where(eq(providers.id, providerId));
-        if (prov[0]?.userId !== userId)
-          return Response.json({ error: "provider not found" }, { status: 400 });
+        if (prov[0]?.userId !== userId) return badRequest("provider not found");
       }
       if (accountId) {
         const acc = await db
           .select({ userId: accounts.userId })
           .from(accounts)
           .where(eq(accounts.id, accountId));
-        if (acc[0]?.userId !== userId)
-          return Response.json({ error: "account not found" }, { status: 400 });
+        if (acc[0]?.userId !== userId) return badRequest("account not found");
       }
-      return Response.json({ error: "not found" }, { status: 404 });
+      return notFound();
     }
     return Response.json({ id });
   }
   const n = validName(name);
-  if (!n) return Response.json({ error: "name must be 2-64 characters" }, { status: 400 });
-  if (type !== "live" && type !== "manual")
-    return Response.json({ error: "type must be live or manual" }, { status: 400 });
+  if (!n) return badRequest("name must be 2-64 characters");
+  if (type !== "live" && type !== "manual") return badRequest("type must be live or manual");
   let finalAccountId: string | null = accountId ?? null;
   const finalProviderId: string | null = providerId ?? null;
   if (finalProviderId) {
     const prov = await db.select().from(providers).where(eq(providers.id, finalProviderId));
-    if (prov[0]?.userId !== userId)
-      return Response.json({ error: "provider not found" }, { status: 400 });
+    if (prov[0]?.userId !== userId) return badRequest("provider not found");
     finalAccountId = prov[0].accountId;
   }
   const nid = crypto.randomUUID();
@@ -159,12 +150,10 @@ async function POST_unwrapped(req: Request) {
   return Response.json({ id: nid });
 }
 
-async function DELETE_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+async function DELETE_unwrapped(req: Request, userId: string) {
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
-  if (!id) return Response.json({ error: "id required" }, { status: 400 });
+  if (!id) return badRequest("id required");
   const db = getDb();
   // Holdings, snapshots and transactions cascade from the portfolio row, so
   // deleting the owned portfolio is a single statement (and single round trip).
@@ -172,10 +161,17 @@ async function DELETE_unwrapped(req: Request) {
     .delete(portfolios)
     .where(and(eq(portfolios.id, id), eq(portfolios.userId, userId)))
     .returning({ id: portfolios.id });
-  if (!deleted.length) return Response.json({ error: "not found" }, { status: 404 });
+  if (!deleted.length) return notFound();
   return Response.json({ ok: true });
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
-export const POST = withTelemetryFlush(POST_unwrapped);
-export const DELETE = withTelemetryFlush(DELETE_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  unauthorized: () => Response.json([]),
+  error: { scope: "portfolios:list", message: "Unable to load portfolios" },
+});
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "portfolios:save", message: "Unable to save portfolio" },
+});
+export const DELETE = withUser(DELETE_unwrapped, {
+  error: { scope: "portfolios:delete", message: "Unable to delete portfolio" },
+});

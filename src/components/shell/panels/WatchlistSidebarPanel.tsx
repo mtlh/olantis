@@ -9,6 +9,7 @@ import { fmtPct, fmtPrice, lookupQuote } from "@/lib/format";
 import { usePalette } from "@/lib/palette";
 import { signedTone } from "@/components/shared/SignedValue";
 import { cn } from "@/lib/utils";
+import { apiJson } from "@/lib/api-client";
 import {
   addWatchlistItem,
   clearWatchlistError,
@@ -126,10 +127,9 @@ export function WatchlistSidebarPanel({
       setActiveIndex(-1);
     }
     try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+      const data = await apiJson(`/api/search?q=${encodeURIComponent(q)}`, {
         signal: controller.signal,
       });
-      const data: unknown = response.ok ? await response.json() : [];
       if (seq !== searchSeq.current) return;
       const existing = new Set(items.map((item) => item.symbol.toUpperCase()));
       const matches = Array.isArray(data)

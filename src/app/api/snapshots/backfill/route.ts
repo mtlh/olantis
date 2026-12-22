@@ -1,8 +1,6 @@
-import { getUserId } from "@/lib/auth";
 import { backfillUserHistory } from "@/lib/backfill";
-import { rateLimited } from "@/lib/rate-limit";
 import { serverError } from "@/lib/api-error";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { withUser } from "@/lib/api-route";
 
 export const maxDuration = 60;
 
@@ -13,17 +11,7 @@ export const maxDuration = 60;
  * purchase date. Completed holdings are marked, so repeat calls are cheap
  * no-ops; failures are retried by the daily cron backstop.
  */
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const limited = rateLimited(req, {
-    scope: "snapshots:backfill",
-    limit: 6,
-    windowMs: 60_000,
-    key: userId,
-  });
-  if (limited) return limited;
-
+async function POST_unwrapped(req: Request, userId: string) {
   let body: { limit?: unknown } = {};
   try {
     body = (await req.json()) as { limit?: unknown };
@@ -46,4 +34,7 @@ async function POST_unwrapped(req: Request) {
   }
 }
 
-export const POST = withTelemetryFlush(POST_unwrapped);
+export const POST = withUser(POST_unwrapped, {
+  rateLimit: { scope: "snapshots:backfill", limit: 6, windowMs: 60_000 },
+  error: { scope: "snapshots:backfill", message: "History backfill failed" },
+});

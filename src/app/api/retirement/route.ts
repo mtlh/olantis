@@ -1,9 +1,8 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { getUserId } from "@/lib/auth";
 import { serverError } from "@/lib/api-error";
 import { getDb } from "@/lib/db";
 import { retirementPlanProfiles } from "@/lib/db/schema";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { parseJsonBody, withUser } from "@/lib/api-route";
 import {
   DEFAULT_RETIREMENT_PLAN,
   nextRetirementCopyName,
@@ -90,22 +89,7 @@ function hasName(rows: ProfileRow[], name: string, exceptId?: string): boolean {
   return rows.some((row) => row.id !== exceptId && row.name.trim().toLowerCase() === needle);
 }
 
-async function readBody(req: Request): Promise<Record<string, unknown> | Response> {
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return Response.json({ error: "invalid body" }, { status: 400 });
-  }
-  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
-    return Response.json({ error: "invalid body" }, { status: 400 });
-  }
-  return raw as Record<string, unknown>;
-}
-
-async function GET_unwrapped() {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+async function GET_unwrapped(_req: Request, userId: string) {
   try {
     const rows = await listProfiles(userId);
     return Response.json(rows.map(toProfile));
@@ -116,11 +100,10 @@ async function GET_unwrapped() {
   }
 }
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const body = await readBody(req);
-  if (body instanceof Response) return body;
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsedBody = await parseJsonBody(req);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
 
   const rawAction = body.action;
   const action =
@@ -321,5 +304,9 @@ async function POST_unwrapped(req: Request) {
   }
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
-export const POST = withTelemetryFlush(POST_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  error: { scope: "retirement:list", message: "Unable to load your retirement plans" },
+});
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "retirement:save", message: "Unable to save your retirement plans" },
+});

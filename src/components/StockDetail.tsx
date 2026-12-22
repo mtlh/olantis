@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useTransactions, useSettings, type Holding, type Transaction } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 import {
   fmtDayMonth,
   fmtGBP,
@@ -150,15 +151,13 @@ export function StockDetail({
     // Never paint a cached series: a demo tenant can be repaired server-side
     // between two opens, and a stale response would swap the full history back
     // to the single day it replaced.
-    fetch(`/api/snapshots?holdingId=${encodeURIComponent(holding.id)}`, { cache: "no-store" })
-      .then(async (r) => {
-        if (!r.ok) throw new Error();
-        const j = await r.json();
-        const rows = (j.byHolding?.[holding.id]?.data ?? []) as Array<{
-          date: string;
-          value: number;
-        }>;
-        const series = (j.returns?.byHolding?.[holding.id] ?? []) as ReturnPoint[];
+    void apiJson<{
+      byHolding?: Record<string, { data?: Array<{ date: string; value: number }> }>;
+      returns?: { byHolding?: Record<string, ReturnPoint[]> };
+    }>(`/api/snapshots?holdingId=${encodeURIComponent(holding.id)}`, { cache: "no-store" })
+      .then((j) => {
+        const rows = j.byHolding?.[holding.id]?.data ?? [];
+        const series = j.returns?.byHolding?.[holding.id] ?? [];
         if (!cancel) {
           setSnapSeries(rows.map((p) => ({ date: p.date, price: p.value })));
           setSnapReturns(series);
@@ -180,8 +179,7 @@ export function StockDetail({
     let cancel = false;
     const params = new URLSearchParams({ symbol: holding.symbol, withPreviousClose: "1" });
     if (holding.exchange) params.set("exchange", holding.exchange);
-    fetch(`/api/quote?${params.toString()}`)
-      .then(async (r) => (r.ok ? ((await r.json()) as unknown) : null))
+    void apiJson(`/api/quote?${params.toString()}`)
       .then((body) => {
         if (cancel) return;
         if (!body || typeof body !== "object") {
@@ -215,12 +213,11 @@ export function StockDetail({
       .catch(() => {
         if (!cancel) setQuote(null);
       });
-    fetch(
+    void apiJson<{ chart?: PriceRow[] }>(
       `/api/chart?symbol=${encodeURIComponent(holding.symbol)}&exchange=${encodeURIComponent(holding.exchange ?? "")}&range=${range}`,
     )
-      .then(async (r) => {
-        const chart = r.ok ? ((await r.json()).chart as PriceRow[]) : [];
-        if (!cancel) setPrices(chart);
+      .then((body) => {
+        if (!cancel) setPrices(Array.isArray(body.chart) ? body.chart : []);
       })
       .catch(() => {
         if (!cancel) setPrices([]);

@@ -17,6 +17,7 @@ import {
   type DeploymentInfo,
 } from "@/lib/deployment";
 import { readDesktopChanges, type DesktopUpdate } from "@/components/useDesktopChanges";
+import { apiJson } from "@/lib/api-client";
 
 export type DeploymentUpdateState = {
   target: DeploymentInfo;
@@ -147,12 +148,11 @@ function enrich(target: DeploymentInfo): void {
 type CheckReason = "interval" | "event";
 
 async function fetchLatestDeployment(): Promise<DeploymentInfo> {
-  const response = await fetch("/api/version", {
+  const data = await apiJson("/api/version", {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) throw new Error(`version check failed: ${response.status}`);
-  const payload = parseVersionPayload((await response.json()) as unknown);
+  const payload = parseVersionPayload(data);
   if (payload === null) throw new Error("version check returned no deployment");
   return payload;
 }
