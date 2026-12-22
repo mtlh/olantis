@@ -44,7 +44,11 @@ test("workspace loading mirrors the dashboard shell and overview grids", () => {
     "the summary hero must paint before hydration scripts run",
   );
 
-  const dashboard = read("src/components/Dashboard.tsx");
+  const dashboard = [
+    read("src/components/dashboard/WorkspaceShell.tsx"),
+    read("src/components/dashboard/sections/DashboardOverview.tsx"),
+    read("src/components/dashboard/fallbacks.tsx"),
+  ].join("\n");
   const loading = read("src/app/(workspace)/loading.tsx");
   const level = read("src/components/dashboard/shared/DashboardLevel.tsx");
 
@@ -158,7 +162,7 @@ test("metric strip skeletons reuse the real label, caption and value rhythm", ()
 test("watchlist loading and its fallback share the real panel frame", () => {
   const panel = read("src/components/WatchlistPanel.tsx");
   const overview = read("src/components/dashboard/OverviewSkeleton.tsx");
-  const dashboard = read("src/components/Dashboard.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
   const body = sliceBetween(
     overview,
     "export function WatchlistBodySkeleton()",
@@ -194,7 +198,7 @@ test("watchlist loading and its fallback share the real panel frame", () => {
     "real watchlist panel stacks at 24px",
   );
   assert.match(
-    dashboard,
+    fallbacks,
     /function WatchlistFallback\(\) \{\s*return <WatchlistPanelSkeleton \/>;\s*\}/,
     "chunk fallback uses the shared panel skeleton",
   );
@@ -237,7 +241,8 @@ test("chart card skeleton matches ValueTimeChart card, controls and legend frame
 test("allocation card skeleton matches AllocationCard card, selector and legend height", () => {
   const overview = read("src/components/dashboard/OverviewSkeleton.tsx");
   const card = read("src/components/dashboard/shared/AllocationCard.tsx");
-  const dashboard = read("src/components/Dashboard.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
+  const lazy = read("src/components/dashboard/lazy.tsx");
   const skeleton = sliceBetween(
     overview,
     "export function AllocationCardSkeleton(",
@@ -263,17 +268,18 @@ test("allocation card skeleton matches AllocationCard card, selector and legend 
   assert.match(skeleton, /rows \* 41 - 1/, "legend block matches each 41px legend row");
   assert.match(card, /py-2\.5/, "legend rows keep 10px vertical padding");
   assert.ok(
-    (dashboard.match(/AllocationCardSkeleton showModeSelector=\{false\}/g) ?? []).length >= 2,
+    (fallbacks.match(/AllocationCardSkeleton showModeSelector=\{false\}/g) ?? []).length >= 2,
     "account and provider fallbacks hide the selector",
   );
   assert.match(
-    dashboard,
+    lazy,
     /const PortfolioAllocationCard = dynamic\([\s\S]*?loading: \(\) => <AllocationFallback fillsCard \/>/,
   );
 });
 
 test("every Dashboard dynamic chunk keeps its dedicated fallback", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
+  const lazy = read("src/components/dashboard/lazy.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
   const mappings: Array<[string, RegExp]> = [
     ["Sidebar", /const Sidebar = dynamic\([\s\S]*?loading: \(\) => <SidebarPlaceholder \/>/],
     [
@@ -351,26 +357,23 @@ test("every Dashboard dynamic chunk keeps its dedicated fallback", () => {
     ],
   ];
   for (const [name, pattern] of mappings) {
-    assert.match(dashboard, pattern, `${name} must keep its matching loading frame`);
+    assert.match(lazy, pattern, `${name} must keep its matching loading frame`);
   }
   assert.doesNotMatch(
-    dashboard,
+    lazy,
     /function ViewFallback/,
     "unrelated screens must not share a generic fallback",
   );
+  assert.doesNotMatch(fallbacks, /function ViewFallback/, "fallbacks stay dedicated per screen");
+  assert.match(lazy, /const Sidebar = dynamic\([\s\S]*?ssr: false/, "sidebar stays out of SSR");
   assert.match(
-    dashboard,
-    /const Sidebar = dynamic\([\s\S]*?ssr: false/,
-    "sidebar stays out of SSR",
-  );
-  assert.match(
-    dashboard,
+    fallbacks,
     /function SidebarPlaceholder\(\)[\s\S]*?useSidebarWidth\(\)[\s\S]*?useSidebarCollapsed\(\)/,
   );
 });
 
 test("page-level fallbacks keep the real root spacing and shared frames", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
   const settings = read("src/components/Settings.tsx");
   const goals = read("src/components/GoalPanel.tsx");
   const retirement = read("src/components/RetirementPanel.tsx");
@@ -381,7 +384,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   const tradeHistory = read("src/components/dashboard/PortfolioTradeHistory.tsx");
 
   const settingsFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "const SETTINGS_PREFERENCE_ROWS",
     "function WatchlistFallback()",
   );
@@ -409,7 +412,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   );
 
   const goalsFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function GoalsFallback()",
     "const WIZARD_STEP_SLOTS",
   );
@@ -421,7 +424,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.match(goals, /h-\[320px\] sm:h-\[400px\]/);
 
   const retirementFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function RetirementFallback()",
     "const GOALS_METRIC_SLOTS",
   );
@@ -469,7 +472,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.doesNotMatch(retirement, /<aside|xl:grid-cols-\[minmax\(0,1fr\)_340px\]/);
 
   const performanceFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function PerformanceFallback()",
     "// Individual holding",
   );
@@ -496,7 +499,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.match(performance, /<p className="text-xs leading-relaxed text-zinc-400">/);
 
   const stockFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function StockFallback()",
     "const SETTINGS_PREFERENCE_ROWS",
   );
@@ -519,7 +522,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   );
 
   const homeFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function DashboardsHomeFallback()",
     "function CustomDashboardFallback()",
   );
@@ -537,7 +540,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.match(homeFallback, /<PageHeaderSkeleton/);
 
   const customFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function CustomDashboardFallback()",
     "// Portfolio holdings",
   );
@@ -553,7 +556,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.ok(custom.includes("panel min-w-0 overflow-hidden p-5"));
 
   const wizardFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function WizardFallback()",
     "// Below-fold placeholders",
   );
@@ -573,7 +576,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
   assert.match(wizardFallback, /space-y-7/);
 
   const tradeFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function TradeHistoryFallback()",
     "function BelowFoldInsightsFallback()",
   );
@@ -595,7 +598,7 @@ test("page-level fallbacks keep the real root spacing and shared frames", () => 
 });
 
 test("drill-down fallbacks mirror their real page structures", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
   const account = read("src/components/dashboard/AccountDashboard.tsx");
   const provider = read("src/components/dashboard/ProviderDashboard.tsx");
   const portfolio = read("src/components/dashboard/PortfolioDashboard.tsx");
@@ -603,17 +606,17 @@ test("drill-down fallbacks mirror their real page structures", () => {
   const overview = read("src/components/dashboard/OverviewSkeleton.tsx");
 
   const drilldownHeader = sliceBetween(
-    dashboard,
+    fallbacks,
     "function DrilldownFallbackHeader(",
     "// Account drill-down",
   );
   const accountFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function AccountFallback()",
     "// Provider drill-down",
   );
   const providerFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function ProviderFallback()",
     "// Portfolio drill-down",
   );
@@ -663,7 +666,7 @@ test("drill-down fallbacks mirror their real page structures", () => {
   }
 
   const portfolioFallback = sliceBetween(
-    dashboard,
+    fallbacks,
     "function PortfolioFallback()",
     "const DASHBOARD_HOME_CARD_SLOTS",
   );
@@ -708,7 +711,7 @@ test("drill-down fallbacks mirror their real page structures", () => {
 
 test("footer and empty frames reuse the real shared primitives", () => {
   const overview = read("src/components/dashboard/OverviewSkeleton.tsx");
-  const dashboard = read("src/components/Dashboard.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
 
   for (const symbol of ["PageHeader", "SectionHeading", "EmptyState"]) {
     assert.match(
@@ -731,11 +734,7 @@ test("footer and empty frames reuse the real shared primitives", () => {
     /import \{\s*Table,\s*TableBody,\s*TableCell,\s*TableHead,\s*TableHeader,\s*TableRow,?\s*\} from "@\/components\/ui\/table"/,
   );
 
-  const fallbackCode = sliceBetween(
-    dashboard,
-    "const DRILLDOWN_SUMMARY_METRICS",
-    "type PortfolioUpdateBody",
-  );
+  const fallbackCode = fallbacks.slice(fallbacks.indexOf("const DRILLDOWN_SUMMARY_METRICS"));
   assert.match(
     fallbackCode,
     /<PageHeaderSkeleton/,

@@ -1,15 +1,16 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { DEMO_COOKIE, demoUserId } from "@/lib/auth";
 import { verifyDemoSessionToken } from "@/lib/demo-session";
 import { loadWorkspaceBootstrap } from "@/lib/bootstrap";
 import { WorkspaceDataProvider } from "@/lib/store";
-import { Dashboard } from "@/components/Dashboard";
+import { WorkspaceShell } from "@/components/dashboard/WorkspaceShell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
 
-export async function AuthenticatedDashboardLayout() {
+export async function AuthenticatedDashboardLayout({ children }: { children: ReactNode }) {
   const jar = await cookies();
   const demoSession = verifyDemoSessionToken(jar.get(DEMO_COOKIE)?.value);
   const isDemo = demoSession !== null;
@@ -69,7 +70,7 @@ export async function AuthenticatedDashboardLayout() {
   return (
     <ToastProvider>
       <WorkspaceDataProvider value={bootstrap}>
-        <Dashboard isDemo={isDemo} />
+        <WorkspaceShell isDemo={isDemo}>{children}</WorkspaceShell>
       </WorkspaceDataProvider>
     </ToastProvider>
   );
