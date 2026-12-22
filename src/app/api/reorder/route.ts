@@ -1,32 +1,27 @@
 import { getDb } from "@/lib/db";
 import { accounts, providers, portfolios } from "@/lib/db/schema";
 import { sql } from "drizzle-orm";
-import { getUserId } from "@/lib/auth";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { badRequest, jsonError, parseJsonBody, withUser } from "@/lib/api-route";
 
 const TABLES = { accounts, providers, portfolios } as const;
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-
-  const { table, ids } = (await req.json()) as { table: string; ids: string[] };
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<{ table: string; ids: string[] }>(req);
+  if (!parsed.ok) return parsed.response;
+  const { table, ids } = parsed.body;
   if (!table || !Array.isArray(ids) || ids.length === 0) {
-    return Response.json({ error: "table and ids[] required" }, { status: 400 });
+    return badRequest("table and ids[] required");
   }
   const uniqueIds = [
     ...new Set(
       ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64),
     ),
   ];
-  if (!uniqueIds.length)
-    return Response.json({ error: "table and ids[] required" }, { status: 400 });
-  if (uniqueIds.length > 500)
-    return Response.json({ error: "maximum 500 ids per request" }, { status: 413 });
+  if (!uniqueIds.length) return badRequest("table and ids[] required");
+  if (uniqueIds.length > 500) return jsonError("maximum 500 ids per request", 413);
 
   const schema = TABLES[table as keyof typeof TABLES];
-  if (!Object.hasOwn(TABLES, table))
-    return Response.json({ error: "invalid table" }, { status: 400 });
+  if (!Object.hasOwn(TABLES, table)) return badRequest("invalid table");
 
   const db = getDb();
   // One statement for the whole list. The previous `Promise.all` of one UPDATE
@@ -42,4 +37,6 @@ async function POST_unwrapped(req: Request) {
   return Response.json({ ok: true });
 }
 
-export const POST = withTelemetryFlush(POST_unwrapped);
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "reorder:save", message: "Unable to save order" },
+});

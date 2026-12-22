@@ -1,13 +1,10 @@
 import { getDb } from "@/lib/db";
 import { userSettings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { getUserId } from "@/lib/auth";
 import { parseSettingCurrency } from "@/lib/validation";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { badRequest, parseJsonBody, withUser } from "@/lib/api-route";
 
-async function GET_unwrapped() {
-  const userId = await getUserId();
-  if (!userId) return Response.json({});
+async function GET_unwrapped(_req: Request, userId: string) {
   const db = getDb();
   const rows = await db.select().from(userSettings).where(eq(userSettings.userId, userId));
   return Response.json(
@@ -22,24 +19,23 @@ async function GET_unwrapped() {
   );
 }
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await req.json()) as {
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<{
     currency?: string;
     dateFormat?: string;
     defaultRange?: string;
     showTradeMarkers?: boolean | number;
     showCustomDashboards?: boolean | number;
-  };
-  const { currency, dateFormat, defaultRange, showTradeMarkers, showCustomDashboards } = body;
+  }>(req);
+  if (!parsed.ok) return parsed.response;
+  const { currency, dateFormat, defaultRange, showTradeMarkers, showCustomDashboards } =
+    parsed.body;
   const currencyCode = currency === undefined ? undefined : parseSettingCurrency(currency);
-  if (currency !== undefined && !currencyCode)
-    return Response.json({ error: "unsupported currency" }, { status: 400 });
+  if (currency !== undefined && !currencyCode) return badRequest("unsupported currency");
   if (dateFormat !== undefined && !["en-GB", "en-US", "de-DE", "fr-FR"].includes(dateFormat))
-    return Response.json({ error: "unsupported date format" }, { status: 400 });
+    return badRequest("unsupported date format");
   if (defaultRange !== undefined && !["1M", "3M", "1Y", "MAX"].includes(defaultRange))
-    return Response.json({ error: "unsupported chart range" }, { status: 400 });
+    return badRequest("unsupported chart range");
   const db = getDb();
   const now = Math.floor(Date.now() / 1000);
   const patch: Partial<typeof userSettings.$inferInsert> & { updatedAt: number } = {
@@ -70,5 +66,10 @@ async function POST_unwrapped(req: Request) {
   return Response.json({ ok: true });
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
-export const POST = withTelemetryFlush(POST_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  unauthorized: () => Response.json({}),
+  error: { scope: "settings:load", message: "Unable to load settings" },
+});
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "settings:save", message: "Unable to save settings" },
+});

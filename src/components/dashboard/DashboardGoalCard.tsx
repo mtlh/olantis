@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fmtGBP, pctOf } from "@/lib/format";
 import { useWorkspaceBootstrap, type Goal } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 import { ProgressBar } from "@/components/shared/ProgressBar";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 
@@ -30,10 +31,9 @@ export function DashboardGoalCard({ currentValue, onViewGoals }: DashboardGoalCa
   useEffect(() => {
     if (serverGoals !== undefined) return;
     let cancelled = false;
-    void fetch("/api/goals")
-      .then(async (response) => (response.ok ? ((await response.json()) as Goal[]) : []))
+    void apiJson("/api/goals")
       .then((list) => {
-        if (!cancelled) setFetchedGoals(Array.isArray(list) ? list : EMPTY_GOALS);
+        if (!cancelled) setFetchedGoals(Array.isArray(list) ? (list as Goal[]) : EMPTY_GOALS);
       })
       .catch(() => {
         if (!cancelled) setFetchedGoals(EMPTY_GOALS);

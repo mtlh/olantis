@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import type { Holding, Portfolio } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 import { fmtPrice, isListedSymbol, lookupQuote, todayISODate } from "@/lib/format";
 
 type SymbolResult = {
@@ -132,8 +133,7 @@ export function HoldingDialog({
     const timer = window.setTimeout(async () => {
       setSymbolSearching(true);
       try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-        const data: unknown = response.ok ? await response.json() : [];
+        const data = await apiJson(`/api/search?q=${encodeURIComponent(query)}`);
         if (!cancelled) {
           const results = Array.isArray(data) ? (data as SymbolResult[]) : [];
           setSymbolResults(results);
@@ -163,13 +163,10 @@ export function HoldingDialog({
     setQuoteLoading(true);
     setQuoteInfo("");
     try {
-      const response = await fetch("/api/quote", {
+      const data = await apiJson("/api/quote", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbols: [{ symbol: ticker, exchange: exchange || undefined }] }),
       });
-      if (!response.ok) throw new Error("Quote lookup failed");
-      const data: unknown = await response.json();
       const quote =
         data && typeof data === "object"
           ? lookupQuote(

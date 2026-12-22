@@ -1,14 +1,8 @@
 import { searchSymbols, fetchQuotes } from "@/lib/yahoo";
-import { getUserId } from "@/lib/auth";
 import { isListedSymbol } from "@/lib/format";
-import { rateLimited } from "@/lib/rate-limit";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import { withUser } from "@/lib/api-route";
 
 async function GET_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const limited = rateLimited(req, { scope: "search", limit: 60, windowMs: 60_000, key: userId });
-  if (limited) return limited;
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") ?? searchParams.get("query") ?? "").slice(0, 50);
   if (!q.trim()) return Response.json([]);
@@ -31,4 +25,7 @@ async function GET_unwrapped(req: Request) {
   return Response.json(enriched);
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  rateLimit: { scope: "search", limit: 60, windowMs: 60_000 },
+  error: { scope: "search:query", message: "Unable to search symbols" },
+});

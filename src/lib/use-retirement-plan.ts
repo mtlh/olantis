@@ -10,6 +10,7 @@ import {
   type RetirementPlanProfile,
 } from "@/lib/retirement";
 import { useWorkspaceBootstrap } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 
 const EMPTY_PROFILES: RetirementPlanProfile[] = [];
 
@@ -30,20 +31,11 @@ function planInputs(profile: RetirementPlanProfile): RetirementPlan {
 }
 
 async function postRetirement<T>(body: unknown): Promise<T> {
-  const response = await fetch("/api/retirement", {
+  return apiJson<T>("/api/retirement", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    fallbackErrorMessage: "Could not save your retirement plans",
   });
-  const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message =
-      data != null && typeof data === "object" && "error" in data && typeof data.error === "string"
-        ? data.error
-        : "Could not save your retirement plans";
-    throw new Error(message);
-  }
-  return data as T;
 }
 
 /**

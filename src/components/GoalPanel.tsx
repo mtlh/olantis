@@ -27,6 +27,7 @@ import {
 import { signedTone } from "@/components/shared/SignedValue";
 import { usePalette } from "@/lib/palette";
 import { useWorkspaceBootstrap, type Goal, type Snapshot } from "@/lib/store";
+import { apiJson } from "@/lib/api-client";
 import { setStoredGoals, useStoredGoals } from "@/lib/goals-store";
 import { useGoalFocus } from "@/lib/goal-focus";
 import {
@@ -79,12 +80,8 @@ export function GoalPanel({
       return;
     }
     let cancelled = false;
-    void fetch("/api/goals")
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error ?? "Unable to load goals");
-        return (Array.isArray(data) ? data : []) as Goal[];
-      })
+    void apiJson("/api/goals", { fallbackErrorMessage: "Unable to load goals" })
+      .then((data) => (Array.isArray(data) ? (data as Goal[]) : []))
       .then((list) => {
         if (!cancelled) {
           setStoredGoals(list);

@@ -17,6 +17,7 @@ import {
   type Snapshot,
 } from "@/lib/store";
 import { workspaceDataNeeds, type WorkspaceSection } from "@/lib/workspace-data";
+import { apiFetch, apiJson } from "@/lib/api-client";
 import { useMemo, useState, useCallback, useDeferredValue } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -1713,12 +1714,10 @@ export function Dashboard({
         if (patch.type !== undefined) body.type = patch.type;
         if (patch.accountId !== undefined) body.accountId = patch.accountId;
         if (patch.providerId !== undefined) body.providerId = patch.providerId;
-        const r = await fetch("/api/portfolios", {
+        await apiJson("/api/portfolios", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        if (!r.ok) throw new Error(await r.text());
         const derivedAccountId = patch.providerId
           ? (providers.find((p) => p.id === patch.providerId)?.accountId ?? patch.accountId ?? null)
           : (patch.accountId ?? null);
@@ -1913,20 +1912,15 @@ export function Dashboard({
         const input = extra.symbol.toUpperCase().trim();
         let resolved: ResolvedNewHolding | null = null;
         try {
-          const response = await fetch(`/api/search?q=${encodeURIComponent(input)}`);
-          if (response.ok)
-            resolved = resolveNewHoldingSymbol(
-              input,
-              parseSymbolSearchResults(await response.json()),
-            );
+          const data = await apiJson(`/api/search?q=${encodeURIComponent(input)}`);
+          resolved = resolveNewHoldingSymbol(input, parseSymbolSearchResults(data));
         } catch {}
         let price = resolved?.price ?? null;
         if (price == null) {
           try {
             const params = new URLSearchParams({ symbol: resolved?.symbol ?? input });
             if (resolved?.exchange) params.set("exchange", resolved.exchange);
-            const response = await fetch(`/api/quote?${params.toString()}`);
-            const data: unknown = await response.json();
+            const data = await apiJson(`/api/quote?${params.toString()}`);
             const quotes =
               data && typeof data === "object" && !Array.isArray(data)
                 ? (data as Record<string, { price?: number } | undefined>)
@@ -1937,9 +1931,8 @@ export function Dashboard({
           } catch {}
         }
         const finalPrice = price ?? 100;
-        await fetch("/api/holdings", {
+        await apiFetch("/api/holdings", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             portfolioId: created.id,
             symbol: resolved?.symbol ?? input,

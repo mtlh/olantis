@@ -23,6 +23,7 @@ import type { ReturnSeriesMap } from "@/lib/returns";
 import type { RetirementPlanProfile } from "@/lib/retirement";
 import { DEFAULT_SETTINGS, normalizeSettings, type AppSettings } from "@/lib/settings";
 import { bySortOrder } from "@/lib/utils";
+import { apiFetch, apiJson } from "@/lib/api-client";
 
 export { DEFAULT_SETTINGS, normalizeSettings, type AppSettings };
 
@@ -351,26 +352,8 @@ type HoldingsBody = {
   exchange?: string;
 };
 
-async function api(path: string, opts?: RequestInit) {
-  const r = await fetch(path, {
-    ...opts,
-    headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) },
-  });
-  if (!r.ok) {
-    // Routes answer JSON errors; surface their message rather than the raw body.
-    const payload = await r.text();
-    throw new Error(apiErrorMessage(payload));
-  }
-  return r.json();
-}
-
-function apiErrorMessage(payload: string): string {
-  try {
-    const parsed = JSON.parse(payload) as { error?: unknown };
-    return typeof parsed.error === "string" && parsed.error ? parsed.error : payload;
-  } catch {
-    return payload;
-  }
+function api(path: string, opts?: RequestInit) {
+  return apiJson(path, opts);
 }
 
 function parseList<T>(data: unknown): T[] {
@@ -736,9 +719,7 @@ export function useSnapshots(
     try {
       // The trimmed bootstrap payload omits byPortfolio/byHolding; never let a
       // cached pre-repair response stand in for the full series.
-      const r = await fetch("/api/snapshots", { cache: "no-store" });
-      if (!r.ok) return;
-      const j: unknown = await r.json();
+      const j = await apiJson("/api/snapshots", { cache: "no-store" });
       if (Array.isArray(j)) setData({ total: j as Snapshot[], byPortfolio: {} });
       else setData(j as SnapResponse);
     } catch {
@@ -794,9 +775,8 @@ export function useSnapshots(
     const post = () => {
       if (document.visibilityState === "hidden") return;
       lastPosted.current = { day, value: totalValue };
-      fetch("/api/snapshots", {
+      void apiFetch("/api/snapshots", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value: totalValue, portfolios: pfVals, holdings: hVals }),
       }).catch(() => {});
     };
@@ -855,13 +835,15 @@ export function useSnapshots(
       // Follow the pending count for a few rounds so a large import completes in
       // one page load instead of waiting for the daily cron.
       for (let round = 0; round < 3 && !cancelled; round++) {
-        const r = await fetch("/api/snapshots/backfill", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        });
-        if (!r.ok) break;
-        const result = (await r.json()) as { holdingsBackfilled?: number; pending?: number };
+        let result: { holdingsBackfilled?: number; pending?: number };
+        try {
+          result = await apiJson<{ holdingsBackfilled?: number; pending?: number }>(
+            "/api/snapshots/backfill",
+            { method: "POST", body: "{}" },
+          );
+        } catch {
+          break;
+        }
         const count = result.holdingsBackfilled ?? 0;
         filled += count;
         if (count === 0 || (result.pending ?? 0) === 0) break;

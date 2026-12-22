@@ -2,7 +2,6 @@ import { getDb } from "@/lib/db";
 import { holdings, portfolios, accounts, providers, transactions } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { after } from "next/server";
-import { getUserId } from "@/lib/auth";
 import { serverError } from "@/lib/api-error";
 import {
   loadOwnedHolding,
@@ -18,22 +17,22 @@ import {
   parsePriceUpdates,
 } from "@/lib/validation";
 import { refreshAggregatesForUser } from "@/lib/backfill";
-import { withTelemetryFlush } from "@/lib/telemetry-route";
+import {
+  badRequest,
+  forbidden,
+  jsonError,
+  notFound,
+  parseJsonBody,
+  withUser,
+} from "@/lib/api-route";
 
-async function GET_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json([]);
+async function GET_unwrapped(req: Request, userId: string) {
   const { searchParams } = new URL(req.url);
   const portfolioId = searchParams.get("portfolioId");
   const providerId = searchParams.get("providerId");
   const accountId = searchParams.get("accountId");
   const db = getDb();
-  let rows: Array<typeof holdings.$inferSelect> = [];
-  try {
-    rows = await loadOwnedHoldings(db, userId, { portfolioId, providerId, accountId });
-  } catch (error) {
-    return serverError("holdings:list", error, { message: "Unable to load holdings" });
-  }
+  const rows = await loadOwnedHoldings(db, userId, { portfolioId, providerId, accountId });
   return Response.json(rows);
 }
 
@@ -41,10 +40,8 @@ function capStr(v: unknown, max: number): string {
   return typeof v === "string" ? v.slice(0, max) : "";
 }
 
-async function POST_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await req.json()) as {
+async function POST_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<{
     id?: string;
     portfolioId?: string | null;
     providerId?: string | null;
@@ -58,7 +55,8 @@ async function POST_unwrapped(req: Request) {
     sector?: string | null;
     purchaseDate?: string;
     exchange?: string;
-  };
+  }>(req);
+  if (!parsed.ok) return parsed.response;
   const {
     id,
     portfolioId,
@@ -73,15 +71,12 @@ async function POST_unwrapped(req: Request) {
     sector,
     purchaseDate,
     exchange,
-  } = body;
+  } = parsed.body;
   const rawSymbol = typeof symbol === "string" ? symbol.trim() : "";
-  if (rawSymbol && !normalizeSymbol(rawSymbol)) {
-    return Response.json({ error: "invalid symbol" }, { status: 400 });
-  }
+  if (rawSymbol && !normalizeSymbol(rawSymbol)) return badRequest("invalid symbol");
   const symbolStr = normalizeSymbol(rawSymbol) ?? "";
-  if (purchaseDate != null && !isIsoDate(purchaseDate)) {
-    return Response.json({ error: "purchaseDate must be YYYY-MM-DD" }, { status: 400 });
-  }
+  if (purchaseDate != null && !isIsoDate(purchaseDate))
+    return badRequest("purchaseDate must be YYYY-MM-DD");
   const sharesNum = Number(shares);
   const avgPriceNum = Number(avgPrice);
   const currentPriceNum = currentPrice == null ? avgPriceNum : Number(currentPrice);
@@ -104,18 +99,15 @@ async function POST_unwrapped(req: Request) {
     const h = ownedRows.at(0);
     if (!h) {
       const exists = await db.select({ id: holdings.id }).from(holdings).where(eq(holdings.id, id));
-      return exists.length
-        ? Response.json({ error: "forbidden" }, { status: 403 })
-        : Response.json({ error: "holding not found" }, { status: 404 });
+      return exists.length ? forbidden() : notFound("holding not found");
     }
     const patch: Partial<typeof holdings.$inferInsert> = {};
     if (symbolStr) {
-      if (!Number.isFinite(sharesNum) || sharesNum <= 0)
-        return Response.json({ error: "shares must be > 0" }, { status: 400 });
+      if (!Number.isFinite(sharesNum) || sharesNum <= 0) return badRequest("shares must be > 0");
       if (!Number.isFinite(avgPriceNum) || avgPriceNum <= 0)
-        return Response.json({ error: "avgPrice must be > 0" }, { status: 400 });
+        return badRequest("avgPrice must be > 0");
       if (!Number.isFinite(currentPriceNum))
-        return Response.json({ error: "currentPrice must be a finite number" }, { status: 400 });
+        return badRequest("currentPrice must be a finite number");
       patch.symbol = symbolStr;
       patch.name = nameStr || symbolStr;
       patch.shares = sharesNum;
@@ -129,8 +121,7 @@ async function POST_unwrapped(req: Request) {
     if (portfolioId !== undefined && portfolioId !== h.portfolioId) {
       if (portfolioId) {
         const p = destinationRows.at(0);
-        if (p?.userId !== userId)
-          return Response.json({ error: "portfolio not found" }, { status: 404 });
+        if (p?.userId !== userId) return notFound("portfolio not found");
         patch.portfolioId = portfolioId;
         patch.accountId = p.accountId;
         patch.providerId = p.providerId;
@@ -138,8 +129,7 @@ async function POST_unwrapped(req: Request) {
         patch.portfolioId = null;
       }
     }
-    if (Object.keys(patch).length === 0)
-      return Response.json({ error: "nothing to update" }, { status: 400 });
+    if (Object.keys(patch).length === 0) return badRequest("nothing to update");
     // Any edit can change the reconstructed past (shares, dates, symbol, portfolio).
     patch.historyBackfilledAt = null;
     const updates: Array<Promise<unknown>> = [
@@ -156,21 +146,15 @@ async function POST_unwrapped(req: Request) {
     await Promise.all(updates);
     return Response.json({ id });
   }
-  if (!symbolStr) return Response.json({ error: "symbol required" }, { status: 400 });
-  if (!Number.isFinite(sharesNum) || sharesNum <= 0)
-    return Response.json({ error: "shares must be > 0" }, { status: 400 });
-  if (!Number.isFinite(avgPriceNum) || avgPriceNum <= 0)
-    return Response.json({ error: "avgPrice must be > 0" }, { status: 400 });
-  if (!Number.isFinite(currentPriceNum))
-    return Response.json({ error: "currentPrice must be a finite number" }, { status: 400 });
+  if (!symbolStr) return badRequest("symbol required");
+  if (!Number.isFinite(sharesNum) || sharesNum <= 0) return badRequest("shares must be > 0");
+  if (!Number.isFinite(avgPriceNum) || avgPriceNum <= 0) return badRequest("avgPrice must be > 0");
+  if (!Number.isFinite(currentPriceNum)) return badRequest("currentPrice must be a finite number");
   const hasPortfolio = portfolioId != null;
   const hasProvider = providerId != null;
   const hasAccount = accountId != null;
   if (!hasPortfolio && !hasProvider && !hasAccount)
-    return Response.json(
-      { error: "portfolioId, providerId or accountId required" },
-      { status: 400 },
-    );
+    return badRequest("portfolioId, providerId or accountId required");
   const nid = crypto.randomUUID();
   const sectorStr = typeof sector === "string" ? capStr(sector, 48).trim() || null : null;
   // Conditional INSERT: the ownership checks ride inside the statement's WHERE
@@ -218,12 +202,9 @@ async function POST_unwrapped(req: Request) {
         ? db.select({ userId: accounts.userId }).from(accounts).where(eq(accounts.id, accountId))
         : Promise.resolve([]),
     ]);
-    if (hasPortfolio && pRows[0]?.userId !== userId)
-      return Response.json({ error: "portfolio not found" }, { status: 404 });
-    if (hasProvider && prRows[0]?.userId !== userId)
-      return Response.json({ error: "provider not found" }, { status: 404 });
-    if (hasAccount && aRows[0]?.userId !== userId)
-      return Response.json({ error: "account not found" }, { status: 404 });
+    if (hasPortfolio && pRows[0]?.userId !== userId) return notFound("portfolio not found");
+    if (hasProvider && prRows[0]?.userId !== userId) return notFound("provider not found");
+    if (hasAccount && aRows[0]?.userId !== userId) return notFound("account not found");
     return serverError("holdings:create", new Error("conditional insert returned no row"), {
       message: "Unable to add holding",
     });
@@ -231,19 +212,15 @@ async function POST_unwrapped(req: Request) {
   return Response.json({ id: nid });
 }
 
-async function DELETE_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
+async function DELETE_unwrapped(req: Request, userId: string) {
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
-  if (!id) return Response.json({ error: "id required" }, { status: 400 });
+  if (!id) return badRequest("id required");
   const db = getDb();
   const row = await loadOwnedHolding(db, userId, id);
   if (!row) {
     const exists = await db.select({ id: holdings.id }).from(holdings).where(eq(holdings.id, id));
-    return exists.length
-      ? Response.json({ error: "forbidden" }, { status: 403 })
-      : Response.json({ error: "not found" }, { status: 404 });
+    return exists.length ? forbidden() : notFound();
   }
   await db.delete(holdings).where(eq(holdings.id, id));
   // The deleted position cascades out of holding_snapshots; rebuild the
@@ -259,19 +236,16 @@ async function DELETE_unwrapped(req: Request) {
   return Response.json({ ok: true });
 }
 
-async function PATCH_unwrapped(req: Request) {
-  const userId = await getUserId();
-  if (!userId) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await req.json()) as { symbols?: unknown; force?: unknown };
+async function PATCH_unwrapped(req: Request, userId: string) {
+  const parsed = await parseJsonBody<{ symbols?: unknown; force?: unknown }>(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
   // A bulk refresh writes straight into numeric/currency columns, so each
   // entry is validated here: an unparseable price or a junk currency would
   // otherwise be stored and then break FX conversion and formatting.
   const updates = parsePriceUpdates(body.symbols);
   if (!updates.size) {
-    return Response.json(
-      { error: "symbols with a finite price and supported currency required" },
-      { status: 400 },
-    );
+    return badRequest("symbols with a finite price and supported currency required");
   }
   const force = body.force === true;
   const db = getDb();
@@ -336,16 +310,12 @@ async function PATCH_unwrapped(req: Request) {
     );
   }
   if (!force && updated === 0 && skipped > 0) {
-    return Response.json(
-      {
-        ok: false,
-        error: "daily limit",
-        message: "Prices already refreshed within 24h",
-        nextAllowedAt,
-        skipped,
-      },
-      { status: 429 },
-    );
+    return jsonError("daily limit", 429, {
+      ok: false,
+      message: "Prices already refreshed within 24h",
+      nextAllowedAt,
+      skipped,
+    });
   }
   return Response.json({
     ok: true,
@@ -357,7 +327,16 @@ async function PATCH_unwrapped(req: Request) {
   });
 }
 
-export const GET = withTelemetryFlush(GET_unwrapped);
-export const POST = withTelemetryFlush(POST_unwrapped);
-export const PATCH = withTelemetryFlush(PATCH_unwrapped);
-export const DELETE = withTelemetryFlush(DELETE_unwrapped);
+export const GET = withUser(GET_unwrapped, {
+  unauthorized: () => Response.json([]),
+  error: { scope: "holdings:list", message: "Unable to load holdings" },
+});
+export const POST = withUser(POST_unwrapped, {
+  error: { scope: "holdings:create", message: "Unable to add holding" },
+});
+export const PATCH = withUser(PATCH_unwrapped, {
+  error: { scope: "holdings:price-refresh", message: "Unable to refresh prices" },
+});
+export const DELETE = withUser(DELETE_unwrapped, {
+  error: { scope: "holdings:delete", message: "Unable to delete holding" },
+});
