@@ -8,7 +8,7 @@ import {
   type SavedDashboard,
   useSettings,
   useWorkspaceBootstrap,
-  applyWorkspaceOrder,
+  useWorkspaceStoreActions,
 } from "@/lib/store";
 import { sortedByOrder } from "@/lib/utils";
 import { apiJson } from "@/lib/api-client";
@@ -1077,6 +1077,7 @@ export const Sidebar = memo(function Sidebar({
 }) {
   const boot = useWorkspaceBootstrap();
   const bootGoals: Goal[] | undefined = boot?.goals;
+  const { applyOrder } = useWorkspaceStoreActions();
   const { toast } = useToast();
   const [showAccountDialog, setShowAccountDialog] = useState(false);
   const [accountName, setAccountName] = useState("");
@@ -1573,17 +1574,17 @@ export const Sidebar = memo(function Sidebar({
     ids: string[],
     previousIds: string[],
   ) => {
-    // Paint the accepted order everywhere — the sidebar keeps its own copy of
-    // these rows — then persist it in the background. A failed save puts the
-    // previous order back so the sidebar never disagrees with the server.
-    applyWorkspaceOrder(table, ids);
+    // Paint the accepted order in the shared workspace store, then persist it
+    // in the background. A failed save puts the previous order back so every
+    // view never disagrees with the server.
+    applyOrder(table, ids);
     try {
       await apiJson("/api/reorder", {
         method: "POST",
         body: JSON.stringify({ table, ids }),
       });
     } catch (e: unknown) {
-      applyWorkspaceOrder(table, previousIds);
+      applyOrder(table, previousIds);
       toast({
         title: "Reorder failed",
         description: e instanceof Error ? e.message : String(e),

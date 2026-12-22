@@ -6,11 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fmtGBP, pctOf, plural, todayISODate } from "@/lib/format";
-import { setStoredGoals, useStoredGoals } from "@/lib/goals-store";
 import { useGoalFocus } from "@/lib/goal-focus";
 import { defaultTargetDate, formatGoalDate, goalColorFor, sortGoals } from "@/lib/goals";
 import { usePalette } from "@/lib/palette";
-import type { Goal } from "@/lib/store";
+import { useGoals, useSetGoals, type Goal } from "@/lib/store";
 import { apiJson } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import {
@@ -73,7 +72,8 @@ export function GoalsSidebarPanel({
   onClearQuery: () => void;
   rail?: boolean;
 }) {
-  const storedGoals = useStoredGoals();
+  const storedGoals = useGoals();
+  const setStoredGoals = useSetGoals();
   const goals = storedGoals ?? initialGoals ?? null;
   const goalList = goals ?? EMPTY_GOALS;
   const { goalId: focusedId, focusGoal } = useGoalFocus();
