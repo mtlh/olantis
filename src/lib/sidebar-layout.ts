@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { clamp } from "@/lib/utils";
+import { clamp } from "./utils.ts";
 
 /**
  * The sidebar's persisted layout (width + collapsed rail), shared by the
