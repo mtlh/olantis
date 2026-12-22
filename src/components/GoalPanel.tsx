@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Maximize2, TrendingUp } from "lucide-react";
+import { Maximize2, Target, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -34,7 +34,7 @@ import {
   type Snapshot,
 } from "@/lib/store";
 import { apiJson } from "@/lib/api-client";
-import { useGoalFocus } from "@/lib/goal-focus";
+import { useGoalVisibility } from "@/lib/goal-focus";
 import {
   GOAL_FALLBACK_COLOR,
   formatGoalDate,
@@ -70,11 +70,12 @@ export function GoalPanel({
   const palette = usePalette();
   const storedGoals = useGoals();
   const setStoredGoals = useSetGoals();
-  const { goalId: pinnedGoalId } = useGoalFocus();
-  // One list shared with the Goals sidebar panel (list, editor, delete). The
-  // page only analyses the pinned/focused goal and history.
+  // One list shared with the Goals sidebar panel (list, visibility toggles,
+  // editor, delete). The page analyses the shown goals and history.
   const goals = storedGoals ?? serverGoals ?? EMPTY_GOALS;
   const sortedGoals = useMemo(() => sortGoals(goals), [goals]);
+  const goalIds = useMemo(() => sortedGoals.map((goal) => goal.id), [sortedGoals]);
+  const { hiddenGoalIds } = useGoalVisibility(goalIds);
   const [range, setRange] = useState<ChartRange>("MAX");
   const [expanded, setExpanded] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -102,21 +103,18 @@ export function GoalPanel({
     };
   }, [serverGoals, setStoredGoals]);
 
-  // A goal pinned from the sidebar panel focuses the hero and chart. Without a
-  // pin the metric band follows the most urgent goal that is still open, so
-  // adding a long-range goal never hides the next milestone.
-  const pinnedGoal = pinnedGoalId
-    ? (sortedGoals.find((goal) => goal.id === pinnedGoalId) ?? null)
-    : null;
-  const focusGoal =
-    pinnedGoal ??
-    sortedGoals.find((goal) => currentValue < goal.targetValue) ??
-    sortedGoals.at(-1) ??
-    null;
-  const chartGoals = useMemo(
-    () => (pinnedGoal ? [pinnedGoal] : sortedGoals),
-    [pinnedGoal, sortedGoals],
+  const hasGoals = sortedGoals.length > 0;
+  // Toggling a goal in the sidebar panel removes it from the chart and summary.
+  // The metric band follows the most urgent goal that is still open, so adding
+  // a long-range goal never hides the next milestone.
+  const visibleGoals = useMemo(
+    () => sortedGoals.filter((goal) => !hiddenGoalIds.has(goal.id)),
+    [hiddenGoalIds, sortedGoals],
   );
+  const focusGoal =
+    visibleGoals.find((goal) => currentValue < goal.targetValue) ?? visibleGoals.at(-1) ?? null;
+  const chartGoals = visibleGoals;
+  const noGoalsShown = hasGoals && chartGoals.length === 0;
   const focusStats = focusGoal ? goalStats(focusGoal, currentValue) : null;
 
   const allHistory = useMemo(() => {
@@ -173,12 +171,34 @@ export function GoalPanel({
   const rangeLabel = range === "MAX" ? "All" : range;
   const changeLabel = periodChange === null ? "—" : fmtSignedGBP(periodChange);
   const changeTone = signedTone(periodChange, "positive");
-  const chartTitle = focusGoal ? "Progress over time" : "Value over time";
+  const chartTitle = focusGoal || hasGoals ? "Progress over time" : "Value over time";
 
   // Shared by the inline card and the expanded dialog so both plots stay
   // identical; only the height and the gradient id differ per surface.
-  const renderChart = (heightClass: string, fillId: string) =>
-    chartRows.length > 0 ? (
+  const renderChart = (heightClass: string, fillId: string) => {
+    if (noGoalsShown) {
+      return (
+        <div
+          className={`${heightClass} flex flex-col items-center justify-center gap-2 text-center`}
+        >
+          <Target className="h-5 w-5 text-zinc-400" />
+          <p className="text-sm text-zinc-400">
+            No goals shown. Toggle a goal back on in the Goals panel.
+          </p>
+        </div>
+      );
+    }
+    if (chartRows.length === 0) {
+      return (
+        <div
+          className={`${heightClass} flex flex-col items-center justify-center gap-2 text-center`}
+        >
+          <TrendingUp className="h-5 w-5 text-zinc-400" />
+          <p className="text-sm text-zinc-400">History builds as your portfolio updates.</p>
+        </div>
+      );
+    }
+    return (
       <>
         <div className={`${heightClass} w-full`}>
           <ResponsiveContainer width="100%" height="100%">
@@ -281,12 +301,8 @@ export function GoalPanel({
           </p>
         )}
       </>
-    ) : (
-      <div className={`${heightClass} flex flex-col items-center justify-center gap-2 text-center`}>
-        <TrendingUp className="h-5 w-5 text-zinc-400" />
-        <p className="text-sm text-zinc-400">History builds as your portfolio updates.</p>
-      </div>
     );
+  };
 
   return (
     <div className="space-y-8">
@@ -327,6 +343,8 @@ export function GoalPanel({
                 {fmtGBP(currentValue)} of {fmtGBP(focusGoal.targetValue)}
                 {goals.length > 1 ? ` · ${goals.length} goals` : ""}
               </>
+            ) : hasGoals ? (
+              "No goals shown"
             ) : (
               "As of today"
             )

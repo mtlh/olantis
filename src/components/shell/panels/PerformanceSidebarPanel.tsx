@@ -20,6 +20,7 @@ import {
   PanelNote,
   PanelRailButton,
   PanelRowButton,
+  PanelShowAllButton,
   PanelSwitch,
   PanelTop,
 } from "@/components/shell/panel-ui";
@@ -73,20 +74,6 @@ function ProviderMark({ provider }: { provider?: PerformanceSeries["provider"] }
     >
       <Layers className="h-3.5 w-3.5" />
     </span>
-  );
-}
-
-function InlineResetButton({ onReset }: { onReset: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onReset}
-      aria-label="Show all series"
-      title="Show all series"
-      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[10px] text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-    >
-      Show all
-    </button>
   );
 }
 
@@ -275,7 +262,9 @@ export function PerformanceSidebarPanel({
                 <span className="min-w-0 flex-1 truncate text-right text-[11px] tabular-nums text-zinc-500">
                   {shownCount} of {totalCount} shown
                 </span>
-                {hiddenSeriesCount > 0 && <InlineResetButton onReset={onResetSeries} />}
+                {hiddenSeriesCount > 0 && (
+                  <PanelShowAllButton onReset={onResetSeries} label="Show all series" />
+                )}
               </div>
 
               <div className="space-y-1" role="group" aria-label="Chart series">

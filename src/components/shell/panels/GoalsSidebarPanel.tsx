@@ -5,8 +5,8 @@ import { Pencil, Plus, Target, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fmtGBP, pctOf, plural, todayISODate } from "@/lib/format";
-import { useGoalFocus } from "@/lib/goal-focus";
+import { fmtGBP, pctOf, todayISODate } from "@/lib/format";
+import { useGoalVisibility } from "@/lib/goal-focus";
 import { defaultTargetDate, formatGoalDate, goalColorFor, sortGoals } from "@/lib/goals";
 import { usePalette } from "@/lib/palette";
 import { useGoals, useSetGoals, type Goal } from "@/lib/store";
@@ -18,7 +18,9 @@ import {
   PanelRailButton,
   PanelRowButton,
   PanelSection,
+  PanelShowAllButton,
   PanelSkeleton,
+  PanelSwitch,
   PanelTop,
 } from "@/components/shell/panel-ui";
 
@@ -76,9 +78,12 @@ export function GoalsSidebarPanel({
   const setStoredGoals = useSetGoals();
   const goals = storedGoals ?? initialGoals ?? null;
   const goalList = goals ?? EMPTY_GOALS;
-  const { goalId: focusedId, focusGoal } = useGoalFocus();
   const palette = usePalette();
   const sorted = useMemo(() => sortGoals(goalList), [goalList]);
+  const goalIds = useMemo(() => sorted.map((goal) => goal.id), [sorted]);
+  const { hiddenGoalIds, toggleGoal, showAllGoals, forgetGoal } = useGoalVisibility(goalIds);
+  const shownCount = sorted.filter((goal) => !hiddenGoalIds.has(goal.id)).length;
+  const hasHiddenGoals = shownCount < sorted.length;
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -134,12 +139,6 @@ export function GoalsSidebarPanel({
     else openNew();
   };
 
-  const selectGoal = (goal: Goal) => {
-    const next = focusedId === goal.id ? null : goal.id;
-    focusGoal(next);
-    if (next !== null) onNavigate?.();
-  };
-
   const saveGoal = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = name.trim();
@@ -181,7 +180,6 @@ export function GoalsSidebarPanel({
       );
       closeForm();
       onClearQuery();
-      focusGoal(saved.id);
       onNavigate?.();
     } catch (cause: unknown) {
       setFormError(cause instanceof Error ? cause.message : "Could not save goal");
@@ -199,7 +197,7 @@ export function GoalsSidebarPanel({
         fallbackErrorMessage: "Could not delete goal",
       });
       setStoredGoals(goalList.filter((item) => item.id !== goal.id));
-      if (focusedId === goal.id) focusGoal(null);
+      forgetGoal(goal.id);
       if (editingId === goal.id) closeForm();
     } catch (cause: unknown) {
       setFormError(cause instanceof Error ? cause.message : "Could not delete goal");
@@ -211,21 +209,23 @@ export function GoalsSidebarPanel({
   const renderGoalRow = (goal: Goal) => {
     const progress = pctOf(currentValue, goal.targetValue);
     const color = colorFor(goal);
-    const selected = focusedId === goal.id;
+    const visible = !hiddenGoalIds.has(goal.id);
     return (
       <div key={goal.id} className="group/row flex items-center gap-0.5">
         <PanelRowButton
-          selected={selected}
-          aria-pressed={selected}
-          onClick={() => selectGoal(goal)}
-          className="min-w-0 flex-1 py-2"
+          role="switch"
+          aria-checked={visible}
+          aria-label={`${goal.name} on chart`}
+          onClick={() => toggleGoal(goal.id)}
+          className={cn("min-w-0 flex-1 py-2", !visible && "opacity-55 hover:opacity-100")}
         >
           <GoalRing progress={progress} color={color} />
           <span className="min-w-0 flex-1">
             <span
+              title={goal.name}
               className={cn(
                 "block truncate text-xs font-medium",
-                selected ? "text-white" : "text-zinc-200",
+                visible ? "text-zinc-100" : "text-zinc-400",
               )}
             >
               {goal.name}
@@ -235,8 +235,11 @@ export function GoalsSidebarPanel({
               {fmtGBP(goal.targetValue)}
             </span>
           </span>
-          <span className="shrink-0 text-right text-[10px] tabular-nums leading-tight text-zinc-500">
-            {formatGoalDate(goal.targetDate, dateFormat)}
+          <span className="flex shrink-0 flex-col items-end gap-1">
+            <span className="text-[10px] leading-none tabular-nums text-zinc-500">
+              {formatGoalDate(goal.targetDate, dateFormat)}
+            </span>
+            <PanelSwitch on={visible} color={color} />
           </span>
         </PanelRowButton>
         <div className="flex shrink-0 items-center">
@@ -272,16 +275,18 @@ export function GoalsSidebarPanel({
         {sorted.map((goal) => {
           const color = colorFor(goal);
           const progress = pctOf(currentValue, goal.targetValue);
+          const visible = !hiddenGoalIds.has(goal.id);
           return (
             <PanelRailButton
               key={goal.id}
-              title={`${goal.name} — ${Math.min(progress, 999).toFixed(0)}%`}
-              active={focusedId === goal.id}
-              onClick={() => {
-                focusGoal(focusedId === goal.id ? null : goal.id);
-              }}
+              title={`${goal.name} — ${Math.min(progress, 999).toFixed(0)}% · ${visible ? "shown on chart" : "hidden from chart"}`}
+              active={visible}
+              onClick={() => toggleGoal(goal.id)}
             >
-              <Target className="h-4 w-4" style={{ color }} />
+              <Target
+                className={cn("h-4 w-4 transition-opacity", !visible && "opacity-35")}
+                style={{ color }}
+              />
             </PanelRailButton>
           );
         })}
@@ -293,23 +298,28 @@ export function GoalsSidebarPanel({
     <div>
       <PanelTop
         title="Goals"
-        meta={goals !== null && goals.length > 0 ? plural(goals.length, "goal") : undefined}
+        meta={
+          goals !== null && goals.length > 0 ? `${shownCount} of ${sorted.length} shown` : undefined
+        }
         actions={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={toggleForm}
-            aria-label={formOpen ? "Close goal form" : "New goal"}
-            aria-expanded={formOpen}
-            title={formOpen ? "Close" : "New goal"}
-            className={
-              formOpen
-                ? "bg-white/10 text-white hover:bg-white/15"
-                : "text-zinc-400 hover:text-white"
-            }
-          >
-            {formOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          </Button>
+          <>
+            {hasHiddenGoals && <PanelShowAllButton onReset={showAllGoals} label="Show all goals" />}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={toggleForm}
+              aria-label={formOpen ? "Close goal form" : "New goal"}
+              aria-expanded={formOpen}
+              title={formOpen ? "Close" : "New goal"}
+              className={
+                formOpen
+                  ? "bg-white/10 text-white hover:bg-white/15"
+                  : "text-zinc-400 hover:text-white"
+              }
+            >
+              {formOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            </Button>
+          </>
         }
       />
 
@@ -433,7 +443,7 @@ export function GoalsSidebarPanel({
       )}
 
       <PanelNote>
-        Select a goal to focus the chart and summary. Use the row actions or + to edit, remove or
+        Toggle a goal to show or hide it on the chart. Use the row actions or + to edit, remove or
         add goals.
       </PanelNote>
     </div>
