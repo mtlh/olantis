@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { workspaceDataNeeds } from "../src/lib/workspace-data.ts";
 
@@ -58,7 +58,11 @@ test("the sidebar mounts at idle behind a same-width placeholder", () => {
 });
 
 test("sidebar links do not prefetch every workspace route", () => {
-  const sidebar = read("src/components/Sidebar.tsx");
+  const sidebarDir = new URL("../src/components/sidebar/", import.meta.url);
+  const sidebar = [
+    read("src/components/Sidebar.tsx"),
+    ...readdirSync(sidebarDir).map((name) => readFileSync(new URL(name, sidebarDir), "utf8")),
+  ].join("\n");
   const links = [...sidebar.matchAll(/<Link\b[\s\S]*?>/g)].map((match) => match[0]);
   assert.ok(links.length >= 4, "expected the tool-row and custom-dashboard links");
   for (const link of links) {
