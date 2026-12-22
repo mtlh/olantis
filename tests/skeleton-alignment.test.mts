@@ -814,7 +814,16 @@ test("contextual sidebar panel skeleton shares the real row rhythm", () => {
   assert.match(watchlist, /<PanelSkeleton rows=\{3\} \/>/);
 });
 
-test("shared primitive imports keep skeleton markup aligned with the real cards", () => {
+test("the test script discovers every test file under tests via a glob", () => {
   const packageJson = read("package.json");
-  assert.match(packageJson, /tests\/skeleton-alignment\.test\.mts/);
+  assert.match(
+    packageJson,
+    /"test":\s*"node [^"]*--test \\"tests\/\*\*\/\*\.test\.\*\\""/,
+    "npm test uses Node's glob discovery rooted at tests/",
+  );
+  assert.doesNotMatch(
+    packageJson,
+    /"test":\s*"[^"]*tests\/returns\.test\.mts/,
+    "new test files are not added to a literal list",
+  );
 });
