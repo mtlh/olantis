@@ -29,7 +29,7 @@ test("the deployment banner chunk stays out of the critical bundle", () => {
 });
 
 test("the overview chart waits for idle instead of loading Recharts eagerly", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
+  const dashboard = read("src/components/dashboard/sections/DashboardOverview.tsx");
   // Several sections render a ValueTimeChart; the overview one is the render
   // that follows an idleReady gate (the sidebar has an earlier gate of its
   // own, so anchor on the gate whose slice contains the chart).
@@ -42,19 +42,21 @@ test("the overview chart waits for idle instead of loading Recharts eagerly", ()
 });
 
 test("the sidebar mounts at idle behind a same-width placeholder", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
-  assert.doesNotMatch(dashboard, /from "\.\/Sidebar"/, "the sidebar is not a static import");
-  assert.match(dashboard, /const Sidebar = dynamic\(/, "the sidebar is a split chunk");
-  assert.match(dashboard, /ssr: false/, "the sidebar chunk stays out of the SSR stream");
-  const sidebar = dashboard.search(/<Sidebar\s/);
-  assert.ok(sidebar > 0, "the sidebar renders from the Dashboard shell");
+  const shell = read("src/components/dashboard/WorkspaceShell.tsx");
+  const lazy = read("src/components/dashboard/lazy.tsx");
+  const fallbacks = read("src/components/dashboard/fallbacks.tsx");
+  assert.doesNotMatch(shell, /from "@\/components\/Sidebar"/, "the sidebar is not a static import");
+  assert.match(lazy, /const Sidebar = dynamic\(/, "the sidebar is a split chunk");
+  assert.match(lazy, /ssr: false/, "the sidebar chunk stays out of the SSR stream");
+  const sidebar = shell.search(/<Sidebar\s/);
+  assert.ok(sidebar > 0, "the sidebar renders from the WorkspaceShell");
   assert.match(
-    dashboard.slice(sidebar - 300, sidebar),
+    shell.slice(sidebar - 300, sidebar),
     /idleReady \? \(/,
     "the sidebar waits for idle",
   );
-  assert.match(dashboard, /<SidebarPlaceholder \/>/, "a placeholder holds its frame meanwhile");
-  assert.match(dashboard, /useSidebarWidth\(\)/, "the placeholder reads the stored width");
+  assert.match(shell, /<SidebarPlaceholder \/>/, "a placeholder holds its frame meanwhile");
+  assert.match(fallbacks, /useSidebarWidth\(\)/, "the placeholder reads the stored width");
 });
 
 test("sidebar links do not prefetch every workspace route", () => {
@@ -71,14 +73,14 @@ test("sidebar links do not prefetch every workspace route", () => {
 });
 
 test("deferred chunks keep their placeholder frame while they load", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
+  const lazy = read("src/components/dashboard/lazy.tsx");
   assert.match(
-    dashboard,
+    lazy,
     /const Sidebar = dynamic\([\s\S]*?loading: \(\) => <SidebarPlaceholder \/>/,
     "the sidebar chunk swaps in without dropping its column",
   );
   assert.match(
-    dashboard,
+    lazy,
     /const ValueTimeChart = dynamic\([\s\S]*?loading: \(\) => <ChartFallback \/>/,
     "the overview chart chunk keeps its grid slot",
   );
@@ -167,7 +169,7 @@ test("new demo sessions skip the existence query and overlap quotes with history
 });
 
 test("workspace hooks are wired to the route-aware payload flags", () => {
-  const dashboard = read("src/components/Dashboard.tsx");
+  const dashboard = read("src/components/dashboard/useWorkspaceState.tsx");
   assert.match(dashboard, /workspaceDataNeeds\(section,/);
   assert.match(dashboard, /useDashboards\(\{ enabled: dataNeeds\.dashboards \}\)/);
   assert.match(
