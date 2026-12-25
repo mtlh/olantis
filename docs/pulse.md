@@ -3,12 +3,16 @@
 Olantis is gated by [Pulse](https://github.com/mtlh/pulse-audit)
 (`@mtlh/pulse-audit`, pinned to **0.4.0** in `package.json` scripts and in
 `.github/workflows/pulse-*.yml`). The committed `.pulse.json` is the canonical
-config: budgets and production URLs live there and nowhere else, and it is
-never rewritten. CI derives `.pulse-web.json` from it, dropping the probe
+config: budgets, production URLs and audit concurrency live there and nowhere
+else, and it is never rewritten. It sets `"concurrency": 1` (Pulse's default is
+`2`) so page targets are audited sequentially in one Chrome session, and gives
+`dashboard-signed-in` wider LCP/FCP tolerance than the global budgets for the
+reason documented in [CI timing determinism](#ci-timing-determinism). CI
+derives `.pulse-web.json` from it, inheriting those settings, dropping the probe
 action and rewriting every web target to the local preview origin
-(`PULSE_BASE_URL`), so audit logs, reports and baseline keys describe the
-local stack; `--base-url` keeps the fetch origin aligned. Baseline artifacts
-recorded with the old canonical production URLs are localized on download.
+(`PULSE_BASE_URL`), so audit logs, reports and baseline keys describe the local
+stack; `--base-url` keeps the fetch origin aligned. Baseline artifacts recorded
+with the old canonical production URLs are localized on download.
 
 ## What runs
 
@@ -91,6 +95,31 @@ never a committed source of truth: CI baselines come only from the
 
 ## CI
 
+### CI timing determinism
+
+On the shared 2-vCPU `ubuntu-latest` runners, `/dashboard` LCP/FCP is bimodal
+on identical builds: ~0.80–0.85 s (fast) vs ~1.26–1.30 s (slow, with extra
+300 ms+ long tasks in the Next/React runtime chunk under simulated mobile CPU
+throttling). `/` stays near ~910 ms with a ~10 ms spread. The slow mode is
+runner CPU contention, not an application regression; whichever mode the
+baseline capture and the PR audit each land in can flip the PR gate by ~+59%,
+even with sequential page audits (`concurrency: 1`) and a full Lighthouse
+warm-up.
+
+Two settings keep the gate deterministic across that runner-noise band:
+
+- `"concurrency": 1` removes self-inflicted contention between the `/` and
+  `/dashboard` Lighthouse lanes (Pulse's README recommends this on small CI
+  runners).
+- `dashboard-signed-in` overrides the global `lcp` / `fcp` budgets with
+  `"max": "1.4s"` / `"1.5s"` and `"regression": 70`. Both modes pass, while a
+  real regression past ~1.3–1.4 s still fails. `/` keeps the strict global
+  budgets (`lcp` max `1.3s`, `fcp` max `1.4s`, `regression: 20`) because its
+  measurements are tight.
+
+Re-run `pulse-baseline` on `master` after changing either setting so the stored
+baseline is captured under the same config as PR gates.
+
 ### Baseline (`.github/workflows/pulse-baseline.yml`)
 
 Runs on pushes to `master` and `workflow_dispatch`. It is the **only baseline
@@ -102,8 +131,11 @@ report and step summary track the benchmark delta across merges), builds
 tenant from the local `/api/demo?warm=1`, audits the local web targets from the
 derived `.pulse-web.json` with `--base-url` + `--update-baseline --fail-on none`,
 and uploads `.pulse/baseline.json` as the `pulse-baseline` artifact (90-day
-retention). It is a capture, never a gate. An audit that cannot run exits 2 and
-uploads nothing, leaving the previous artifact in place.
+retention). It inherits `concurrency: 1` and budget overrides from
+`.pulse-web.json`; re-run this workflow on `master` after any config change so
+the baseline is recorded under the same conditions as the PR gate. It is a capture, never a gate. An
+audit that cannot run exits 2 and uploads nothing, leaving the previous
+artifact in place.
 
 The bootstrap ordering matters: a PR cannot download an artifact `master` has
 not produced yet. Land this workflow first, run it once on `master` (push or
@@ -117,7 +149,8 @@ the latest successful `pulse-baseline` run from `master` (failing fast before
 install/build if none exists), localizes legacy canonical baseline keys to the
 local preview origin, starts the ephemeral Postgres service container, builds
 the PR's production bundle, serves it locally, seeds the demo tenant, and
-audits the local web targets from the derived `.pulse-web.json` with:
+audits the local web targets from the derived `.pulse-web.json` (including
+`concurrency: 1` and the dashboard budget overrides) with:
 
 ```
 --base-url "$PULSE_BASE_URL" --require-baseline \

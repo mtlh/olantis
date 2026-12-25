@@ -1,6 +1,7 @@
 {
   "preset": "mobile",
   "runs": 3,
+  "concurrency": 1,
   "urls": [],
   "actions": [
     {
@@ -16,7 +17,11 @@
         "type": "cookie",
         "cookies": [{ "name": "olantis_demo", "value": "${PULSE_OLANTIS_DEMO_VALUE}" }]
       },
-      "expect": { "finalPath": "/dashboard", "notFinalPath": "/login", "status": 200 }
+      "expect": { "finalPath": "/dashboard", "notFinalPath": "/login", "status": 200 },
+      "budgets": {
+        "lcp": { "max": "1.4s", "regression": 70 },
+        "fcp": { "max": "1.5s", "regression": 70 }
+      }
     },
     {
       "name": "dashboard-sidebar-search",
