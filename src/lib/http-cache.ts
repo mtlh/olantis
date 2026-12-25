@@ -170,7 +170,8 @@ export async function cached<T>(
   const p = (async () => {
     try {
       const value = await withRetry(fetcher);
-      cache.set(ck, { value, at: Date.now(), staleAt: Date.now() });
+      const at = Date.now();
+      cache.set(ck, { value, at, staleAt: at });
       prune();
       return value;
     } catch (err) {
@@ -203,7 +204,8 @@ export function getCachedEntry<T>(
 
 export function setCachedEntry<T>(kind: CacheKind, key: string, value: T) {
   const ck = `${kind}:${key}`;
-  cache.set(ck, { value, at: Date.now(), staleAt: Date.now() });
+  const at = Date.now();
+  cache.set(ck, { value, at, staleAt: at });
   prune();
 }
 
