@@ -82,8 +82,10 @@ body {
   border-radius: 8px;
   background: transparent;
   cursor: pointer;
-  width: 28px;
-  height: 28px;
+  /* 32px keeps the back/forward targets comfortably clickable inside the
+     46px title bar; at 28px they were the smallest controls in the shell. */
+  width: 32px;
+  height: 32px;
   padding: 0;
   color: #c4c4cb;
   transition:
