@@ -6,7 +6,7 @@ import { SignedValue } from "@/components/shared/SignedValue";
 import type { AccountBreakdownRow } from "@/components/dashboard/usePortfolioOverviewInsights";
 
 export const ACCOUNT_BREAKDOWN_COLS = "grid-cols-[minmax(0,1fr)_5rem_6.5rem]";
-export const ACCOUNT_BREAKDOWN_HEADER_CLASS = `grid ${ACCOUNT_BREAKDOWN_COLS} gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-500`;
+export const ACCOUNT_BREAKDOWN_HEADER_CLASS = `grid ${ACCOUNT_BREAKDOWN_COLS} gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-400`;
 export const ACCOUNT_BREAKDOWN_ROW_CLASS = `grid w-full ${ACCOUNT_BREAKDOWN_COLS} items-center gap-3 px-1 py-3.5 text-left transition-colors hover:bg-white/[0.025]`;
 export const ACCOUNT_BREAKDOWN_CHILD_CLASS = `grid w-full ${ACCOUNT_BREAKDOWN_COLS} items-center gap-3 px-1 py-2 text-left`;
 

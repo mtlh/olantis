@@ -57,12 +57,12 @@ export function PageHeader({
         {actions != null && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {description != null && (
-        <div className={cn("mt-1 text-xs leading-snug text-zinc-500", descriptionClassName)}>
+        <div className={cn("mt-1 text-xs leading-snug text-zinc-400", descriptionClassName)}>
           {description}
         </div>
       )}
       {mobileDescription != null && (
-        <div className="mt-0.5 text-[11px] leading-snug text-zinc-500 lg:hidden">
+        <div className="mt-0.5 text-[11px] leading-snug text-zinc-400 lg:hidden">
           {mobileDescription}
         </div>
       )}

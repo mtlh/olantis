@@ -345,7 +345,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
                   type="button"
                   onClick={() => toggleSeries(item.key)}
                   title={`${visible ? "Hide" : "Show"} ${item.name}`}
-                  className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${visible ? "text-zinc-400 hover:text-white" : "text-zinc-600 hover:text-zinc-400"}`}
+                  className={`flex items-center gap-1.5 rounded-full px-2 py-1 transition-colors ${visible ? "text-zinc-400 hover:text-white" : "text-zinc-400 hover:text-zinc-400"}`}
                 >
                   <span
                     className="h-1.5 w-1.5 rounded-full"
@@ -379,7 +379,7 @@ export const ValueTimeChart = memo(function ValueTimeChart({
           <div className="min-w-0">
             <CardTitle className="text-[15px] font-medium text-white">{title}</CardTitle>
             {description && (
-              <CardDescription className="mt-1 text-xs text-zinc-500">
+              <CardDescription className="mt-1 text-xs text-zinc-400">
                 {description}
               </CardDescription>
             )}

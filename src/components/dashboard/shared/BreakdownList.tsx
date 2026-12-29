@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export const BREAKDOWN_COLS =
   "grid-cols-[minmax(0,1fr)_5.5rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_6.5rem]";
-export const BREAKDOWN_HEADER_CLASS = `grid ${BREAKDOWN_COLS} gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-500`;
+export const BREAKDOWN_HEADER_CLASS = `grid ${BREAKDOWN_COLS} gap-3 border-b border-white/[0.06] px-1 py-2.5 text-[11px] text-zinc-400`;
 export const BREAKDOWN_ROW_CLASS = `grid w-full ${BREAKDOWN_COLS} items-center gap-3 px-1 py-4 text-left transition-colors hover:bg-white/[0.025]`;
 
 const ROW_GRID = BREAKDOWN_ROW_CLASS;

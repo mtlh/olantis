@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils";
 
 /** Shared type rhythm for the label above a metric value. Sentence case at
  * 11px keeps the band reading as prose, not as a row of shouted tags. */
-export const METRIC_LABEL = "text-[11px] font-normal text-zinc-500";
+export const METRIC_LABEL = "text-[11px] font-normal text-zinc-400";
 /** Shared type rhythm for the supporting line under a metric label. */
-export const METRIC_SUB = "mt-1 text-[11px] leading-snug text-zinc-500";
+export const METRIC_SUB = "mt-1 text-[11px] leading-snug text-zinc-400";
 
 export type MetricStripVariant =
   "performance" | "settings" | "goals" | "goals-empty" | "retirement";

@@ -48,7 +48,7 @@ export function DashboardRetirementCard({
           >
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-white">
               {fmtGBP(Math.round(valid.totalMonthlyToday))}
-              <span className="ml-1 text-xs font-normal text-zinc-500">/mo · today’s money</span>
+              <span className="ml-1 text-xs font-normal text-zinc-400">/mo · today’s money</span>
             </p>
             <div className="invisible absolute left-0 top-full z-30 mt-2 w-56 rounded-xl border border-white/10 bg-zinc-900 px-3.5 py-3 opacity-0 shadow-xl transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
               <div className="flex items-center justify-between gap-3 text-[11px]">

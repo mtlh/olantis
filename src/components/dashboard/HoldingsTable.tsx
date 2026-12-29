@@ -62,7 +62,7 @@ type HoldingsTableProps = {
   onDelete: (holding: Holding) => void;
 };
 
-const HEAD = "h-9 px-2 text-[11px] font-normal text-zinc-500";
+const HEAD = "h-9 px-2 text-[11px] font-normal text-zinc-400";
 
 export function HoldingsTable({
   portfolio,
@@ -295,7 +295,7 @@ export function HoldingsTable({
                     >
                       {fmtSignedGBP(gain)}
                     </div>
-                    <div className="text-[11px] tabular-nums text-zinc-500">
+                    <div className="text-[11px] tabular-nums text-zinc-400">
                       {fmtPct(returnPct)}
                     </div>
                   </TableCell>

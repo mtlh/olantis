@@ -102,7 +102,7 @@ export function SummaryHeader({
       <section aria-label={ariaLabel} className={cn(LEDGER_SECTION_CLASS, className)}>
         <div className={LEDGER_GRID_CLASS}>
           <div className="col-span-full min-w-0 @min-[54rem]:col-span-1">
-            <p className="text-[12.5px] leading-none text-zinc-500">{label}</p>
+            <p className="text-[12.5px] leading-none text-zinc-400">{label}</p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
               <p className="text-[42px] font-semibold leading-none tracking-[-0.035em] text-white tabular-nums">
                 {value}
@@ -110,13 +110,13 @@ export function SummaryHeader({
               {valueAddon}
             </div>
             {sub != null && (
-              <div className="mt-[11px] text-[12px] leading-[1.35] text-zinc-500">{sub}</div>
+              <div className="mt-[11px] text-[12px] leading-[1.35] text-zinc-400">{sub}</div>
             )}
           </div>
 
           {metrics.map((metric) => (
             <dl key={metric.label} className={cn("min-w-0", metric.className)}>
-              <dt className="text-[12.5px] leading-none text-zinc-500">{metric.label}</dt>
+              <dt className="text-[12.5px] leading-none text-zinc-400">{metric.label}</dt>
               <dd className="mt-2.5 flex items-center gap-2">
                 <span
                   className={cn(
@@ -129,7 +129,7 @@ export function SummaryHeader({
                 {metric.pillPercent != null && <DeltaPill percent={metric.pillPercent} />}
               </dd>
               {metric.sub != null && (
-                <dd className="mt-[9px] text-[11.5px] leading-[1.3] text-zinc-500">{metric.sub}</dd>
+                <dd className="mt-[9px] text-[11.5px] leading-[1.3] text-zinc-400">{metric.sub}</dd>
               )}
             </dl>
           ))}
@@ -141,11 +141,11 @@ export function SummaryHeader({
   return (
     <section aria-label={ariaLabel} className={cn(SUMMARY_ROW_CLASS, className)}>
       <div className="min-w-0">
-        <p className="text-[13px] text-zinc-500">{label}</p>
+        <p className="text-[13px] text-zinc-400">{label}</p>
         <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
           {value}
         </p>
-        {sub != null && <div className="mt-2.5 text-[13px] text-zinc-500">{sub}</div>}
+        {sub != null && <div className="mt-2.5 text-[13px] text-zinc-400">{sub}</div>}
         {bar != null && barTotal > 0 && (
           <div
             className="mt-3.5 flex h-1 w-full max-w-[300px] overflow-hidden rounded-full bg-white/[0.07]"
@@ -164,7 +164,7 @@ export function SummaryHeader({
         <dl className={SUMMARY_SIDE_CLASS}>
           {metrics.map((metric) => (
             <div key={metric.label} className={cn("min-w-0", metric.className)}>
-              <dt className="text-[13px] text-zinc-500">{metric.label}</dt>
+              <dt className="text-[13px] text-zinc-400">{metric.label}</dt>
               <dd className="mt-1.5 flex items-center gap-2">
                 <span
                   className={cn(
@@ -177,7 +177,7 @@ export function SummaryHeader({
                 {metric.pillPercent != null && <DeltaPill percent={metric.pillPercent} />}
               </dd>
               {metric.sub != null && (
-                <dd className="mt-1.5 text-[11px] text-zinc-500">{metric.sub}</dd>
+                <dd className="mt-1.5 text-[11px] text-zinc-400">{metric.sub}</dd>
               )}
             </div>
           ))}
@@ -238,7 +238,7 @@ export function SummaryHeaderSkeleton({
       <div className={cn(LEDGER_SECTION_CLASS, className)} aria-busy="true">
         <div className={LEDGER_GRID_CLASS}>
           <div className="col-span-full min-w-0 @min-[54rem]:col-span-1">
-            <p className="text-[12.5px] leading-none text-zinc-500">
+            <p className="text-[12.5px] leading-none text-zinc-400">
               <InlineSkeleton className="h-[0.75em] w-10 bg-white/5" />
             </p>
             <div className="mt-2.5 flex items-center gap-2.5">
@@ -254,7 +254,7 @@ export function SummaryHeaderSkeleton({
           </div>
           {slots.map(({ item, slot }) => (
             <dl key={slot} className="min-w-0">
-              <dt className="text-[12.5px] leading-none text-zinc-500">
+              <dt className="text-[12.5px] leading-none text-zinc-400">
                 <InlineSkeleton className="h-[0.75em] w-14 bg-white/5" />
               </dt>
               <dd className="mt-2.5 flex items-center gap-2">
@@ -268,7 +268,7 @@ export function SummaryHeaderSkeleton({
                 )}
               </dd>
               {item.sub !== false && (
-                <dd className="mt-[9px] text-[11.5px] text-zinc-500">
+                <dd className="mt-[9px] text-[11.5px] text-zinc-400">
                   <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
                 </dd>
               )}
@@ -282,13 +282,13 @@ export function SummaryHeaderSkeleton({
   return (
     <div className={cn(SUMMARY_ROW_CLASS, className)} aria-busy="true">
       <div className="min-w-0">
-        <p className="text-[13px] text-zinc-500">
+        <p className="text-[13px] text-zinc-400">
           <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
         </p>
         <p className="mt-1.5 text-[40px] font-semibold leading-none tracking-tight text-white tabular-nums">
           <InlineSkeleton className="h-[0.8em] w-44 bg-white/10" />
         </p>
-        <p className="mt-2.5 text-[13px] text-zinc-500">
+        <p className="mt-2.5 text-[13px] text-zinc-400">
           <InlineSkeleton className="h-[0.75em] w-56 bg-white/5" />
         </p>
         <div
@@ -302,7 +302,7 @@ export function SummaryHeaderSkeleton({
         <dl className={SUMMARY_SIDE_CLASS}>
           {slots.map(({ item, slot }) => (
             <div key={slot} className="min-w-0">
-              <dt className="text-[13px] text-zinc-500">
+              <dt className="text-[13px] text-zinc-400">
                 <InlineSkeleton className="h-[0.75em] w-20 bg-white/5" />
               </dt>
               <dd className="mt-1.5 flex items-center gap-2">
@@ -316,7 +316,7 @@ export function SummaryHeaderSkeleton({
                 )}
               </dd>
               {item.sub === true && (
-                <dd className="mt-1.5 text-[11px] text-zinc-500">
+                <dd className="mt-1.5 text-[11px] text-zinc-400">
                   <InlineSkeleton className="h-[0.75em] w-24 bg-white/5" />
                 </dd>
               )}

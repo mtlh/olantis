@@ -121,21 +121,21 @@ export const AllocationCard = memo(function AllocationCard({
                 <div className="w-full max-w-[110px] text-center">
                   {activeItem ? (
                     <>
-                      <p className="truncate text-[11px] text-zinc-500">{activeItem.name}</p>
+                      <p className="truncate text-[11px] text-zinc-400">{activeItem.name}</p>
                       <p className="mt-0.5 truncate text-lg font-semibold leading-tight text-white tabular-nums">
                         {fmtGBP(activeItem.value)}
                       </p>
-                      <p className="text-[11px] text-zinc-500 tabular-nums">
+                      <p className="text-[11px] text-zinc-400 tabular-nums">
                         {activeItem.pct.toFixed(1)}% of total
                       </p>
                     </>
                   ) : (
                     <>
-                      <p className="text-[11px] text-zinc-500">Total</p>
+                      <p className="text-[11px] text-zinc-400">Total</p>
                       <p className="mt-0.5 truncate text-lg font-semibold leading-tight text-white tabular-nums">
                         {fmtGBP(total)}
                       </p>
-                      <p className="truncate text-[11px] text-zinc-500">
+                      <p className="truncate text-[11px] text-zinc-400">
                         {plural(allocation.length, modeNoun)}
                       </p>
                     </>
@@ -177,7 +177,7 @@ export const AllocationCard = memo(function AllocationCard({
                       {item.name}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs text-zinc-500 tabular-nums">
+                  <span className="shrink-0 text-xs text-zinc-400 tabular-nums">
                     {fmtGBP(item.value)}
                   </span>
                   <span

@@ -68,7 +68,7 @@ export function DesktopChangesPanel({
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-zinc-100">Recent changes</p>
           {currentVersion && (
-            <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+            <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">
               v{currentVersion}
             </span>
           )}
@@ -142,14 +142,14 @@ export function DesktopChangesPanel({
                 {release.publishedAt && (
                   <time
                     dateTime={release.publishedAt}
-                    className="shrink-0 text-[10px] tabular-nums text-zinc-500"
+                    className="shrink-0 text-[10px] tabular-nums text-zinc-400"
                   >
                     {fmtDateTime(release.publishedAt)}
                   </time>
                 )}
               </div>
               {release.notes.length > 0 && (
-                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] leading-4 text-zinc-300 marker:text-zinc-500">
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] leading-4 text-zinc-300 marker:text-zinc-400">
                   {release.notes.map((note) => (
                     <li key={note} className="break-words">
                       {note}
@@ -174,7 +174,7 @@ export function DesktopChangesPanel({
       )}
 
       {checkedAt && state !== "checking" && (
-        <p className="mt-2 border-t border-white/[0.06] pt-2 text-[10px] tabular-nums text-zinc-500">
+        <p className="mt-2 border-t border-white/[0.06] pt-2 text-[10px] tabular-nums text-zinc-400">
           Checked {fmtDateTime(checkedAt)}
         </p>
       )}

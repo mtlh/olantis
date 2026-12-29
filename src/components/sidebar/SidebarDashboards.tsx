@@ -99,7 +99,7 @@ export function SidebarDashboardSection({
                   >
                     {dashboard.name}
                   </span>
-                  <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+                  <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">
                     {dashboard.widgets.length}
                   </span>
                 </Link>

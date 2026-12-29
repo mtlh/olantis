@@ -72,7 +72,7 @@ export function AccountTree({
         the browser's, so a minute boundary between the two renders must not
         abort hydration of this tree (which also mounts the edit controls). */}
         <span
-          className="min-w-0 flex-1 truncate text-[10px] tabular-nums text-zinc-500"
+          className="min-w-0 flex-1 truncate text-[10px] tabular-nums text-zinc-400"
           title={
             lastRefresh
               ? `Tickers updated ${fmtRelative(lastRefresh, dateFormat)}`
@@ -196,7 +196,7 @@ export function AccountTree({
           {tree.visibleUnassigned.length > 0 && (
             <div>
               <div className="px-1.5 py-1.5 flex items-center justify-between">
-                <span className="text-[11px] font-semibold tracking-widest uppercase text-zinc-500">
+                <span className="text-[11px] font-semibold tracking-widest uppercase text-zinc-400">
                   Unassigned
                 </span>
                 <Button

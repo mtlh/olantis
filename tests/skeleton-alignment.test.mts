@@ -690,7 +690,7 @@ test("drill-down fallbacks mirror their real page structures", () => {
     holdings,
     [
       '<Table className="border-b border-white/[0.06]">',
-      "h-9 px-2 text-[11px] font-normal text-zinc-500",
+      "h-9 px-2 text-[11px] font-normal text-zinc-400",
       "hidden md:table-cell",
       "hidden text-right lg:table-cell",
       "hidden text-right xl:table-cell",

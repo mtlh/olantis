@@ -155,7 +155,7 @@ export function ProviderDashboard({
             className="mt-3 flex flex-wrap items-center gap-1.5"
             aria-label={`Included in ${name}`}
           >
-            <span className="mr-0.5 text-[11px] text-zinc-500">Included in this total</span>
+            <span className="mr-0.5 text-[11px] text-zinc-400">Included in this total</span>
             {portfolios.map((portfolio) => (
               <button
                 key={portfolio.id}
@@ -169,7 +169,7 @@ export function ProviderDashboard({
                   {fmtGBP(portfolio.value)}
                 </span>
                 {portfolio.value > 0 && (
-                  <span className="shrink-0 tabular-nums text-zinc-500">
+                  <span className="shrink-0 tabular-nums text-zinc-400">
                     {percentOf(portfolio.value, value)}
                   </span>
                 )}
@@ -184,21 +184,21 @@ export function ProviderDashboard({
                 className="flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-white/15 bg-transparent px-2.5 py-1 text-[11px] text-zinc-200 transition-colors hover:border-white/25 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
               >
                 <span className="truncate">{holding.symbol}</span>
-                <span className="shrink-0 text-[11px] text-zinc-500">direct</span>
+                <span className="shrink-0 text-[11px] text-zinc-400">direct</span>
                 <span className="shrink-0 tabular-nums text-zinc-400">{fmtGBP(holding.value)}</span>
                 {holding.value > 0 && (
-                  <span className="shrink-0 tabular-nums text-zinc-500">
+                  <span className="shrink-0 tabular-nums text-zinc-400">
                     {percentOf(holding.value, value)}
                   </span>
                 )}
               </button>
             ))}
             {!hasPositions && (
-              <span className="text-[11px] text-zinc-500">
+              <span className="text-[11px] text-zinc-400">
                 Nothing yet — add a portfolio or a direct holding
               </span>
             )}
-            {accountName && <span className="text-[11px] text-zinc-500">in {accountName}</span>}
+            {accountName && <span className="text-[11px] text-zinc-400">in {accountName}</span>}
           </div>
         }
         actions={

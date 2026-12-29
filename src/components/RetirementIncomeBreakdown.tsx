@@ -103,7 +103,7 @@ export function RetirementIncomeBreakdown({
         <Popover>
           <PopoverTrigger
             aria-label={`How tax is estimated · ${ruleset.label}`}
-            className="absolute right-3 top-3 z-10 grid h-7 w-7 place-items-center rounded-full text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40 data-popup-open:bg-white/[0.06] data-popup-open:text-white"
+            className="absolute right-3 top-3 z-10 grid h-7 w-7 place-items-center rounded-full text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40 data-popup-open:bg-white/[0.06] data-popup-open:text-white"
           >
             <Info aria-hidden="true" className="h-4 w-4" />
           </PopoverTrigger>
@@ -114,7 +114,7 @@ export function RetirementIncomeBreakdown({
           >
             <p className="text-xs font-medium text-white">
               How tax is estimated{" "}
-              <span className="font-normal text-zinc-500">· {ruleset.label}</span>
+              <span className="font-normal text-zinc-400">· {ruleset.label}</span>
             </p>
             <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
               Expected scenario, today’s money. Tax is estimated for a year once State Pension is in
@@ -195,21 +195,21 @@ export function RetirementIncomeBreakdown({
                       <div className="w-full max-w-[112px] text-center">
                         {activeItem ? (
                           <>
-                            <p className="truncate text-[11px] text-zinc-500">{activeItem.label}</p>
+                            <p className="truncate text-[11px] text-zinc-400">{activeItem.label}</p>
                             <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">
                               {fmtRoundGBP(activeItem.grossMonthlyToday)}
                             </p>
-                            <p className="text-[11px] tabular-nums text-zinc-500">
+                            <p className="text-[11px] tabular-nums text-zinc-400">
                               {sharePercent(activeItem.grossMonthlyToday / totalGross)} of gross
                             </p>
                           </>
                         ) : (
                           <>
-                            <p className="text-[11px] text-zinc-500">Gross income</p>
+                            <p className="text-[11px] text-zinc-400">Gross income</p>
                             <p className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-white">
                               {fmtRoundGBP(totalGross)}
                             </p>
-                            <p className="text-[11px] text-zinc-500">per month</p>
+                            <p className="text-[11px] text-zinc-400">per month</p>
                           </>
                         )}
                       </div>
@@ -245,16 +245,16 @@ export function RetirementIncomeBreakdown({
                               />
                               <span className="truncate">{entry.label}</span>
                             </p>
-                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-400">
                               {sourceBasis(entry, ruleset.statePensionAge)}
                             </p>
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="text-sm font-medium tabular-nums text-white">
                               {fmtRoundGBP(entry.grossMonthlyToday)}
-                              <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+                              <span className="text-[11px] font-normal text-zinc-400">/mo</span>
                             </p>
-                            <p className="text-[11px] tabular-nums text-zinc-500">
+                            <p className="text-[11px] tabular-nums text-zinc-400">
                               {sharePercent(share)}
                               {entry.estimatedTaxMonthlyToday >= 0.5 && (
                                 <span className="text-amber-300">
@@ -298,16 +298,16 @@ export function RetirementIncomeBreakdown({
                               />
                               <span className="truncate">{entry.label}</span>
                             </p>
-                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+                            <p className="mt-0.5 pl-4 text-[11px] text-zinc-400">
                               {sourceBasis(entry, ruleset.statePensionAge)}
                             </p>
                           </div>
                           <div className="shrink-0 text-right">
                             <p className="text-sm font-medium tabular-nums text-white">
                               {fmtRoundGBP(net)}
-                              <span className="text-[11px] font-normal text-zinc-500">/mo net</span>
+                              <span className="text-[11px] font-normal text-zinc-400">/mo net</span>
                             </p>
-                            <p className="text-[11px] tabular-nums text-zinc-500">
+                            <p className="text-[11px] tabular-nums text-zinc-400">
                               {tax >= 0.5 ? (
                                 <>
                                   {fmtRoundGBP(entry.grossMonthlyToday)} gross ·{" "}
@@ -348,7 +348,7 @@ export function RetirementIncomeBreakdown({
                   })}
                 </ul>
 
-                <p className="mt-4 text-right text-[11px] text-zinc-500">
+                <p className="mt-4 text-right text-[11px] text-zinc-400">
                   Bars show after-tax income by source; amber is estimated tax.
                 </p>
 
@@ -365,7 +365,7 @@ export function RetirementIncomeBreakdown({
               <div className="overflow-x-auto pr-7">
                 <table className="w-full min-w-[560px] text-sm">
                   <thead>
-                    <tr className="border-b border-white/[0.06] text-left text-[11px] font-normal text-zinc-500">
+                    <tr className="border-b border-white/[0.06] text-left text-[11px] font-normal text-zinc-400">
                       <th className="py-2 pr-4 font-normal">Source</th>
                       <th className="px-4 py-2 text-right font-normal">You have now</th>
                       <th className="px-4 py-2 text-right font-normal">Gross/mo</th>
@@ -383,7 +383,7 @@ export function RetirementIncomeBreakdown({
                             style={{ backgroundColor: RETIREMENT_KIND_COLORS[entry.kind] }}
                           />
                           <span className="whitespace-nowrap">{entry.label}</span>
-                          <span className="block text-[11px] text-zinc-500">
+                          <span className="block text-[11px] text-zinc-400">
                             {sourceBasis(entry, ruleset.statePensionAge)}
                           </span>
                         </td>
@@ -396,7 +396,7 @@ export function RetirementIncomeBreakdown({
                           {fmtRoundGBP(entry.grossMonthlyToday)}
                         </td>
                         <td
-                          className={`px-4 py-2.5 text-right tabular-nums ${entry.estimatedTaxMonthlyToday >= 0.5 ? "text-amber-300" : "text-zinc-500"}`}
+                          className={`px-4 py-2.5 text-right tabular-nums ${entry.estimatedTaxMonthlyToday >= 0.5 ? "text-amber-300" : "text-zinc-400"}`}
                         >
                           {taxLabel(entry.estimatedTaxMonthlyToday)}
                         </td>
@@ -437,7 +437,7 @@ export function RetirementIncomeBreakdown({
       </Card>
 
       {allUnclassified && (
-        <p className="text-[11px] leading-relaxed text-zinc-500">
+        <p className="text-[11px] leading-relaxed text-zinc-400">
           Nothing here is recognised as a pension, ISA or GIA yet, so the whole pot sits in “Other /
           unclassified” and is assumed taxable. It is matched from names — call a portfolio “SIPP —
           …”, “ISA — …” or “GIA — …” (or name its account/provider that way) and it moves to the
@@ -462,26 +462,26 @@ function SummaryFooter({
   return (
     <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-white/[0.06] pt-4">
       <div>
-        <dt className="text-[11px] text-zinc-500">Gross</dt>
+        <dt className="text-[11px] text-zinc-400">Gross</dt>
         <dd className="mt-1 text-sm font-medium tabular-nums text-white sm:text-base">
           {fmtRoundGBP(totalGross)}
-          <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+          <span className="text-[11px] font-normal text-zinc-400">/mo</span>
         </dd>
       </div>
       <div>
-        <dt className="text-[11px] text-zinc-500">Estimated tax</dt>
+        <dt className="text-[11px] text-zinc-400">Estimated tax</dt>
         <dd className="mt-1 text-sm font-medium tabular-nums text-amber-300 sm:text-base">
           {taxLabel(totalTax)}
-          <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+          <span className="text-[11px] font-normal text-zinc-400">/mo</span>
         </dd>
       </div>
       <div>
-        <dt className="text-[11px] text-zinc-500">
+        <dt className="text-[11px] text-zinc-400">
           After tax · {fmtRatePercent(effectiveTaxRate)}%
         </dt>
         <dd className="mt-1 text-sm font-medium tabular-nums text-emerald-400 sm:text-base">
           {fmtRoundGBP(totalNet)}
-          <span className="text-[11px] font-normal text-zinc-500">/mo</span>
+          <span className="text-[11px] font-normal text-zinc-400">/mo</span>
         </dd>
       </div>
     </dl>

@@ -95,7 +95,7 @@ export function CustomDashboardHome({
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold text-white">
                       {dashboard.name}
                     </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-300" />
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover:text-zinc-300" />
                   </span>
                   <span className="mt-1 text-[11px] text-zinc-400">
                     {plural(dashboard.widgets.length, "widget")}
@@ -110,7 +110,7 @@ export function CustomDashboardHome({
                       </span>
                     ))}
                     {hiddenCount > 0 && (
-                      <span className="px-1 py-0.5 text-[10px] text-zinc-500">+{hiddenCount}</span>
+                      <span className="px-1 py-0.5 text-[10px] text-zinc-400">+{hiddenCount}</span>
                     )}
                   </span>
                 </Link>
@@ -148,7 +148,7 @@ export function CustomDashboardHome({
                 <Plus className="h-4 w-4" />
               </span>
               <span className="mt-2 block text-xs font-medium text-zinc-300">New dashboard</span>
-              <span className="mt-0.5 block text-[11px] text-zinc-500">
+              <span className="mt-0.5 block text-[11px] text-zinc-400">
                 Pick widgets and arrange them
               </span>
             </span>

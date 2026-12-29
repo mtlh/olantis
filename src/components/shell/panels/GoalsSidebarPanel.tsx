@@ -230,13 +230,13 @@ export function GoalsSidebarPanel({
             >
               {goal.name}
             </span>
-            <span className="mt-0.5 block truncate text-[10px] tabular-nums text-zinc-500">
+            <span className="mt-0.5 block truncate text-[10px] tabular-nums text-zinc-400">
               {Math.min(progress, 999).toFixed(1)}% · {fmtGBP(currentValue)} of{" "}
               {fmtGBP(goal.targetValue)}
             </span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1">
-            <span className="text-[10px] leading-none tabular-nums text-zinc-500">
+            <span className="text-[10px] leading-none tabular-nums text-zinc-400">
               {formatGoalDate(goal.targetDate, dateFormat)}
             </span>
             <PanelSwitch on={visible} color={color} />
@@ -248,7 +248,7 @@ export function GoalsSidebarPanel({
             onClick={() => openEdit(goal)}
             aria-label={`Edit ${goal.name}`}
             title="Edit goal"
-            className="grid h-7 w-6 place-items-center rounded-md text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+            className="grid h-7 w-6 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -260,7 +260,7 @@ export function GoalsSidebarPanel({
             disabled={deletingId === goal.id}
             aria-label={`Remove ${goal.name}`}
             title="Remove goal"
-            className="grid h-7 w-6 place-items-center rounded-md text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
+            className="grid h-7 w-6 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
