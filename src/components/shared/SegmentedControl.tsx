@@ -51,7 +51,9 @@ export function SegmentedControl<T extends string | number>({
           onClick={() => onChange(option.value)}
           className={cn(
             "flex items-center justify-center gap-1.5 rounded-full font-medium transition-colors",
-            size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs",
+            // 32/36px minimums keep every option a comfortable pointer and
+            // touch target; the previous py-only sizing measured 21-25px tall.
+            size === "sm" ? "min-h-8 px-2.5 py-1 text-[11px]" : "min-h-9 px-3 py-1.5 text-xs",
             value === option.value
               ? "bg-white/[0.08] text-white"
               : "text-zinc-500 hover:text-zinc-300",

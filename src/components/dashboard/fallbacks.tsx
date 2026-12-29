@@ -419,7 +419,7 @@ export function SettingsFallback() {
           </div>
           <div className="grid gap-6 pt-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10">
             <div className="min-w-0">
-              <SegmentedControlSkeleton width="w-full sm:w-64" innerHeight="h-[25px]" />
+              <SegmentedControlSkeleton width="w-full sm:w-64" innerHeight="h-8" />
               <p className="mt-3 text-[11px] text-zinc-400">
                 <InlineSkeleton className="h-[0.8em] w-full max-w-md bg-white/[0.04]" />
               </p>
