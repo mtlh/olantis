@@ -93,10 +93,10 @@ export function DashboardHeaderSkeleton() {
   );
 }
 
-/** Mirrors the SegmentedControl pill's border, padding and 21px button row. */
+/** Mirrors the SegmentedControl pill's border, padding and 32px button row. */
 export function SegmentedControlSkeleton({
   width = "w-40",
-  innerHeight = "h-[21px]",
+  innerHeight = "h-8",
   className,
 }: {
   width?: string;
