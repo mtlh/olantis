@@ -43,7 +43,7 @@ export function TreeToggle({
       onClick={onToggle}
       aria-expanded={open}
       aria-label={label}
-      className={`grid h-6 w-6 shrink-0 place-items-center rounded text-zinc-500 transition-colors hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${className}`}
+      className={`grid h-6 w-6 shrink-0 place-items-center rounded text-zinc-400 transition-colors hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 ${className}`}
     >
       <ChevronDown
         className={`h-3 w-3 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}

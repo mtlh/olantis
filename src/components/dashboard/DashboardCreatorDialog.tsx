@@ -250,7 +250,7 @@ export function DashboardCreatorDialog({
               {widgets.length === 0 ? (
                 <div className="grid flex-1 place-items-center px-4 py-10 text-center">
                   <div>
-                    <Plus className="mx-auto h-5 w-5 text-zinc-500" />
+                    <Plus className="mx-auto h-5 w-5 text-zinc-400" />
                     <p className="mt-2 text-xs text-zinc-400">
                       Pick widgets on the left to build your dashboard.
                     </p>
@@ -264,7 +264,7 @@ export function DashboardCreatorDialog({
                       <li key={widget.id} className="rounded-lg bg-white/[0.03] px-2 py-2">
                         <div className="flex items-center gap-2">
                           <GripVertical
-                            className="h-3.5 w-3.5 shrink-0 text-zinc-600"
+                            className="h-3.5 w-3.5 shrink-0 text-zinc-400"
                             aria-hidden
                           />
                           <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-100">

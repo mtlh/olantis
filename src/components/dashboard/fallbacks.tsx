@@ -105,7 +105,7 @@ export function DrilldownFallbackHeader({ provider = false }: { provider?: boole
       below={
         provider ? (
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="mr-0.5 text-[11px] text-zinc-500">
+            <span className="mr-0.5 text-[11px] text-zinc-400">
               <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
             </span>
             <Skeleton className="h-[23px] w-28 rounded-full border border-white/10 bg-white/[0.04]" />
@@ -227,7 +227,7 @@ export function CustomDashboardFallback() {
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Skeleton className="h-1.5 w-1.5 rounded-full bg-white/[0.04]" />
             <InlineSkeleton className="h-[0.75em] w-16 bg-white/[0.05]" />
-            <span className="text-zinc-600">·</span>
+            <span className="text-zinc-400">·</span>
             <InlineSkeleton className="h-[0.75em] w-24 bg-white/[0.05]" />
           </span>
         }
@@ -560,7 +560,7 @@ export function RetirementFallback() {
       <section aria-hidden="true" className="border-y border-white/[0.06] py-4">
         <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:gap-x-10">
           <div className="col-span-2 min-w-0 lg:col-span-1">
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-zinc-400">
               <InlineSkeleton className="h-[0.75em] w-44 bg-white/[0.05]" />
             </p>
             <div className="mt-2 w-full max-w-md">
@@ -570,20 +570,20 @@ export function RetirementFallback() {
               <div className="mt-3 flex h-1 w-full min-w-40 overflow-hidden rounded-full bg-white/[0.07]">
                 <Skeleton className="h-full w-2/3 bg-white/[0.05]" />
               </div>
-              <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+              <p className="mt-2 text-[11px] leading-snug text-zinc-400">
                 <InlineSkeleton className="h-[0.75em] w-56 max-w-full bg-white/[0.04]" />
               </p>
             </div>
           </div>
           {RETIREMENT_STAT_SLOTS.map((slot) => (
             <div key={slot} className="min-w-0 lg:border-l lg:border-white/[0.06] lg:pl-8">
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-zinc-400">
                 <InlineSkeleton className="h-[0.75em] w-20 bg-white/[0.05]" />
               </p>
               <p className="mt-2 text-lg font-medium leading-none tracking-tight tabular-nums text-white sm:text-xl">
                 <InlineSkeleton className="h-[1em] w-24 bg-white/[0.06]" />
               </p>
-              <p className="mt-1 text-[11px] leading-snug text-zinc-500">
+              <p className="mt-1 text-[11px] leading-snug text-zinc-400">
                 <InlineSkeleton className="h-[0.75em] w-20 bg-white/[0.04]" />
               </p>
             </div>
@@ -623,7 +623,7 @@ export function RetirementFallback() {
                           <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
                         </span>
                       </p>
-                      <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+                      <p className="mt-0.5 pl-4 text-[11px] text-zinc-400">
                         <InlineSkeleton className="h-[0.8em] w-32 bg-white/5" />
                       </p>
                     </div>
@@ -631,7 +631,7 @@ export function RetirementFallback() {
                       <p className="text-sm font-medium tabular-nums text-white">
                         <InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" />
                       </p>
-                      <p className="text-[11px] tabular-nums text-zinc-500">
+                      <p className="text-[11px] tabular-nums text-zinc-400">
                         <InlineSkeleton className="ml-auto h-[0.8em] w-14 bg-white/5" />
                       </p>
                     </div>
@@ -642,7 +642,7 @@ export function RetirementFallback() {
             <dl className="mt-5 grid grid-cols-3 gap-4 border-t border-white/[0.06] pt-4">
               {RETIREMENT_FOOTER_SLOTS.map((slot) => (
                 <div key={slot}>
-                  <dt className="text-[11px] text-zinc-500">
+                  <dt className="text-[11px] text-zinc-400">
                     <InlineSkeleton className="h-[0.8em] w-12 bg-white/5" />
                   </dt>
                   <dd className="mt-1 text-sm font-medium tabular-nums text-white sm:text-base">
@@ -715,14 +715,14 @@ export function RetirementFallback() {
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/10" />
                     <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
                   </span>
-                  <span className="text-[11px] tabular-nums text-zinc-500">
+                  <span className="text-[11px] tabular-nums text-zinc-400">
                     <InlineSkeleton className="h-[0.8em] w-14 bg-white/5" />
                   </span>
                 </div>
                 <p className="mt-3 text-lg font-medium tabular-nums leading-none text-white">
                   <InlineSkeleton className="h-[0.8em] w-20 bg-white/5" />
                 </p>
-                <p className="mt-1.5 text-[11px] tabular-nums text-zinc-500">
+                <p className="mt-1.5 text-[11px] tabular-nums text-zinc-400">
                   <InlineSkeleton className="h-[0.8em] w-24 bg-white/5" />
                 </p>
               </div>

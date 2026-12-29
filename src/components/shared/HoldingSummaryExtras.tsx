@@ -138,15 +138,15 @@ export function CostBasisPie({
         </span>
         <div className="mt-2.5 space-y-1.5 border-t border-white/10 pt-2.5 text-[11.5px] leading-none">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-zinc-500">Value</span>
+            <span className="text-zinc-400">Value</span>
             <span className="text-zinc-200 tabular-nums">{fmtGBP(value)}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-zinc-500">Cost basis</span>
+            <span className="text-zinc-400">Cost basis</span>
             <span className="text-zinc-200 tabular-nums">{fmtGBP(cost)}</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-zinc-500">
+            <span className="text-zinc-400">
               {negative ? "Unrealized loss" : "Unrealized gain"}
             </span>
             <span className={gainTone}>

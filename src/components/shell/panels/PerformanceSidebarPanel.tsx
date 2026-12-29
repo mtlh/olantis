@@ -30,7 +30,7 @@ function BenchmarkIcon({ option, size = 24 }: { option: BenchmarkOption; size?: 
     return (
       <span
         aria-hidden="true"
-        className="grid shrink-0 place-items-center rounded-md border border-dashed border-white/10 bg-white/[0.02] text-zinc-600"
+        className="grid shrink-0 place-items-center rounded-md border border-dashed border-white/10 bg-white/[0.02] text-zinc-400"
         style={{ width: size, height: size }}
       >
         <Minus className="h-3.5 w-3.5" />
@@ -226,7 +226,7 @@ export function PerformanceSidebarPanel({
                 <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                   Benchmark
                 </span>
-                <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">
+                <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-400">
                   Price only
                 </span>
               </div>
@@ -271,7 +271,7 @@ export function PerformanceSidebarPanel({
                 <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-200">
                   Scope
                 </span>
-                <span className="min-w-0 flex-1 truncate text-right text-[11px] tabular-nums text-zinc-500">
+                <span className="min-w-0 flex-1 truncate text-right text-[11px] tabular-nums text-zinc-400">
                   {shownCount} of {totalCount} shown
                 </span>
                 {hiddenSeriesCount > 0 && (
@@ -306,7 +306,7 @@ export function PerformanceSidebarPanel({
                       >
                         Total portfolio
                       </span>
-                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
+                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-400">
                         All portfolios
                       </span>
                     </span>
@@ -314,7 +314,7 @@ export function PerformanceSidebarPanel({
                       title="Return over the chart range"
                       className={cn(
                         "shrink-0 text-[11px] font-medium tabular-nums",
-                        totalChange == null ? "text-zinc-500" : signedTone(totalChange),
+                        totalChange == null ? "text-zinc-400" : signedTone(totalChange),
                       )}
                     >
                       {totalChange == null ? "—" : fmtPct(totalChange)}
@@ -348,7 +348,7 @@ export function PerformanceSidebarPanel({
                         >
                           {item.name}
                         </span>
-                        <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
+                        <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-400">
                           {item.provider?.name ?? "Portfolio"}
                         </span>
                       </span>
@@ -356,7 +356,7 @@ export function PerformanceSidebarPanel({
                         title="Return over the chart range"
                         className={cn(
                           "shrink-0 text-[11px] font-medium tabular-nums",
-                          change == null ? "text-zinc-500" : signedTone(change),
+                          change == null ? "text-zinc-400" : signedTone(change),
                         )}
                       >
                         {change == null ? "—" : fmtPct(change)}
@@ -387,7 +387,7 @@ export function PerformanceSidebarPanel({
                       >
                         {selectedBenchmark.label}
                       </span>
-                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-500">
+                      <span className="mt-0.5 block truncate text-[10px] leading-tight text-zinc-400">
                         Benchmark · Price only
                       </span>
                     </span>
@@ -396,7 +396,7 @@ export function PerformanceSidebarPanel({
                 )}
 
                 {series.length === 0 && needle === "" && (
-                  <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-500">
+                  <p className="px-2 py-2 text-[11px] leading-relaxed text-zinc-400">
                     Series appear once there is portfolio history to chart.
                   </p>
                 )}

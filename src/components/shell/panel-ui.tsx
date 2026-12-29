@@ -29,7 +29,7 @@ export function PanelTop({
         {title}
       </span>
       {meta != null ? (
-        <span className="min-w-0 flex-1 truncate text-[10px] tabular-nums text-zinc-500">
+        <span className="min-w-0 flex-1 truncate text-[10px] tabular-nums text-zinc-400">
           {meta}
         </span>
       ) : (
@@ -62,7 +62,7 @@ export function PanelSection({
           {label}
         </span>
         {meta != null && (
-          <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-500">
+          <span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-zinc-400">
             {meta}
           </span>
         )}
@@ -208,7 +208,7 @@ export function PanelEmpty({
     <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-5 text-center">
       <p className="text-xs text-zinc-300">{title}</p>
       {description && (
-        <p className="mt-1 text-[10px] leading-relaxed text-zinc-500">{description}</p>
+        <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">{description}</p>
       )}
       {action != null && <div className="mt-3 flex justify-center">{action}</div>}
     </div>
@@ -248,11 +248,11 @@ export function PanelSkeleton({
             <div className="text-xs font-medium text-zinc-200">
               <InlineSkeleton className="h-[0.8em] w-24 bg-white/[0.04]" />
             </div>
-            <div className="mt-0.5 text-[10px] text-zinc-500">
+            <div className="mt-0.5 text-[10px] text-zinc-400">
               <InlineSkeleton className="h-[0.8em] w-32 bg-white/[0.04]" />
             </div>
           </div>
-          <div className="shrink-0 text-right text-[10px] text-zinc-500">
+          <div className="shrink-0 text-right text-[10px] text-zinc-400">
             <InlineSkeleton className="h-[0.8em] w-12 bg-white/[0.04]" />
           </div>
         </div>
@@ -262,5 +262,5 @@ export function PanelSkeleton({
 }
 
 export function PanelNote({ children }: { children: ReactNode }) {
-  return <p className="mt-4 px-1 text-[10px] leading-relaxed text-zinc-500">{children}</p>;
+  return <p className="mt-4 px-1 text-[10px] leading-relaxed text-zinc-400">{children}</p>;
 }

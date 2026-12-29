@@ -54,7 +54,7 @@ export function SegmentedControl<T extends string | number>({
             size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs",
             value === option.value
               ? "bg-white/[0.08] text-white"
-              : "text-zinc-500 hover:text-zinc-300",
+              : "text-zinc-400 hover:text-zinc-300",
             buttonClassName,
           )}
         >

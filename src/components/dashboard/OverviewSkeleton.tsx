@@ -158,7 +158,7 @@ export function PanelCardSkeleton({
             {titleAdornment}
           </div>
           {subtitleWidth != null && (
-            <p className="mt-1 text-[11px] text-zinc-500">
+            <p className="mt-1 text-[11px] text-zinc-400">
               <InlineSkeleton className={cn("h-[0.8em] bg-white/[0.04]", subtitleWidth)} />
             </p>
           )}
@@ -463,7 +463,7 @@ export function DrilldownTreeSkeleton({ rowCount = 3 }: { rowCount?: number }) {
 }
 
 const HOLDINGS_ROW_SLOTS = ["holding-1", "holding-2", "holding-3", "holding-4"] as const;
-const HOLDINGS_HEAD = "h-9 px-2 text-[11px] font-normal text-zinc-500";
+const HOLDINGS_HEAD = "h-9 px-2 text-[11px] font-normal text-zinc-400";
 
 /** Table frame for the portfolio holdings chunk, using the real table primitives. */
 export function HoldingsTableSkeleton() {
@@ -547,7 +547,7 @@ export function HoldingsTableSkeleton() {
                 <div className="text-sm font-medium tabular-nums text-zinc-300">
                   <InlineSkeleton className="ml-auto h-[0.8em] w-16 bg-white/5" />
                 </div>
-                <div className="text-[11px] tabular-nums text-zinc-500">
+                <div className="text-[11px] tabular-nums text-zinc-400">
                   <InlineSkeleton className="ml-auto h-[0.8em] w-10 bg-white/5" />
                 </div>
               </TableCell>

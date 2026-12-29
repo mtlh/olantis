@@ -202,7 +202,7 @@ export function RailTip({
                     {rowsWithIcons && (
                       <span
                         aria-hidden
-                        className="grid h-3.5 w-3.5 shrink-0 place-items-center text-zinc-500"
+                        className="grid h-3.5 w-3.5 shrink-0 place-items-center text-zinc-400"
                       >
                         {row.icon}
                       </span>
@@ -220,10 +220,10 @@ export function RailTip({
             {holdings && holdings.length > 0 && (
               <div className="mt-2 border-t border-white/[0.06] pt-1.5">
                 <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
-                  <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                     Holdings
                   </span>
-                  <span className="text-[9px] tabular-nums text-zinc-500">{holdings.length}</span>
+                  <span className="text-[9px] tabular-nums text-zinc-400">{holdings.length}</span>
                 </div>
                 <div className="space-y-px">
                   {holdings.map((holding) =>
@@ -245,7 +245,7 @@ export function RailTip({
                             {holding.label}
                           </span>
                           {holding.meta && (
-                            <span className="block truncate text-[9px] text-zinc-500">
+                            <span className="block truncate text-[9px] text-zinc-400">
                               {holding.meta}
                             </span>
                           )}
@@ -254,7 +254,7 @@ export function RailTip({
                           {holding.value}
                         </span>
                         <ChevronRight
-                          className="h-3 w-3 shrink-0 text-zinc-600 transition-colors group-hover/holding:text-zinc-300"
+                          className="h-3 w-3 shrink-0 text-zinc-400 transition-colors group-hover/holding:text-zinc-300"
                           aria-hidden
                         />
                       </button>
@@ -273,7 +273,7 @@ export function RailTip({
                             {holding.label}
                           </span>
                           {holding.meta && (
-                            <span className="block truncate text-[9px] text-zinc-500">
+                            <span className="block truncate text-[9px] text-zinc-400">
                               {holding.meta}
                             </span>
                           )}
@@ -297,7 +297,7 @@ export function RailTip({
                 >
                   <span
                     aria-hidden
-                    className="grid h-3.5 w-3.5 shrink-0 place-items-center text-zinc-500"
+                    className="grid h-3.5 w-3.5 shrink-0 place-items-center text-zinc-400"
                   >
                     {account.icon ? (
                       <EntityIcon icon={account.icon} size={14} color={account.color} />
@@ -313,7 +313,7 @@ export function RailTip({
                     {account.name}
                   </span>
                   <ChevronRight
-                    className="h-3 w-3 shrink-0 text-zinc-600 transition-colors group-hover/account:text-zinc-300"
+                    className="h-3 w-3 shrink-0 text-zinc-400 transition-colors group-hover/account:text-zinc-300"
                     aria-hidden
                   />
                 </button>

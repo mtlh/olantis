@@ -158,7 +158,7 @@ export function AccountCard({
 
       {accountPortfolios.length === 0 && accountDirectHoldings.length === 0 ? (
         <div className="flex items-center justify-between px-1.5 pb-1.5">
-          <span className="text-[11px] text-zinc-500">No portfolios</span>
+          <span className="text-[11px] text-zinc-400">No portfolios</span>
           <Button
             variant="link"
             size="xs"

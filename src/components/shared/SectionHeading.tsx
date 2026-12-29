@@ -43,7 +43,7 @@ export function SectionHeading({
         <h2 id={id} className={cn("text-[15px] font-medium text-white", titleClassName)}>
           {title}
         </h2>
-        {meta != null && <span className="text-xs tabular-nums text-zinc-500">{meta}</span>}
+        {meta != null && <span className="text-xs tabular-nums text-zinc-400">{meta}</span>}
       </div>
       {action}
     </div>

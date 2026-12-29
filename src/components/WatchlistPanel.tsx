@@ -312,7 +312,7 @@ export function WatchlistPanel() {
                     {averageChange == null ? "—" : fmtPct(averageChange)}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-zinc-500">{chartSub}</p>
+                <p className="mt-1 text-[11px] text-zinc-400">{chartSub}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <ChartRangeSelector range={range} onRangeChange={setWatchlistRange} segmented />
@@ -347,7 +347,7 @@ export function WatchlistPanel() {
                 <div className="mt-3 border-t border-white/[0.06] pt-2.5">
                   <div
                     aria-hidden="true"
-                    className="grid grid-cols-[16px_6px_minmax(0,1fr)_54px] items-center gap-x-2.5 text-[11px] leading-none text-zinc-500 sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px]"
+                    className="grid grid-cols-[16px_6px_minmax(0,1fr)_54px] items-center gap-x-2.5 text-[11px] leading-none text-zinc-400 sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px]"
                   >
                     <span className="col-span-3 col-start-1">By symbol</span>
                     <span className="col-start-4 text-right sm:col-start-5">{range} return</span>
@@ -361,7 +361,7 @@ export function WatchlistPanel() {
                         key={row.id}
                         className="grid min-h-7 grid-cols-[16px_6px_minmax(0,1fr)_54px] grid-rows-[auto_auto] items-center gap-x-2.5 gap-y-1 py-1 sm:h-[27px] sm:grid-cols-[16px_6px_190px_minmax(80px,1fr)_58px] sm:grid-rows-1 sm:gap-y-0 sm:py-0"
                       >
-                        <span className="col-start-1 row-start-1 text-right text-[11px] leading-none tabular-nums text-zinc-600">
+                        <span className="col-start-1 row-start-1 text-right text-[11px] leading-none tabular-nums text-zinc-400">
                           {index + 1}
                         </span>
                         <span
@@ -374,7 +374,7 @@ export function WatchlistPanel() {
                             {row.symbol}
                           </span>
                           <span
-                            className="truncate text-[11px] leading-none text-zinc-500"
+                            className="truncate text-[11px] leading-none text-zinc-400"
                             title={row.name}
                           >
                             {row.name}
@@ -398,7 +398,7 @@ export function WatchlistPanel() {
                         <span
                           className={cn(
                             "col-start-4 row-start-1 text-right text-[11px] font-medium leading-none tabular-nums sm:col-start-5",
-                            row.change == null ? "text-zinc-500" : signedTone(row.change),
+                            row.change == null ? "text-zinc-400" : signedTone(row.change),
                           )}
                         >
                           {row.change == null ? "—" : fmtPct(row.change)}

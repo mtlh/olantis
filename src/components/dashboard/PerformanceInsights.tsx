@@ -37,7 +37,7 @@ type MatrixRow = {
 };
 
 function percentTone(value: number | null): string {
-  if (value == null) return "text-zinc-500";
+  if (value == null) return "text-zinc-400";
   return signedTone(value);
 }
 
@@ -97,19 +97,19 @@ export function PerformanceInsights({
       <Card className="panel min-w-0 overflow-hidden [--card-spacing:--spacing(5)] lg:col-span-3">
         <CardHeader>
           <CardTitle className="text-[15px] font-medium text-white">Period returns</CardTitle>
-          <CardDescription className="mt-1 text-xs text-zinc-500">
+          <CardDescription className="mt-1 text-xs text-zinc-400">
             Time-weighted, net of contributions and trades
           </CardDescription>
         </CardHeader>
         <CardContent>
           {matrix.length === 0 ? (
-            <p className="py-6 text-center text-xs text-zinc-500">
+            <p className="py-6 text-center text-xs text-zinc-400">
               Returns appear once there is enough history.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <div className="min-w-[420px]">
-                <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,minmax(4rem,auto))] gap-x-3 border-b border-white/[0.06] pb-2 text-[11px] text-zinc-500">
+                <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,minmax(4rem,auto))] gap-x-3 border-b border-white/[0.06] pb-2 text-[11px] text-zinc-400">
                   <span>Scope</span>
                   {MATRIX_RANGES.map((option) => (
                     <span
@@ -156,39 +156,39 @@ export function PerformanceInsights({
         <Card className="panel min-w-0 overflow-hidden [--card-spacing:--spacing(5)]">
           <CardHeader>
             <CardTitle className="text-[15px] font-medium text-white">Risk & benchmark</CardTitle>
-            <CardDescription className="mt-1 text-xs text-zinc-500">
+            <CardDescription className="mt-1 text-xs text-zinc-400">
               Based on the time-weighted total return · {range}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <dl className="divide-y divide-white/[0.05] text-xs">
               <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                <dt className="text-zinc-500">Annualised volatility</dt>
+                <dt className="text-zinc-400">Annualised volatility</dt>
                 <dd className="tabular-nums text-zinc-200">
                   {volatility == null ? "—" : `${volatility.toFixed(1)}%`}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="text-zinc-500">
+                <dt className="text-zinc-400">
                   Current drawdown
                   {drawdown && drawdown.percent < 0 ? (
-                    <span className="ml-1.5 text-[10px] text-zinc-600">
+                    <span className="ml-1.5 text-[10px] text-zinc-400">
                       peak {chartDateLabel(drawdown.peakDate)}
                     </span>
                   ) : null}
                 </dt>
                 <dd
-                  className={`tabular-nums ${drawdown ? percentTone(drawdown.percent) : "text-zinc-500"}`}
+                  className={`tabular-nums ${drawdown ? percentTone(drawdown.percent) : "text-zinc-400"}`}
                 >
                   {drawdown == null ? "—" : fmtPct(drawdown.percent)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
-                <dt className="truncate text-zinc-500">
+                <dt className="truncate text-zinc-400">
                   {benchmarkName ? `Excess vs ${benchmarkName}` : "Excess vs benchmark"}
                 </dt>
                 <dd
-                  className={`tabular-nums ${excessVsBenchmark == null ? "text-zinc-500" : signedTone(excessVsBenchmark)}`}
+                  className={`tabular-nums ${excessVsBenchmark == null ? "text-zinc-400" : signedTone(excessVsBenchmark)}`}
                 >
                   {excessVsBenchmark == null
                     ? "—"
@@ -204,7 +204,7 @@ export function PerformanceInsights({
             <CardTitle className="text-[15px] font-medium text-white">
               Growth vs contributions
             </CardTitle>
-            <CardDescription className="mt-1 text-xs text-zinc-500">
+            <CardDescription className="mt-1 text-xs text-zinc-400">
               {decomposition
                 ? `${fmtSnapshotDate(decomposition.fromDate)} – ${fmtSnapshotDate(decomposition.toDate)}`
                 : `Value change breakdown · ${range}`}
@@ -214,33 +214,33 @@ export function PerformanceInsights({
             {decomposition ? (
               <dl className="divide-y divide-white/[0.05] text-xs">
                 <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                  <dt className="text-zinc-500">Investment growth</dt>
+                  <dt className="text-zinc-400">Investment growth</dt>
                   <dd className={`tabular-nums ${signedTone(decomposition.growth)}`}>
                     {fmtSignedGBP(decomposition.growth)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
-                  <dt className="text-zinc-500">Net contributions</dt>
+                  <dt className="text-zinc-400">Net contributions</dt>
                   <dd className="tabular-nums text-zinc-200">
                     {fmtSignedGBP(decomposition.netFlows)}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
-                  <dt className="text-zinc-500">
+                  <dt className="text-zinc-400">
                     Value change
-                    <span className="ml-1.5 text-[10px] text-zinc-600">
+                    <span className="ml-1.5 text-[10px] text-zinc-400">
                       {fmtPct(decomposition.returnPct)} return
                     </span>
                   </dt>
                   <dd
-                    className={`tabular-nums ${valueChange == null ? "text-zinc-500" : signedTone(valueChange)}`}
+                    className={`tabular-nums ${valueChange == null ? "text-zinc-400" : signedTone(valueChange)}`}
                   >
                     {valueChange == null ? "—" : fmtSignedGBP(valueChange)}
                   </dd>
                 </div>
               </dl>
             ) : (
-              <p className="py-3 text-xs text-zinc-500">
+              <p className="py-3 text-xs text-zinc-400">
                 Not enough history for this range to separate growth from contributions.
               </p>
             )}

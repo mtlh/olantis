@@ -322,7 +322,7 @@ export function RetirementSidebarPanel({
 
   const groupHeading = (label: string, Icon: typeof CalendarRange) => (
     <div className="flex items-center gap-1.5">
-      <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
+      <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
       <span className="text-[11px] font-medium text-zinc-200">{label}</span>
     </div>
   );
@@ -393,7 +393,7 @@ export function RetirementSidebarPanel({
           className="min-w-0 flex-1 py-2"
         >
           <PiggyBank
-            className={cn("h-4 w-4 shrink-0", selected ? "text-zinc-200" : "text-zinc-500")}
+            className={cn("h-4 w-4 shrink-0", selected ? "text-zinc-200" : "text-zinc-400")}
             aria-hidden="true"
           />
           <span className="min-w-0 flex-1">
@@ -427,7 +427,7 @@ export function RetirementSidebarPanel({
             disabled={busy}
             aria-label={`Duplicate ${profile.name}`}
             title="Duplicate plan"
-            className="grid h-7 w-6 place-items-center rounded-md text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
+            className="grid h-7 w-6 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
           >
             <Copy className="h-3.5 w-3.5" />
           </button>
@@ -437,7 +437,7 @@ export function RetirementSidebarPanel({
             disabled={busy}
             aria-label={`Rename ${profile.name}`}
             title="Rename plan"
-            className="grid h-7 w-6 place-items-center rounded-md text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
+            className="grid h-7 w-6 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -449,7 +449,7 @@ export function RetirementSidebarPanel({
             disabled={busy || onlyPlan}
             aria-label={`Delete ${profile.name}`}
             title={onlyPlan ? "Keep at least one plan" : "Delete plan"}
-            className="grid h-7 w-6 place-items-center rounded-md text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
+            className="grid h-7 w-6 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -506,7 +506,7 @@ export function RetirementSidebarPanel({
               className="h-8 border-white/10 bg-white/[0.04] text-xs"
             />
             {planEditingId === null && (
-              <p className="text-[10px] leading-snug text-zinc-500">
+              <p className="text-[10px] leading-snug text-zinc-400">
                 Starts from {plan.name}&rsquo;s inputs.
               </p>
             )}
@@ -728,7 +728,7 @@ export function RetirementSidebarPanel({
                           }
                         />
                       </div>
-                      <p className="text-[10px] leading-snug text-zinc-500">
+                      <p className="text-[10px] leading-snug text-zinc-400">
                         {projection.ruleset.label} full rate from age{" "}
                         {projection.ruleset.statePensionAge}. Leave blank for the full rate.
                         {plan.statePensionMonthly != null && (

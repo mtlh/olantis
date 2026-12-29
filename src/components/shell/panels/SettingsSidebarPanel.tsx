@@ -138,7 +138,7 @@ export function SettingsSidebarPanel({
                 className="py-2"
               >
                 <Icon
-                  className={`h-4 w-4 shrink-0 ${selected ? "text-zinc-200" : "text-zinc-500"}`}
+                  className={`h-4 w-4 shrink-0 ${selected ? "text-zinc-200" : "text-zinc-400"}`}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">
@@ -147,11 +147,11 @@ export function SettingsSidebarPanel({
                   >
                     {category.label}
                   </span>
-                  <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
+                  <span className="mt-0.5 block truncate text-[10px] text-zinc-400">
                     {summaryFor(category.id)}
                   </span>
                 </span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
               </PanelRowButton>
             );
           })

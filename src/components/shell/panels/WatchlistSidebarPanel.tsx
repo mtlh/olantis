@@ -328,7 +328,7 @@ export function WatchlistSidebarPanel({
                   <span className="block truncate text-[11px] font-medium text-white">
                     {result.symbol}
                   </span>
-                  <span className="block truncate text-[9px] text-zinc-500">{result.name}</span>
+                  <span className="block truncate text-[9px] text-zinc-400">{result.name}</span>
                 </span>
                 {result.price != null && (
                   <span className="shrink-0 text-[10px] tabular-nums text-zinc-400">
@@ -430,7 +430,7 @@ export function WatchlistSidebarPanel({
                     >
                       {item.name || item.symbol}
                     </span>
-                    <span className="mt-0.5 block truncate text-[10px] text-zinc-500">
+                    <span className="mt-0.5 block truncate text-[10px] text-zinc-400">
                       {item.symbol}
                       {item.exchange ? ` · ${item.exchange}` : ""}
                     </span>
@@ -448,7 +448,7 @@ export function WatchlistSidebarPanel({
                       title={`Change over ${range}`}
                       className={cn(
                         "mt-0.5 block text-[10px] tabular-nums",
-                        change == null ? "text-zinc-500" : signedTone(change),
+                        change == null ? "text-zinc-400" : signedTone(change),
                       )}
                     >
                       {change == null ? "—" : fmtPct(change)}
@@ -464,7 +464,7 @@ export function WatchlistSidebarPanel({
                   disabled={removingId === item.id}
                   aria-label={`Remove ${item.symbol}`}
                   title="Remove from watchlist"
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30 disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

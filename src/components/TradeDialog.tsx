@@ -232,7 +232,7 @@ export function TradeDialog({ open, onOpenChange, holding, type, onSubmit }: Pro
                 >
                   <Calculator className="w-3.5 h-3.5" /> Dollar-cost averaging
                 </span>
-                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                   {preview.ready ? "Live" : hasValues ? "Check amount" : "Awaiting input"}
                 </span>
               </div>
@@ -268,7 +268,7 @@ export function TradeDialog({ open, onOpenChange, holding, type, onSubmit }: Pro
                     </span>
                   )
                 ) : (
-                  <span className="text-zinc-500">
+                  <span className="text-zinc-400">
                     Enter shares and a price to preview the impact
                   </span>
                 )}
@@ -294,7 +294,7 @@ export function TradeDialog({ open, onOpenChange, holding, type, onSubmit }: Pro
                 >
                   <Calculator className="w-3.5 h-3.5" /> Sale preview
                 </span>
-                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-400">
                   {preview.ready ? "Live" : hasValues ? "Check amount" : "Awaiting input"}
                 </span>
               </div>
@@ -343,7 +343,7 @@ export function TradeDialog({ open, onOpenChange, holding, type, onSubmit }: Pro
                         : `${preview.pl > 0 ? "Gain" : "Loss"} of ${fmtPrice(Math.abs(preview.pl), cur)} on this sale`}
                   </span>
                 ) : (
-                  <span className="text-zinc-500">
+                  <span className="text-zinc-400">
                     Enter shares and a price to preview the impact
                   </span>
                 )}

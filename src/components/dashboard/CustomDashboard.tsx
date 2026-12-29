@@ -100,19 +100,19 @@ function OverviewWidget({
     <WidgetSurface>
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
         <div className="min-w-0">
-          <p className="text-[11px] text-zinc-500">Total value</p>
+          <p className="text-[11px] text-zinc-400">Total value</p>
           <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-white sm:text-[28px]">
             {fmtGBP(totalValue)}
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-zinc-500">Cost basis</p>
+          <p className="text-[11px] text-zinc-400">Cost basis</p>
           <p className="mt-2 text-xl font-semibold tracking-tight tabular-nums text-zinc-200 sm:text-2xl">
             {fmtGBP(totalCost)}
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-zinc-500">Unrealized gain</p>
+          <p className="text-[11px] text-zinc-400">Unrealized gain</p>
           <p
             className={cn(
               "mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl",
@@ -126,7 +126,7 @@ function OverviewWidget({
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-zinc-500">Return · {range}</p>
+          <p className="text-[11px] text-zinc-400">Return · {range}</p>
           <p
             className={cn(
               "mt-2 text-xl font-semibold tracking-tight tabular-nums sm:text-2xl",
@@ -136,7 +136,7 @@ function OverviewWidget({
             {periodChange?.percent == null ? "—" : fmtPct(periodChange.percent)}
           </p>
           {periodChange ? (
-            <p className="mt-1 text-[10px] tabular-nums text-zinc-500">
+            <p className="mt-1 text-[10px] tabular-nums text-zinc-400">
               {fmtSignedGBP(periodChange.amount)} value change
             </p>
           ) : null}
@@ -435,7 +435,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
               />
             )}
             <span>{plural(dashboard.widgets.length, "widget")}</span>
-            <span className="text-zinc-600">·</span>
+            <span className="text-zinc-400">·</span>
             <span>Custom dashboard</span>
           </span>
         }
@@ -464,7 +464,7 @@ export function CustomDashboard(props: CustomDashboardProps) {
       {dashboard.widgets.length === 0 ? (
         <div className="panel grid place-items-center px-6 py-16 text-center">
           <div>
-            <LayoutGrid className="mx-auto h-6 w-6 text-zinc-500" />
+            <LayoutGrid className="mx-auto h-6 w-6 text-zinc-400" />
             <p className="mt-3 text-sm text-zinc-300">This dashboard has no widgets yet.</p>
             <Button
               variant="ghost"
