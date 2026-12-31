@@ -15,7 +15,7 @@
   "overrides": {
     "minimatch@>=7.0.0 <11.0.1": "^11.0.31",
     "@electron/asar": "^4.3.4",
-    "glob": "^14.0.9",
+    "glob": "^15.0.20",
     "tar": "^8.2.3",
     "cross-spawn": "^8.0.0",
     "rimraf": "^6.1.5",
